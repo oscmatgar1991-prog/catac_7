@@ -172,33 +172,22 @@ function buildMedusaModel() {
   return { root, body, snakes, limbs: arms, mats: [skin, scale] };
 }
 
-function buildBasiliscoModel() {
-  const gold = std(0xc89a3a, { roughness: 0.6, metalness: 0.3 });
-  const dark = std(0x5a4018, { roughness: 0.7 });
-  const eye = glow(0xff2a2a, 2.8);
+// Reserva mientras carga grifo.glb: silueta sencilla de grifo (cuerpo dorado, alas azules, pico).
+function buildGrifoModel() {
+  const gold = std(0xd59a3c, { roughness: 0.65, metalness: 0.15 });
+  const blue = std(0x1f4fc4, { roughness: 0.55, metalness: 0.1 });
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const segs = [];
-  let z = 0;
-  for (let i = 0; i < 6; i++) {
-    const s = new THREE.Group();
-    s.position.set(0, 0.9 - i * 0.05, z);
-    body.add(s);
-    const r = 0.55 - i * 0.055;
-    M(sph(r), i % 2 ? gold : dark, s, { sz: 1.3 });
-    segs.push(s);
-    z -= r * 1.5;
+  M(sph(0.7), gold, body, { y: 1.0, sz: 1.45 });
+  M(sph(0.45), gold, body, { y: 1.75, z: 0.85 });
+  M(cone(0.14, 0.5), blue, body, { y: 1.68, z: 1.35, rx: Math.PI / 2 + 0.3 });
+  for (const s of [-1, 1]) {
+    M(cone(0.45, 1.7), blue, body, { x: s * 1.1, y: 1.5, z: -0.1, rz: -s * 1.9, sz: 0.25 });
+    for (const z of [0.6, -0.6]) M(cap(0.17, 0.6), gold, body, { x: s * 0.42, y: 0.4, z });
   }
-  const head = new THREE.Group();
-  head.position.set(0, 1.0, 0.9);
-  body.add(head);
-  M(cone(0.42, 1.0), gold, head, { rx: Math.PI / 2, y: 0, z: 0.1 });
-  M(sph(0.09), eye, head, { x: 0.16, y: 0.1, z: 0.5 });
-  M(sph(0.09), eye, head, { x: -0.16, y: 0.1, z: 0.5 });
-  for (const s of [-1, 1]) M(cone(0.08, 0.4), dark, head, { x: s * 0.2, y: 0.26, rz: s * 0.3 });
-  root.scale.setScalar(1.3);
-  return { root, body, limbs: [], mats: [gold, dark] };
+  M(cone(0.25, 1.4), blue, body, { y: 0.9, z: -1.4, rx: -Math.PI / 2 - 0.35 });
+  return { root, body, limbs: [], mats: [gold, blue] };
 }
 
 function buildKrakenModel() {
@@ -430,7 +419,7 @@ export function preloadAlly(kind) {
   if (S && S.glb) loadGLB(modelUrl(S.glb)).catch(() => {});
 }
 
-const MODEL_BUILDERS = { minotauro: buildMinotauroModel, kerberos: buildKerberosModel, medusa: buildMedusaModel, basilisco: buildBasiliscoModel, kraken: buildKrakenModel, fenrir: buildFenrirModel, long: buildLongModel, fenix: buildFenixModel, cataclismo: buildCataclismoModel, leviatan: buildLongModel }; // leviatan: modelo de reserva mientras carga su GLB
+const MODEL_BUILDERS = { minotauro: buildMinotauroModel, kerberos: buildKerberosModel, medusa: buildMedusaModel, grifo: buildGrifoModel, kraken: buildKrakenModel, fenrir: buildFenrirModel, long: buildLongModel, fenix: buildFenixModel, cataclismo: buildCataclismoModel, leviatan: buildLongModel }; // leviatan: modelo de reserva mientras carga su GLB
 
 /* ------------------------------------------------------------------ */
 /*  Clase base: máquina de estados y combate, compartida por los 7     */
@@ -536,6 +525,29 @@ export class BossBase {
     }
     this.action.timeScale = speed;
   }
+  /* GRIFO: despega al preparar la embestida, vuela durante ella y aterriza al terminar; también entra volando.
+     Es solo la presentación: la posición en el suelo (alcances, golpes y ondas) no cambia. */
+  updateFlight(dt) {
+    const s = this.state;
+    const up = s === 'enter' || s === 'tg_charge' || s === 'charge';
+    const want = up ? (s === 'enter' ? 2.2 : s === 'charge' ? 0.9 : 1.3) : 0;
+    this.airY = damp(this.airY || 0, want, up ? 5 : 7, dt);
+    if (s === 'dead') { this.wasUp = false; this.landT = 0; return false; }
+    if (up) {
+      if (!this.wasUp) { this.wasUp = true; this.takeT = s === 'enter' ? 0 : 0.5; this.landT = 0; if (this.takeT) this.playClip('takeoff', { once: true, fade: 0.12, restart: true }); }
+      this.takeT = Math.max(0, this.takeT - dt);
+      if (!this.takeT) this.playClip(s === 'charge' ? 'charge' : 'fly', { fade: 0.18, speed: s === 'charge' ? 1.1 : 1 });
+      return true;
+    }
+    if (this.wasUp) { this.wasUp = false; this.landT = 0.65; this.playClip('land', { once: true, fade: 0.15, restart: true }); }
+    if (this.landT > 0) {
+      this.landT -= dt;
+      if (s === 'stagger' || s === 'slam' || s === 'tg_slam') { this.landT = 0; return false; } // otro ataque o golpe manda
+      return true;
+    }
+    return false;
+  }
+
   updateAnim(dt) {
     if (!this.mx) return;
     this.hitAnimT = Math.max(0, this.hitAnimT - dt);
@@ -543,7 +555,8 @@ export class BossBase {
     // velocidad de giro suavizada (rad/s): activa el clip de giro en el sitio si el modelo lo trae (Cerbero y Fenrir)
     let dF = this.facing - (this.prevFacing ?? this.facing); dF = Math.atan2(Math.sin(dF), Math.cos(dF)); this.prevFacing = this.facing;
     this.turnRate = (this.turnRate || 0) * Math.exp(-dt * 8) + (dt > 0 ? dF / dt : 0) * (1 - Math.exp(-dt * 8));
-    if (s === 'dead') this.playClip('death', { once: true, fade: 0.2 });
+    if (this.model.clips.fly && this.updateFlight(dt)) { /* despegue, vuelo o aterrizaje en curso */ }
+    else if (s === 'dead') this.playClip('death', { once: true, fade: 0.2 });
     else if (this.victory) this.playClip('cele', { fade: 0.4 });
     else if (s === 'enter') this.playClip('walk', { speed: 0.9 });
     else if (this.introHold > 0 || s === 'enrage') this.playClip('cele', { fade: 0.3 });
@@ -912,7 +925,7 @@ export class BossBase {
     const pk = this.punch > 0 ? this.punch * this.punch : 0;
     if (pk) { this.model.root.position.x += (this.punchDx || 0) * pk * 0.45; this.model.root.position.z += (this.punchDz || 0) * pk * 0.45; }
     const bob = this.state === 'idle' ? Math.sin(this.t * 2.2) * 0.04 : 0;
-    this.model.body.position.y = (bob + (this.model.flies ? Math.sin(this.t * 1.4) * 0.3 : 0) + this.anim.dy) * this.dyK;
+    this.model.body.position.y = (bob + (this.model.flies ? Math.sin(this.t * 1.4) * 0.3 : 0) + this.anim.dy) * this.dyK + (this.airY || 0) / this.baseScale;
     this.model.body.rotation.x = this.anim.rx - 0.16 * pk;
     this.model.body.rotation.y = this.anim.spin;
     const windup = this.state === 'tg_charge' || this.state === 'tg_slam';
@@ -975,7 +988,7 @@ function defineBoss(kind, flavor) {
 export const Minotauro = defineBoss('minotauro', { name: 'Minotauro', icon: '👹', color: 0xff6a1a, cssColor: '#ff8a1a', chargeName: 'Embestida', slamName: 'Golpe sísmico' });
 export const Kerberos = defineBoss('kerberos', { name: 'Kerberos', icon: '🐕‍🦺', color: 0xff4a1a, cssColor: '#ff5a1a', chargeName: 'Mordisco en carga', slamName: 'Aliento de fuego' });
 export const Medusa = defineBoss('medusa', { name: 'Medusa', icon: '🐍', color: 0x3aff6a, cssColor: '#4aff7a', chargeName: 'Zarpazo de serpientes', slamName: 'Mirada petrificante' });
-export const Basilisco = defineBoss('basilisco', { name: 'Basilisco', icon: '🐉', color: 0xd8b020, cssColor: '#e0b830', chargeName: 'Embestida desde la arena', slamName: 'Tormenta de arena' });
+export const Grifo = defineBoss('grifo', { name: 'Grifo', icon: '🦅', color: 0xd8b020, cssColor: '#e0b830', chargeName: 'Embestida desde la arena', slamName: 'Tormenta de arena' });
 export const Kraken = defineBoss('kraken', { name: 'Kraken', icon: '🐙', color: 0x2a6aff, cssColor: '#3a8aff', chargeName: 'Golpe de tentáculo', slamName: 'Ola gigante' });
 export const Fenrir = defineBoss('fenrir', { name: 'Fenrir', icon: '🐺', color: 0x8ad0ff, cssColor: '#9ad8ff', chargeName: 'Embestida helada', slamName: 'Aullido de hielo' });
 export const Fenix = defineBoss('fenix', { name: 'Fénix Oscuro', icon: '🔥', color: 0xff3a10, cssColor: '#ff4a2a', chargeName: 'Picado ígneo', slamName: 'Explosión de llamas oscuras' });
@@ -987,7 +1000,7 @@ export const Cataclismo = defineBoss('cataclismo', { name: 'El Cataclismo', icon
 // LEVIATÁN: jefe de zona de Apocalia (último nivel). Mismo sistema que el resto; vida de jefe final.
 export const Leviatan = defineBoss('leviatan', { name: 'Leviatán', icon: '🐉', color: 0x4a6aff, cssColor: '#6a80ff', chargeName: 'Embestida del abismo', slamName: 'Rugido de las profundidades', hpMax: 190 });
 
-const BOSSES = { minotauro: Minotauro, kerberos: Kerberos, medusa: Medusa, basilisco: Basilisco, kraken: Kraken, fenrir: Fenrir, long: Long, fenix: Fenix, cataclismo: Cataclismo, leviatan: Leviatan };
+const BOSSES = { minotauro: Minotauro, kerberos: Kerberos, medusa: Medusa, grifo: Grifo, kraken: Kraken, fenrir: Fenrir, long: Long, fenix: Fenix, cataclismo: Cataclismo, leviatan: Leviatan };
 
 export function createBoss(kind, ctx, arena) {
   const C = BOSSES[kind];

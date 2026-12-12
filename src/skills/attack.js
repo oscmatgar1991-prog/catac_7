@@ -152,7 +152,7 @@ export class Attack extends Staged {
   }
 }
 
-// Mirada petrificante compartida por Basilisco y Medusa: el héroe acumula "exposición" dentro del cono
+// Mirada petrificante compartida por Grifo y Medusa: el héroe acumula "exposición" dentro del cono
 // (si no hay refugio en medio); al llenarse queda petrificado y la piedra se desvanece progresivamente.
 export class Gaze {
   constructor(atk, { range, half, track, exposure, petrifyT, fade, color }) {

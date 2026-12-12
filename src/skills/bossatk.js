@@ -460,9 +460,9 @@ class CerberoAtk extends Attack {
 }
 
 /* ====================================================================== */
-/*  BASILISCO — Mirada Petrificante                                        */
+/*  GRIFO — Mirada Petrificante                                        */
 /* ====================================================================== */
-class BasiliscoAtk extends Attack {
+class GrifoAtk extends Attack {
   build() {
     const c = this.cfg;
     return [
@@ -476,7 +476,7 @@ class BasiliscoAtk extends Attack {
     const c = this.cfg, b = this.b;
     this.gaze = new Gaze(this, { range: c.range, half: c.coneDeg * DEG, track: c.track, exposure: c.exposure, petrifyT: c.petrifyT, fade: c.fade });
     this.tg = this.track(this.vfx.telegraph('cone', { x: b.pos.x, z: b.pos.z, angle: b.facing, half: this.gaze.half, range: c.range, color: 0xffd23a, opacity: 0.3 }));
-    this.ctx.ui.alert('🐉 ¡Los ojos del Basilisco brillan! Ponte a cubierto', 2200);
+    this.ctx.ui.alert('🦅 ¡Los ojos del Grifo brillan! Ponte a cubierto', 2200);
   }
   tickEyes(dt, k) {
     const e = this.eyes();
@@ -999,7 +999,7 @@ export const SIGS = {
   minotauro: MinotauroAtk,
   kraken: KrakenAtk,
   kerberos: CerberoAtk,
-  basilisco: BasiliscoAtk,
+  grifo: GrifoAtk,
   long: LongAtk,
   medusa: MedusaAtk,
   fenrir: FenrirAtk,

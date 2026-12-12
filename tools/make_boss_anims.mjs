@@ -2,7 +2,7 @@
 // reposo: cada clave es la rotación local absoluta). Uso: node make_boss_anims.mjs ENTRADA.glb SALIDA.glb
 // Detecta el tipo de cuerpo por sus huesos:
 //   · bípedo (minotauro, medusa): piernas thigh/shin/foot y brazos upper_arm/forearm
-//   · cuadrúpedo (kerberos, fenrir, basilisco): columna horizontal; patas traseras = piernas, delanteras = brazos
+//   · cuadrúpedo (kerberos, fenrir): columna horizontal; patas traseras = piernas, delanteras = brazos
 //   · tentáculos (kraken): brazos + colas tail_<nombre>_N como tentáculos
 //   · serpiente/dragón enroscado (long): solo columna, cuello, cabeza y cola
 // Clips: idle, walk, run, charge, attack, hit, death, cele (los nombres los usa src/bosses.js).

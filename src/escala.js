@@ -137,7 +137,7 @@ async function build() {
 
   // Jefes de menor a mayor altura; separación según su anchura/longitud
   bossGroup.position.z = -14;
-  const bossKinds = ['medusa', 'kerberos', 'basilisco', 'minotauro', 'fenrir', 'long', 'kraken'];
+  const bossKinds = ['medusa', 'kerberos', 'grifo', 'minotauro', 'fenrir', 'long', 'kraken'];
   bossKinds.sort((a, b) => bossScale(a).height - bossScale(b).height);
   const mq2 = mannequin();
   mq2.position.set(-3, 0, 0);

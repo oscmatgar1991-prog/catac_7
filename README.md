@@ -10,7 +10,7 @@ Videojuego 3D (Three.js + Vite): 7 guardianes animales elementales rescatan a pe
 | 3 | 🌍 Tierra | Terremoto en Sismara | 👹 Minotauro | 🔦 Linterna |
 | 4 | 🪨 Roca | Erupción en Rocavara | 🐍 Medusa | 🛡️ Escudo |
 | 5 | 💨 Aire | Huracán en Huravela | 🐲 Long | 🌀 Viento |
-| 6 | 🏜️ Arena | Haboob en Haboura | 🐉 Basilisco | 🥽 Gafas |
+| 6 | 🏜️ Arena | Haboob en Haboura | 🦅 Grifo | 🥽 Gafas |
 | 7 | ❄️ Hielo | Avalancha en Nivoria | 🐺 Fenrir | ⛏️ Piolet |
 | 8 | 💧 Agua | Sequía extrema en Aridalia | — | 💧 Cantimplora |
 | 9 | ☄️ Apocalia | Valle Titán: todos los elementos a la vez | ☄️ El Cataclismo (+ 🦁 Voya) | ⭐ Estrella |

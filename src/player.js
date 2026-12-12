@@ -67,7 +67,7 @@ export class Player {
     this.shieldT = 0;
     this.torchT = 0;
     this.swingT = 0;
-    this.petrifyT = 0; this.petrifyFade = 1; // petrificado (Basilisco, Medusa)
+    this.petrifyT = 0; this.petrifyFade = 1; // petrificado (Grifo, Medusa)
     this.slowT = 0; this.slowF = 1;           // ralentizado (hielo de Cerbero y Fenrir...)
     this.speedBuff = 1;                       // bonus de velocidad (Penumbra del Lince)
     this.driftX = 0; this.driftZ = 0;         // tirón externo por fotograma (remolino del Kraken, vientos del Dragón Long)

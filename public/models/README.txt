@@ -4,7 +4,7 @@ Aquí están los .glb de los personajes, ya aligerados para la web
 (mallas ~18-35 mil triángulos, texturas WebP, compresión meshopt):
 
   Héroes: jago, kairo, lira, halley, nilo, kyra, ambar
-  Jefes:  minotauro, kerberos, medusa, basilisco, kraken, fenrir, long
+  Jefes:  minotauro, kerberos, medusa, grifo, kraken, fenrir, long
   Aliada: voya
 
 TAMAÑOS: se definen en UN solo sitio, src/scale.js (1 unidad = 1 metro).
@@ -74,15 +74,15 @@ MODELOS TRIPO (noviembre 2026): LOS 7 HÉROES + VOYA
   Dedos y falanges de manos y pies: los añade src/anatomy.js al cargar (carpo, metacarpo, 3 falanges por dedo…).
 
 JEFES DE ZONA H3.5 (noviembre 2026) + LEVIATÁN
-  Carpeta de origen: "JUEGO MATEO/imagenes para crear 3D/3D/JEFES DE ZONA/H3.5" (BASILISCO, CERBERO, DARK_FENIX, FENRIR,
-  KRAKEN, LEBIATAN, LONG, MEDUSA, MINOTAURO). Sustituyen a basilisco, kerberos (Cerbero), fenix, fenrir, kraken, long,
+  Carpeta de origen: "JUEGO MATEO/imagenes para crear 3D/3D/JEFES DE ZONA/H3.5" (CERBERO, DARK_FENIX, FENRIR,
+  KRAKEN, LEBIATAN, LONG, MEDUSA, MINOTAURO). Sustituyen a kerberos (Cerbero), fenix, fenrir, kraken, long,
   medusa y minotauro (mismos nombres de archivo); leviatan.glb es el jefe de zona de Apocalia (último nivel).
   Esqueletos: tools/rigspecs/jefes_h35/NOMBRE.json. Proceso de cada uno:
     gltf-transform optimize ORIGEN.glb BAJO.glb --compress false --simplify true --simplify-ratio 0.012 --simplify-error 0.01 --texture-compress webp --texture-size 2048
     node tools/rig.mjs BAJO.glb tools/rigspecs/jefes_h35/NOMBRE.json RIG.glb      (Fénix: tools/rig_geo.mjs)
     node tools/make_boss_anims.mjs RIG.glb ANIM.glb                               (Fénix: tools/make_fenix_anims.mjs · Kraken: ARM_AMP=0.45)
     gltf-transform optimize ANIM.glb public/models/NOMBRE.glb --compress meshopt --simplify true --simplify-ratio 0.6 --simplify-error 0.004 --texture-compress webp --texture-size 2048
-  Diseños nuevos: el Kraken es bípedo (piernas, brazos y tentáculos), el Basilisco es un ave con alas (las alas usan los
+  Diseños nuevos: el Kraken es bípedo (piernas, brazos y tentáculos), el jefe del desierto era entonces un ave con alas (las alas usan los
   huesos de los brazos), Cerbero lleva un hueso por cada cabeza lateral (headL, headR) y Leviatán es un dragón alado
   cuadrúpedo (wing_L/R_1..3).
   MARTILLO DE KAIRO: props/martillo.glb (carpeta ARMAS: MARTILLO_KOMODO), montado en su mano en src/weapons/models.js (hammerGLB).
@@ -129,3 +129,7 @@ SEGMENTACIÓN DE TRIPO EN LOS PESOS DE PIEL (diciembre 2026)
   Kyra: solo el cuerpo (sus 4 colas son otra malla). Nilo: su segmentación está en pose T; "posePieces" baja sus dos
   brazos 1,2 rad sobre el hombro (lo mismo que hizo tools/bakepose.mjs con el modelo del juego).
   Voya se hizo antes (tools/reskin/voya.json) y no se ha vuelto a procesar.
+
+  12-12-2026: Kraken = KRAKEN_OFICIAL.glb y jefe del desierto = GRIFO.glb (JEFES DE ZONA/H3.5), grifo.glb.
+  Esqueletos: tools/rigspecs/jefes_h40; animaciones: tools/make_jefes_h40_anims.mjs (idle, walk, run, charge, attack,
+  hit, guard, stagger, death, cele, turn y, el Grifo, fly, takeoff y land).

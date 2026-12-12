@@ -442,7 +442,7 @@ export const BOSS_ATTACKS = {
     triple: { telegraph: 1.9, spread: 36, cd: 22 },
     attackT: 0.7, recover: 0.9,
   },
-  basilisco: {
+  grifo: {
     name: 'Mirada Petrificante',
     telegraph: 1.4, duration: 2.6, range: 15, coneDeg: 30, track: 0.55,
     exposure: 0.85,                 // segundos dentro del cono para quedar petrificado

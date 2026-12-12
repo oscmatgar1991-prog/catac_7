@@ -18,7 +18,7 @@ export const LEVELS = [
     gauge: 'ARENA', intro: '🏜️ ¡DUST STORM EN HABOURA!', introSub: 'Casi no se ve nada: guíate por las balizas',
     failTitle: 'La arena ha borrado los caminos de Haboura', reward: 'shield',
     mechanic: 'La visibilidad se reduce a oleadas y la arena frena tu avance.',
-    boss: 'basilisco', bossName: 'Basilisco', bossTitle: 'Señor de la Arena',
+    boss: 'grifo', bossName: 'Grifo', bossTitle: 'Señor de la Arena',
   },
   {
     n: 3, id: 'quake', scenario: 'quake', icon: '🏚️', kicker: 'MUNDO 3 · EARTHQUAKE IMPACT', name: 'Earthquake Impact', place: 'Sismara: pueblo histórico dañado con canal y puente', color: '#795548', d: 2,

@@ -445,12 +445,11 @@ class RayoPerseguidor extends Base {
 const FLAME_PROFILE = [[0, 0], [0.55, 0.05], [0.8, 0.28], [0.78, 0.55], [0.55, 0.95], [0.3, 1.35], [0.1, 1.75], [0, 2.0]].map(([r, y]) => new THREE.Vector2(r, y));
 const FLAME_GEO = new THREE.LatheGeometry(FLAME_PROFILE, 10); FLAME_GEO.userData.shared = true;
 function mkFlame(h, r) {
-  // LLAMA_FUEGO.glb (modelo oficial): la envoltura mide 2 de alto como la llama de antes, así que la lógica de escala del evento no cambia
-  const mdl = propModel('llama_fuego');
+  // LLAMA.glb, el mismo fuego animado que usa Apocalia. La envoltura mide 2 de alto, así que la escala del evento no cambia.
+  const mdl = fuegoModel('ev_llama', 0.1, 0.09);
   if (mdl) {
     const g = new THREE.Group();
     mdl.scale.setScalar(2);
-    mdl.traverse((o) => { if (o.isMesh && o.material && !o.material.userData.llama) { o.material.userData.llama = true; o.material.emissive = new THREE.Color(0xff7a20); o.material.emissiveMap = o.material.map || null; o.material.emissiveIntensity = 0.85; o.castShadow = false; } });
     g.add(mdl); g.userData.h = h; g.userData.r = r; g.scale.set(r, h / 2, r); g.userData.model = true;
     return g;
   }
