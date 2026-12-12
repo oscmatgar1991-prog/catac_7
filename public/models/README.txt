@@ -133,3 +133,6 @@ SEGMENTACIÓN DE TRIPO EN LOS PESOS DE PIEL (diciembre 2026)
   12-12-2026: Kraken = KRAKEN_OFICIAL.glb y jefe del desierto = GRIFO.glb (JEFES DE ZONA/H3.5), grifo.glb.
   Esqueletos: tools/rigspecs/jefes_h40; animaciones: tools/make_jefes_h40_anims.mjs (idle, walk, run, charge, attack,
   hit, guard, stagger, death, cele, turn y, el Grifo, fly, takeoff y land).
+
+  13-12-2026: ejércitos por mundo (src/enemigos.js) con los modelos de la carpeta SOLDADOS en props/enemigos;
+  guardia del huevo (src/guardia.js). Blobs: Roca = BLOB_ROCK.glb, Desierto = BLOB_ROCA.glb.

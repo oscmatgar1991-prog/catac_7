@@ -31,6 +31,7 @@ import { Allies } from './allies.js';
 import { AimSystem } from './aim.js';
 import { SEE, enableSeeThrough } from './seethrough.js';
 import { spawnOrcs } from './orcs.js';
+import { EggGuard } from './guardia.js';
 import { Vehicles } from './vehicles.js';
 const HERO_SKILLS_CD = (id) => (HERO_SKILLS[id] && HERO_SKILLS[id].flight ? HERO_SKILLS[id].flight.cd : 4);
 import { IS_TOUCH } from './platform.js';
@@ -670,6 +671,7 @@ export class Game {
     world.scatterObstacles(level.obstacles, tools);
     this.spawnVictims(slots);
     spawnOrcs(this); // campamentos de orcos en algunos tableros (orcs.js)
+    this.guard = null; // se crea cuando el escenario del mundo ya está montado
     this.vehicles.setup(); // vehículos conducibles del mundo (se quedan donde los deja el jugador durante la partida)
     enableSeeThrough(this.world.mats); // lo que tape al héroe o a los enemigos se vuelve transparente (ver bossCamera)
     this.total = this.victims.length;
@@ -1786,6 +1788,7 @@ export class Game {
     this.handlePlayerEvents();
     player.events.length = 0;
     if (this.hazards && !this.arena.active && (this.state === 'playing' || this.state === 'ending')) this.hazards.update(envDt, this.t);
+    if (this.levelRt && this.state === 'playing' && !this.boss) { if (!this.guard) this.guard = new EggGuard(this); this.guard.update(dt); }
     if (this.levelRt) this.levelRt.update(envDt, this.state === 'playing' && !this.boss);
     if (this.levelRt2) this.levelRt2.update(envDt, this.state === 'playing' && !this.boss);
     if (this.playerHitT > 0) this.playerHitT = Math.max(0, this.playerHitT - real);

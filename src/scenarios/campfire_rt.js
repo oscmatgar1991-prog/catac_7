@@ -405,7 +405,7 @@ export class CampFireRuntime {
       }
       if (!playing) continue;
       const dx = p.x - it.x, dz = p.z - it.z, dy = p.y + 0.9 - it.y;
-      if (dx * dx + dz * dz < (it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < 1.7) this.collect(it);
+      if (dx * dx + dz * dz < (it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < 1.7 && !(it.kind === 'medal' && g.guard && g.guard.blocked())) this.collect(it);
     }
     B.commit();
     // troncos flotantes

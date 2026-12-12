@@ -1,0 +1,17 @@
+{
+  "joints": {
+    "root": [0, 0.22, 0], "body": [0, 0.3, 0], "body_end": [0, 0.56, 0],
+    "claw_L": [0.17, 0.39, 0.03], "claw_L_end": [0.47, 0.42, 0.08], "claw_R": [-0.17, 0.39, 0.03], "claw_R_end": [-0.47, 0.42, 0.08],
+    "leg_FL": [0.13, 0.22, 0.07], "leg_FL_end": [0.27, 0.01, 0.12], "leg_FR": [-0.13, 0.22, 0.07], "leg_FR_end": [-0.27, 0.01, 0.12],
+    "leg_BL": [0.13, 0.22, -0.08], "leg_BL_end": [0.27, 0.01, -0.14], "leg_BR": [-0.13, 0.22, -0.08], "leg_BR_end": [-0.27, 0.01, -0.14]
+  },
+  "extra": [
+    { "name": "body", "parent": "root" }, { "name": "body_end", "parent": "body" },
+    { "name": "claw_L", "parent": "body" }, { "name": "claw_L_end", "parent": "claw_L" }, { "name": "claw_R", "parent": "body" }, { "name": "claw_R_end", "parent": "claw_R" },
+    { "name": "leg_FL", "parent": "body" }, { "name": "leg_FL_end", "parent": "leg_FL" }, { "name": "leg_FR", "parent": "body" }, { "name": "leg_FR_end", "parent": "leg_FR" },
+    { "name": "leg_BL", "parent": "body" }, { "name": "leg_BL_end", "parent": "leg_BL" }, { "name": "leg_BR", "parent": "body" }, { "name": "leg_BR_end", "parent": "leg_BR" }
+  ],
+  "radius": { "body": 0.16, "claw_L": 0.09, "claw_R": 0.09, "leg_FL": 0.04, "leg_FR": 0.04, "leg_BL": 0.04, "leg_BR": 0.04 },
+  "rules": { "claw": { "minSideX": 0.16, "minY": 0.22 }, "leg": { "maxY": 0.25, "minSideX": 0.08 } },
+  "smooth": 2
+}

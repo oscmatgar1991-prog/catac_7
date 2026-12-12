@@ -1,0 +1,25 @@
+/* EJÉRCITO DE CADA MUNDO: soldado y jefe de soldados. Lo usan los campamentos (orcs.js), la guardia del huevo
+   (guardia.js) y los soldados que acompañan al jefe de zona (combat.js). Los JEFES DE ZONA no se definen aquí.
+   Cada entrada: [modelo, altura en metros, opciones]. El jefe usa la misma altura que el soldado y su categoría lo
+   escala ×1,25, así que siempre es un 25 % más alto. opts.down: cuánto bajan los brazos (0 = ya vienen caídos). */
+const ORCO = { soldier: ['soldado', 1.4, {}], boss: ['jefe_orco', 1.4, {}], names: ['Orco', 'Orco jefe'] };
+const AGUA = { soldier: ['cangrejo', 1.2, {}], boss: ['ninfa', 1.2, {}], names: ['Cangrejo del Kraken', 'Ninfa acuática'] };
+export const EJERCITO = {
+  campfire: ORCO,
+  quake: ORCO,
+  flood: AGUA,
+  hurricane: AGUA,
+  fire: { soldier: ['jefe_lava', 1.4, {}], boss: ['jefe_fuego', 1.4, { down: 0 }], names: ['Guerrero de lava', 'Jefe de fuego'] },
+  rockslide: { soldier: ['soldado_roca', 1.4, {}], boss: ['jefe_roca', 1.4, { down: 0 }], names: ['Soldado de roca', 'Jefe de roca'] },
+  sandstorm: { soldier: ['escorpion', 1.0, {}], boss: ['monstruo', 1.0, { down: 0 }], names: ['Escorpión', 'Monstruo'] },
+  ice: { soldier: ['jeti', 1.4, {}], boss: ['jefe_jeti', 1.4, {}], names: ['Jeti', 'Jefe jeti'] },
+  // Apocalia conserva su selección: alienígenas y monstruos con el jefe de Apocalia
+  extreme: { soldier: [['alien', 1.8, { down: 0.9 }], ['monstruo', 1.2, { down: 0 }]], boss: ['jefe_apocalia', 1.25, {}], guard: ['monstruo', 1.2, { down: 0 }], names: ['Orco', 'Orco jefe'] },
+};
+let n = 0;
+export function modeloEnemigo(mundo, jefe) {
+  const e = EJERCITO[mundo];
+  if (!e) return null;
+  if (jefe) return e.boss;
+  return Array.isArray(e.soldier[0]) ? e.soldier[n++ % e.soldier.length] : e.soldier;
+}

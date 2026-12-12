@@ -4,6 +4,7 @@ import { terrainH } from './terrain.js';
 import { MINIONS, TEAM, NPC_KINDS, POWER_BUFF } from './skills/config.js';
 import { ui } from './ui.js';
 import { Soldier } from './soldier.js';
+import { EJERCITO, modeloEnemigo } from './enemigos.js';
 
 // COMBATE COMPARTIDO: objetivos (jefes y esbirros), estados (empuje, ralentizar, inmovilizar, cegar, marcar),
 // esbirros ligeros y proyectiles. Lo usan las habilidades de los héroes y los ataques de los jefes.
@@ -242,7 +243,12 @@ export class Combat {
     for (let i = 0; i < n && this.minions.filter((m) => !m.dead).length < MINIONS.max; i++) {
       const a = (b ? b.facing : 0) + (i - (n - 1) / 2) * 1.1 + Math.PI * 0.5 * (i % 2 ? 1 : -1) * 0.4, r = (b ? b.radius : 0) + 2.4 + i * 0.6;
       const k = kind || (i === n - 1 && n >= 3 ? 'bruto' : 'esbirro'); // el tercero es un bruto (más vida, más fuerte)
-      const m = new Soldier(this, c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, NPC_KINDS[k] || NPC_KINDS.esbirro, { color, accent: 0xff4a3a, kind: k, glb: b && b.kind === 'kerberos' ? 'soldado' : b && b.kind === 'fenrir' ? (k === 'bruto' ? ['jefe_jeti', 1.16] : ['jeti', 1.5]) : b && b.kind === 'leviatan' ? (i % 2 ? ['monstruo', 1.2, { down: 0 }] : ['alien', 1.8, { down: 0.9 }]) : null }); // Leviatán (Apocalia): alienígenas y monstruos // Kerberos: soldados; Fenrir (nieve): jetis (1,5 m) y su jefe (1,16 × bruto 1,55 = 1,8 m, como los héroes más altos)
+      // soldados del jefe de zona: el ejército de este mundo (enemigos.js); el jefe de soldados es un 25 % más alto
+      const id = this.game.mission && this.game.mission.id, e = EJERCITO[id], jefe = k === 'bruto';
+      let cat = NPC_KINDS[k] || NPC_KINDS.esbirro, glb = null;
+      if (id === 'extreme') glb = i % 2 ? ['monstruo', 1.2, { down: 0 }] : ['alien', 1.8, { down: 0.9 }]; // Apocalia, como estaba
+      else if (e) { cat = { ...cat, name: e.names[jefe ? 1 : 0], scale: jefe ? 1.25 : cat.scale }; glb = modeloEnemigo(id, jefe); }
+      const m = new Soldier(this, c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, cat, { color, accent: 0xff4a3a, kind: k, glb });
       // soldados del jefe: más resistentes que un NPC suelto (+10 % por zona), para que el combate dure
       if (b) { const k2 = 3 * (1 + ((this.game.mission && (this.game.mission.d ?? this.game.mission.n)) || 1) * 0.1); m.hp = m.hpMax = Math.round(m.hpMax * k2); }
       this.minions.push(m);

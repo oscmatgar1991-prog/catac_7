@@ -135,7 +135,7 @@ export class Soldier {
     if (this.state === 'windup' && this.stateT > 0.42) {
       this.setState('strike');
       const h = this.atkTarget;
-      if (h && Math.hypot(h.pos.x - this.pos.x, h.pos.z - this.pos.z) < 1.7 + (h.R || 0.4)) {
+      if (h && Math.hypot(h.pos.x - this.pos.x, h.pos.z - this.pos.z) < 1.7 + (h.R || 0.4) && (!this.guard || Math.abs(h.pos.y - this.pos.y) < 2.6)) { // la guardia del huevo está sobre plataformas: también cuenta la altura
         const g = this.combat.game;
         if (g.hitHero) g.hitHero(h, this.cat.hit, this.pos); else g.hitPlayer(this.cat.hit, this.pos);
         const tip = new THREE.Vector3(); this.rig.weapon.getWorldPosition(tip);
@@ -191,6 +191,7 @@ export class Soldier {
   // opts.down: cuánto bajan los brazos desde la pose del modelo (1,2 = pose en T; 0 = el modelo ya tiene los brazos caídos)
   useModel(name, h = 1.4, opts = {}) {
     this.mbDown = opts.down ?? 1.2;
+    this.mbK = name === 'jefe_fuego' || name === 'jefe_roca' ? 0.5 : 1; // golems de brazos enormes: levantan menos para no deformarse
     const rigM = propModelRig(name);
     let hasRig = false;
     if (rigM) rigM.traverse((o) => { if (o.isSkinnedMesh) hasRig = true; });
@@ -216,7 +217,15 @@ export class Soldier {
       const pick = (a, b) => MB[a] || MB[b];
       const map = { uaL: pick('L_Upperarm', 'upper_arm_L'), uaR: pick('R_Upperarm', 'upper_arm_R'), faL: pick('L_Forearm', 'forearm_L'), faR: pick('R_Forearm', 'forearm_R'),
         thL: pick('L_Thigh', 'thigh_L'), thR: pick('R_Thigh', 'thigh_R'), caL: pick('L_Calf', 'shin_L'), caR: pick('R_Calf', 'shin_R'), head: pick('Head', 'head') };
-      if (map.uaL && map.uaR && map.thL && map.thR) { this.mb = MB; this.mbm = map; }
+      if (MB.body && MB.claw_L) { // CRIATURA (escorpión, cangrejo): patas, pinzas y cola con animación propia
+        this.sb = MB;
+        for (const k in MB) MB[k].userData.r0 = MB[k].rotation.clone();
+        this.rig.B.hips.add(m); m.position.set(0, -0.62, 0); // va unido a la cadera: sin el balanceo de un cuerpo humano
+        this.barH = 1.2 * this.scale;
+      } else if (name === 'ninfa') { // ESPÍRITU FLOTANTE: sin piernas; flota y ondula sus mechones de agua
+        this.floatB = Object.values(MB).slice(2);
+        this.barH = 1.75 * this.scale;
+      } else if (map.uaL && map.uaR && map.thL && map.thR) { this.mb = MB; this.mbm = map; }
     }
   }
   // gira un hueso del modelo en el espacio del personaje (X = su izquierda, Y = arriba, Z = delante)
@@ -237,17 +246,19 @@ export class Soldier {
     const DOWN = this.mbDown ?? 1.2; // de la pose en T (brazos abiertos) a los brazos caídos junto al cuerpo
     this.mbRot(M.uaL, 0, 0, 1, -DOWN); this.mbRot(M.uaR, 0, 0, 1, DOWN);
     this.glbM.updateMatrixWorld(true);
-    this.mbRot(M.uaL, 1, 0, 0, B.sh[0].rotation.x); this.mbRot(M.uaR, 1, 0, 0, B.sh[1].rotation.x);
+    const k = this.mbK ?? 1;
+    this.mbRot(M.uaL, 1, 0, 0, B.sh[0].rotation.x * k); this.mbRot(M.uaR, 1, 0, 0, B.sh[1].rotation.x * k);
     this.glbM.updateMatrixWorld(true);
-    this.mbRot(M.faL, 1, 0, 0, B.arm[0].rotation.x); this.mbRot(M.faR, 1, 0, 0, B.arm[1].rotation.x);
-    this.mbRot(M.thL, 1, 0, 0, B.th[0].rotation.x); this.mbRot(M.thR, 1, 0, 0, B.th[1].rotation.x);
+    this.mbRot(M.faL, 1, 0, 0, B.arm[0].rotation.x * k); this.mbRot(M.faR, 1, 0, 0, B.arm[1].rotation.x * k);
+    this.mbRot(M.thL, 1, 0, 0, B.th[0].rotation.x * k); this.mbRot(M.thR, 1, 0, 0, B.th[1].rotation.x * k);
     this.glbM.updateMatrixWorld(true);
-    this.mbRot(M.caL, 1, 0, 0, B.shin[0].rotation.x); this.mbRot(M.caR, 1, 0, 0, B.shin[1].rotation.x);
+    this.mbRot(M.caL, 1, 0, 0, B.shin[0].rotation.x * k); this.mbRot(M.caR, 1, 0, 0, B.shin[1].rotation.x * k);
     this.mbRot(M.head, 1, 0, 0, B.head.rotation.x);
   }
 
   // ANIMACIÓN POR HUESOS (rotaciones locales de cada hueso)
   animate(dt) {
+    if (this.sb) { this.fdt = dt; return this.animateCritter(); }
     const B = this.rig.B, k = Math.min(1, this.speed / (this.cat.speed * 1.1));
     this.phase += dt * (2 + this.speed * 3.2);
     const s = Math.sin(this.phase), c = Math.cos(this.phase);
@@ -279,6 +290,39 @@ export class Soldier {
     // modelo propio: contoneo al andar y la alabarda acompaña el golpe
     if (this.glbM) { this.glbM.rotation.z = s * 0.07 * k; this.glbM.rotation.y = (armR + 0.5) * -0.35; }
     if (this.mb) this.animateModelRig();
+    if (this.floatB) this.animateFloat(k);
+  }
+  // ninfa: flota a media altura, embiste al atacar y sus mechones ondean
+  animateFloat(k) {
+    const t = this.t, lunge = this.state === 'windup' ? -0.15 * Math.min(1, this.stateT / 0.42) : this.state === 'strike' ? 0.45 * Math.min(1, this.stateT / 0.18) : this.state === 'recover' ? 0.45 * (1 - Math.min(1, this.stateT / 0.35)) : 0;
+    this.glbM.position.set(0, -0.74 + 0.3 + Math.sin(t * 2.4) * 0.08, lunge);
+    this.glbM.rotation.set(0.2 * k + lunge * 0.5, 0, Math.sin(t * 1.3) * 0.05);
+    const amp = 0.05 + 0.06 * k + (this.hurtT > 0 ? 0.12 : 0);
+    this.floatB.forEach((b, i) => { b.quaternion.copy(b.userData.q0); b.rotateZ(Math.sin(t * 3 + i * 0.7) * amp); b.rotateX(Math.sin(t * 2.2 + i * 1.1) * amp); });
+  }
+  // criaturas (escorpión y cangrejo): andar con las patas en dos grupos, pinzas que se abren y pican, cola en arco
+  animateCritter() {
+    const B = this.rig.B, S = this.sb;
+    const k = Math.min(1, this.speed / (this.cat.speed * 1.1));
+    this.phase += this.fdt * (3 + this.speed * 4.5);
+    const ph = this.phase, t = this.t;
+    let tailX = Math.sin(t * 1.6) * 0.05, tipX = Math.sin(t * 1.6 + 0.8) * 0.08, clawOpen = 0.1 + 0.08 * Math.sin(t * 3.1), clawUp = 0, bodyX = 0, roll = 0, hipY = 0.62;
+    if (this.state === 'windup') { const e = Math.min(1, this.stateT / 0.42); tailX = -0.32 * e; tipX = -0.4 * e; clawOpen = 0.1 + 0.45 * e; clawUp = 0.35 * e; bodyX = -0.1 * e; }
+    else if (this.state === 'strike') { const e = Math.min(1, this.stateT / 0.18); tailX = -0.32 + 0.8 * e; tipX = -0.4 + 1.0 * e; clawOpen = 0.55 - 0.55 * e; clawUp = 0.35 * (1 - e); bodyX = -0.1 + 0.2 * e; }
+    else if (this.state === 'recover') { const e = Math.min(1, this.stateT / 0.35); tailX = 0.48 * (1 - e); tipX = 0.6 * (1 - e); bodyX = 0.1 * (1 - e); }
+    else if (this.state === 'spawn') { const e = Math.min(1, this.stateT / 0.6); hipY = 0.3 + 0.32 * e; }
+    else if (this.state === 'down') { const e = Math.min(1, this.stateT / 0.25); roll = 2.6 * e; hipY = 0.62 + 0.25 * Math.sin(e * Math.PI); }
+    else if (this.state === 'getup') { const e = Math.min(1, this.stateT / 0.45); roll = 2.6 * (1 - e); hipY = 0.62 + 0.25 * Math.sin(e * Math.PI); }
+    if (this.hurtT > 0) { const h = Math.sin((this.hurtT / 0.28) * Math.PI); bodyX -= 0.15 * h; tailX -= 0.2 * h; clawUp += 0.3 * h; }
+    B.hips.position.y = hipY; B.hips.rotation.set(0, 0, roll); B.spine.rotation.set(0, 0, 0); B.chest.rotation.set(0, 0, 0);
+    S.body.rotation.x = bodyX + Math.sin(ph * 2) * 0.025 * k;
+    S.body.position.y = (S.body.userData.y0 ?? (S.body.userData.y0 = S.body.position.y)) + Math.abs(Math.sin(ph)) * 0.012 * k;
+    for (let i = 0; i < 5; i++) { const b = S['tail' + i]; if (b) b.rotation.x = (i < 3 ? tailX : tipX) * (0.6 + i * 0.2) + Math.sin(ph + i * 0.6) * 0.03 * k; }
+    // patas: grupos alternos (delantera izq. + trasera dcha. / delantera dcha. + trasera izq.)
+    const leg = (b, side, off) => { if (!b) return; const s = Math.sin(ph + off); b.rotation.y = s * 0.45 * k; b.rotation.z = side * Math.max(0, Math.cos(ph + off)) * 0.35 * k; };
+    leg(S.leg_FL, -1, 0); leg(S.leg_BR, 1, 0); leg(S.leg_FR, 1, Math.PI); leg(S.leg_BL, -1, Math.PI);
+    if (S.claw_L) { S.claw_L.rotation.y = -clawOpen; S.claw_L.rotation.x = -clawUp + Math.sin(ph) * 0.06 * k; }
+    if (S.claw_R) { S.claw_R.rotation.y = clawOpen; S.claw_R.rotation.x = -clawUp - Math.sin(ph) * 0.06 * k; }
   }
 
   // ¿está congelado ahora mismo? (Aurora Polar: congelación general o el hielo propio del orco)
