@@ -26,10 +26,15 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(input);
 const root = doc.getRoot();
 const mesh = root.listMeshes()[0];
-const prim = mesh.listPrimitives()[0];
-const PA = prim.getAttribute('POSITION').getArray();
+const meshes = root.listMeshes(), prims = meshes.flatMap((m) => m.listPrimitives()), prim = prims[0]; // varias primitivas (p. ej. un gato en 13 piezas): se riggean juntas
+const PA = [], IA = [], base = [];
+for (const p of prims) {
+  const a = p.getAttribute('POSITION'), off = PA.length / 3, v = [0, 0, 0];
+  base.push(off);
+  for (let i = 0; i < a.getCount(); i++) { a.getElement(i, v); PA.push(v[0], v[1], v[2]); }
+  for (const k of p.getIndices().getArray()) IA.push(k + off);
+}
 const NV = PA.length / 3;
-const IA = prim.getIndices().getArray();
 
 // --- huesos en orden (padres antes que hijos) ---
 const names = Object.keys(J).filter((n) => n === 'root' || P[n]);
@@ -137,6 +142,12 @@ for (let it = 0; it < (spec.smooth ?? 3); it++) {
   Wt = nx;
 }
 
+// PIEZAS RÍGIDAS (spec.rigid): un arma no se dobla — todo lo que cae en la caja [x0,x1,y0,y1,z0,z1] va 100 % a ese hueso
+for (const r of spec.rigid || []) {
+  const b = order.indexOf(r.bone), [x0, x1, y0, y1, z0, z1] = r.box;
+  for (let i = 0; i < NU; i++) if (UP[i * 3] >= x0 && UP[i * 3] <= x1 && UP[i * 3 + 1] >= y0 && UP[i * 3 + 1] <= y1 && UP[i * 3 + 2] >= z0 && UP[i * 3 + 2] <= z1) { Wt.fill(0, i * NB, i * NB + NB); Wt[i * NB + b] = 1; }
+}
+
 // --- JOINTS_0 / WEIGHTS_0 (todas las copias de un vértice soldado comparten pesos: sin grietas en las costuras) ---
 const J0 = new Uint16Array(NV * 4), W0 = new Float32Array(NV * 4);
 const usage = new Float32Array(NB);
@@ -199,8 +210,12 @@ if (spec.cut) {
   console.log(`corte entre grupos: ${cut} triángulos, ${extraV.length} vértices duplicados`);
 }
 const buffer = root.listBuffers()[0];
-prim.setAttribute('JOINTS_0', doc.createAccessor('JOINTS_0').setType('VEC4').setArray(J0o).setBuffer(buffer));
-prim.setAttribute('WEIGHTS_0', doc.createAccessor('WEIGHTS_0').setType('VEC4').setArray(W0o).setBuffer(buffer));
+if (spec.cut && prims.length > 1) throw new Error('spec.cut solo vale con una primitiva');
+prims.forEach((p, i) => {
+  const a = base[i] * 4, b = i + 1 < prims.length ? base[i + 1] * 4 : J0o.length;
+  p.setAttribute('JOINTS_0', doc.createAccessor('JOINTS_0').setType('VEC4').setArray(J0o.slice(a, b)).setBuffer(buffer));
+  p.setAttribute('WEIGHTS_0', doc.createAccessor('WEIGHTS_0').setType('VEC4').setArray(W0o.slice(a, b)).setBuffer(buffer));
+});
 
 // --- nodos de hueso, jerarquía y skin ---
 const nodes = {};
@@ -212,8 +227,8 @@ const ibm = new Float32Array(NB * 16);
 order.forEach((n, i) => { skin.addJoint(nodes[n]); ibm.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -J[n][0], -J[n][1], -J[n][2], 1], i * 16); });
 skin.setInverseBindMatrices(doc.createAccessor('ibm').setType('MAT4').setArray(ibm).setBuffer(buffer));
 skin.setSkeleton(nodes.root);
-const meshNode = root.listNodes().find((nd) => nd.getMesh() === mesh);
-meshNode.setSkin(skin);
+const meshNodes = root.listNodes().filter((nd) => nd.getMesh()), meshNode = meshNodes[0];
+for (const nd of meshNodes) nd.setSkin(skin);
 const mt = meshNode.getMatrix(), ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 if (mt.some((x, i) => Math.abs(x - ident[i]) > 1e-4)) console.warn('AVISO: el nodo de la malla tiene transformación; revisa que las articulaciones estén en su espacio local');
 await io.write(output, doc);

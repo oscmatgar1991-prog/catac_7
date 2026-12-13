@@ -200,6 +200,7 @@ export class RockslideHazard {
           b.rest = true; b.age = 0;
           const gy = terrainH(x, z);
           b.y = gy + b.size * 0.75; b.mesh.position.y = b.y;
+          if (Math.hypot(x - P.x, z - P.z) < b.size * 0.75 + 1) { this.breakRock(b); continue; } // nunca se vuelve sólida encima del héroe: se rompe
           if (b.size > 0.8) {
             b.solid = { x0: x - b.size * 0.75, x1: x + b.size * 0.75, y0: gy - 1, y1: gy + b.size * 1.5, z0: z - b.size * 0.75, z1: z + b.size * 0.75, tag: 'rubble', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
             ctx.world.dynSolids.push(b.solid);

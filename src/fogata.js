@@ -29,7 +29,8 @@ export function fuegoModel(name, desde = 0.1, amp = 0.07) {
   if (!m) return null;
   m.traverse((o) => {
     if (!o.isMesh) return;
-    CACHE[name] ||= fuegoMat(o.material, o.geometry, desde, amp);
+    // si el modelo se descartó al cambiar de mundo y se volvió a leer, el material guardado apunta a una textura muerta (fuego NEGRO): se rehace
+    if (!CACHE[name] || CACHE[name].map !== o.material.map) CACHE[name] = fuegoMat(o.material, o.geometry, desde, amp);
     o.material = CACHE[name]; o.userData.shared = true; o.geometry.userData.shared = true;
     o.castShadow = o.receiveShadow = false;
     o.onBeforeRender = () => { T.value = performance.now() / 1000; };

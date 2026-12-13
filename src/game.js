@@ -30,6 +30,7 @@ import { ImpactFx } from './skills/impactfx.js';
 import { Allies } from './allies.js';
 import { AimSystem } from './aim.js';
 import { SEE, enableSeeThrough } from './seethrough.js';
+import { ledgePos } from './ledge.js';
 import { spawnOrcs } from './orcs.js';
 import { EggGuard } from './guardia.js';
 import { Vehicles } from './vehicles.js';
@@ -573,9 +574,9 @@ export class Game {
     for (let i = 0; i < 6; i++) fx.sparkle(o.x, o.y + 1, o.z, o.breakBy === 'wind' ? 0xdff2ff : 0xd8b878, 2.4);
   }
 
-  startRope(to) {
+  startRope(to, ledge = null) {
     const p = this.player;
-    this.rope = { from: p.pos.clone(), to: new THREE.Vector3(to.x, to.y, to.z), t: 0, dur: 0.95 };
+    this.rope = { from: p.pos.clone(), to: new THREE.Vector3(to.x, to.y, to.z), t: 0, dur: ledge ? Math.max(0.95, (to.y - p.pos.y) / 10) : 0.95, ledge };
     p.scripted = true;
     p.facing = Math.atan2(to.x - p.pos.x, to.z - p.pos.z);
     this.ropeLine.visible = true;
@@ -877,6 +878,23 @@ export class Game {
   /* ---------- rescates ---------- */
   isBlocked(v) {
     return v.blockers && v.blockers.some((o) => o.alive);
+  }
+  // persona o animal localizado (por el héroe o por el clon rastreador): puntos, aviso y marca en el mapa
+  markFound(v, quiet = false) {
+    if (v.found) return false;
+    v.found = true;
+    this.score += 25;
+    ui.setScore(this.score);
+    audio.found();
+    if (!quiet) {
+      if (v.info.animal) ui.banner('find', '🐾 ¡Animal encontrado!', `${v.info.label} necesita ayuda`);
+      else ui.banner('find', '🆘 ¡Persona encontrada!', `${v.info.label} necesita ayuda`);
+    }
+    if (!this.shownMoves.has('foundtip')) {
+      this.shownMoves.add('foundtip');
+      this.tip(v.info.animal ? 'found_animal' : 'found_person');
+    }
+    return true;
   }
   nearestRescuable() {
     const { player } = this;
@@ -1757,7 +1775,8 @@ export class Game {
       r.t += dtg;
       const k = clamp(r.t / r.dur, 0, 1);
       const e = k * k * (3 - 2 * k);
-      player.pos.set(r.from.x + (r.to.x - r.from.x) * e, r.from.y + (r.to.y - r.from.y) * e + Math.sin(k * Math.PI) * 1.4, r.from.z + (r.to.z - r.from.z) * e);
+      if (r.ledge) ledgePos(r.from, r.ledge, k, player.pos);
+      else player.pos.set(r.from.x + (r.to.x - r.from.x) * e, r.from.y + (r.to.y - r.from.y) * e + Math.sin(k * Math.PI) * 1.4, r.from.z + (r.to.z - r.from.z) * e);
       player.vy = 0;
       const pos = this.ropeLine.geometry.attributes.position;
       pos.setXYZ(0, player.pos.x, player.pos.y + player.H * 0.75, player.pos.z);
@@ -1833,6 +1852,7 @@ export class Game {
     for (const v of this.victims) {
       v.update(v.state === 'carried' ? dtg : charDt * ff(v.root)); // las que esperan o caminan se detienen con el tiempo (y con la aurora)
       v.root.getWorldPosition(v.wpos);
+      v.near = v.state === 'waiting' && Math.hypot(player.pos.x - v.wpos.x, player.pos.z - v.wpos.z) < 7; // reacciona cuando el héroe se acerca
       if (v.state === 'waiting') {
         if (v.hidden || this.arena.active) { // en la arena del jefe no se ven las personas ni sus iconos «!» del mapa de exploración
           v.root.visible = false;
@@ -1852,22 +1872,11 @@ export class Game {
         v.marker.material.map = blocked ? this.markerTex.blocked : v.urgent ? this.markerTex.urgent : this.markerTex.warn;
         const d = Math.hypot(camera.position.x - v.wpos.x, camera.position.y - v.wpos.y, camera.position.z - v.wpos.z);
         const pulse = 1 + 0.12 * Math.sin(performance.now() / (v.urgent ? 110 : 250) + v.id);
-        const k = clamp(d * 0.05, 1.0, 6.5) * pulse * (this.pingT > 0 ? 1.5 : 1);
+        const k = clamp(d * 0.05, 1.0, 6.5) * pulse * (this.pingT > 0 || performance.now() < (v.signalUntil || 0) ? 1.6 : 1);
         v.marker.scale.set(k, k, 1);
         v.marker.position.y = v.markerBase + k * 0.25;
         v.setMode(v.thirsty ? 'carried' : 'wave');
-        if (!v.found && Math.hypot(p.x - v.wpos.x, p.z - v.wpos.z) < 20 && Math.abs(p.y - v.wpos.y) < 12) {
-          v.found = true;
-          this.score += 25;
-          ui.setScore(this.score);
-          audio.found();
-          if (v.info.animal) ui.banner('find', '🐾 ¡Animal encontrado!', `${v.info.label} necesita ayuda`);
-          else ui.banner('find', '🆘 ¡Persona encontrada!', `${v.info.label} necesita ayuda`);
-          if (!this.shownMoves.has('foundtip')) {
-            this.shownMoves.add('foundtip');
-            this.tip(v.info.animal ? 'found_animal' : 'found_person');
-          }
-        }
+        if (!v.found && Math.hypot(p.x - v.wpos.x, p.z - v.wpos.z) < 20 && Math.abs(p.y - v.wpos.y) < 12) this.markFound(v);
       } else if (v.state === 'delivered' && v.walkTo) {
         const tgt = v.via && v.via.length ? v.via[0] : v.walkTo; // primero cruza el campo del portal
         const dx = tgt[0] - v.wpos.x, dz = tgt[1] - v.wpos.z;

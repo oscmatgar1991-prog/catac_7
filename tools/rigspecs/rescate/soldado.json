@@ -1,0 +1,12 @@
+{ "_comentario": "Soldado orco: venía sin esqueleto. Lleva el hacha al hombro con la mano izquierda (+X); el hacha va rígida a esa mano.",
+"joints": {
+"root": [0, 0.4, 0.18], "spine": [0, 0.48, 0.18], "chest": [0, 0.58, 0.19], "neck": [0, 0.69, 0.21], "head": [0, 0.76, 0.23], "head_end": [0, 0.95, 0.24],
+"clavicle_L": [0.06, 0.65, 0.19], "upper_arm_L": [0.15, 0.63, 0.18], "forearm_L": [0.23, 0.54, 0.22], "hand_L": [0.17, 0.71, 0.36], "hand_end_L": [0.15, 0.73, 0.42],
+"clavicle_R": [-0.06, 0.65, 0.19], "upper_arm_R": [-0.16, 0.62, 0.18], "forearm_R": [-0.23, 0.48, 0.18], "hand_R": [-0.24, 0.37, 0.22], "hand_end_R": [-0.23, 0.29, 0.24],
+"thigh_L": [0.08, 0.38, 0.19], "shin_L": [0.11, 0.23, 0.22], "foot_L": [0.12, 0.08, 0.19], "toe_L": [0.13, 0.03, 0.32],
+"thigh_R": [-0.08, 0.38, 0.19], "shin_R": [-0.11, 0.23, 0.22], "foot_R": [-0.12, 0.08, 0.19], "toe_R": [-0.13, 0.03, 0.32]
+},
+"radius": { "root": 0.1, "spine": 0.1, "chest": 0.11, "head": 0.1, "neck": 0.05, "upper_arm_L": 0.06, "upper_arm_R": 0.06 },
+"rules": { "thigh": { "maxY": 0.43 }, "shin": { "maxY": 0.3 }, "foot": { "maxY": 0.14 }, "toe": { "maxY": 0.1 }, "head": { "minY": 0.66 } },
+"rigid": [ { "bone": "hand_L", "box": [-1, 1, 0.55, 1.2, -1, 0.0] }, { "bone": "hand_L", "box": [0.06, 1, 0.62, 0.8, 0.4, 1] } ],
+"smooth": 4 }

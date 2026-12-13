@@ -2,7 +2,7 @@
    (guardia.js) y los soldados que acompañan al jefe de zona (combat.js). Los JEFES DE ZONA no se definen aquí.
    Cada entrada: [modelo, altura en metros, opciones]. El jefe usa la misma altura que el soldado y su categoría lo
    escala ×1,25, así que siempre es un 25 % más alto. opts.down: cuánto bajan los brazos (0 = ya vienen caídos). */
-const ORCO = { soldier: ['soldado', 1.4, {}], boss: ['jefe_orco', 1.4, {}], names: ['Orco', 'Orco jefe'] };
+const ORCO = { soldier: ['soldado', 1.4, { down: 0, arma: 'L' }], boss: ['jefe_orco', 1.4, {}], names: ['Orco', 'Orco jefe'] };
 const CANGREJO = ['cangrejo', 1.2, {}];
 export const EJERCITO = {
   campfire: { soldier: ['jefe_fuego', 1.4, { down: 0 }], boss: ['jefe_lava', 1.4, {}], names: ['Guerrero de fuego', 'Jefe de lava'] },

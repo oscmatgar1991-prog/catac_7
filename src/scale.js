@@ -33,11 +33,11 @@ export const HERO_SCALE = {
 // Jefes de zona. `radius` = media anchura del cuerpo sobre el suelo (para alcances, cargas y ondas).
 // `fly` = altura del vuelo (m) si el jefe vuela.
 export const BOSS_SCALE = {
-  medusa:    { nombre: 'Medusa', tipo: 'Jefe · humanoide', height: 2.4, radius: 0.9, glb: 'medusa.glb', yaw: 0, notas: '' },
+  medusa:    { nombre: 'Medusa', tipo: 'Jefe · humanoide', height: 2.92, radius: 1.1, glb: 'medusa.glb', yaw: 0, notas: '' },
   cerbero:   { nombre: 'Cerbero', tipo: 'Jefe · cuadrúpedo', height: 3.0, radius: 2.0, glb: 'kerberos.glb', yaw: 0, notas: 'Modelo CERBERUS.glb de MUNDOS (6-12-2026): tres cabezas, dos colas y esqueleto propio; altura hasta el lomo y cuerpo ancho.' },
   grifo:     { nombre: 'Grifo', tipo: 'Jefe · cuadrúpedo alado', height: 3.0, radius: 2.2, glb: 'grifo.glb', yaw: 0, notas: 'Modelo GRIFO.glb (H3.5): cuerpo de león, cabeza y alas de águila; despega y aterriza en su embestida.' },
   minotauro: { nombre: 'Minotauro', tipo: 'Jefe · bípedo', height: 3.2, radius: 1.1, glb: 'minotauro.glb', yaw: 0, notas: '' },
-  fenrir:    { nombre: 'Fenrir', tipo: 'Jefe · cuadrúpedo', height: 3.4, radius: 2.2, glb: 'fenrir.glb', yaw: 0, notas: 'Modelo FENRIR.glb de MUNDOS (6-12-2026): lobo de cristal con esqueleto propio; alto 3,4 m y unos 4,5 m de largo.' },
+  fenrir:    { nombre: 'Fenrir', tipo: 'Jefe · cuadrúpedo', height: 4.73, radius: 2.9, glb: 'fenrir.glb', yaw: 0, notas: 'Modelo FENRIR.glb de MUNDOS (6-12-2026): lobo de cristal con esqueleto propio; de pie mide 4,5 m (valor 4,73 porque su postura de reposo baja un 5 %) y unos 6 m de largo.' },
   long:      { nombre: 'Dragón Long', tipo: 'Jefe · dragón volador', height: 6.5, radius: 1.8, glb: 'long.glb', yaw: 0, fly: 1.4, notas: 'Modelo DRAGON_FANTASY.glb (H3.5): flota sobre la arena y nada por el aire.' },
   kraken:    { nombre: 'Kraken', tipo: 'Jefe · cefalópodo', height: 5.5, radius: 1.9, glb: 'kraken.glb', yaw: 0, notas: 'Cuerpo visible 5–6 m; los tentáculos del modelo dan alcance.' },
   // FÉNIX (Ignivar, Camp Fire): modelo FENIX (JEFES DE ZONA/H3.5), ave de fuego roja y dorada, en lugar del DARK_FENIX.

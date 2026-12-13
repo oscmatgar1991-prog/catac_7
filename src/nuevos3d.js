@@ -5,6 +5,7 @@ import { makeRng } from './utils.js';
 import { fantasyHouseBatches, designInfo } from './scenarios/casas_fantasia.js';
 import { fantasyTreeBatch } from './scenarios/arboles_fantasia.js';
 import { modelBatch, pieceInfo, placeModel, halfSize, centerOf } from './scenarios/modelos3d.js';
+import { SEE_TREES, enableSeeThrough } from './seethrough.js';
 
 /* ======================================================================
    MODELOS 3D NUEVOS (carpeta MUNDOS) COLOCADOS EN CADA MUNDO
@@ -16,6 +17,15 @@ import { modelBatch, pieceInfo, placeModel, halfSize, centerOf } from './scenari
    ====================================================================== */
 
 const TAU = Math.PI * 2;
+
+// ARBOLEDA DEL BARRANCO (este de Camp Fire): en hileras, como un bulevar, dejando libre el corredor junto al barranco
+// (z = 72 ± 9) para que las copas no tapen al héroe. Mismos árboles y mismos números aleatorios, otra colocación.
+const GROVE = { x0: 60, x1: 112, z0: 46, z1: 108 };
+function groveSlots() {
+  const out = [];
+  [61, 83, 50, 94, 105].forEach((z, r) => { for (let x = 64 + (r % 2) * 5; x <= 109; x += 10.5) if (!(x < 72 && z > 56 && z < 74)) out.push({ x, z, used: false }); }); // (hueco: el sendero)
+  return out;
+}
 
 // ¿está cargado un modelo?
 const has = (file) => !!pieceInfo(file, '*');
@@ -29,13 +39,20 @@ export function installOverrides(K, scenario, scene) {
   K.treeOverride = null;
   if (scenario === 'campfire' && has('arbol_magico')) {
     const M = modelBatch(); batches.push(M);
-    const R = makeRng(4141);
+    const R = makeRng(4141), slots = groveSlots();
+    pieceInfo('arbol_magico', '*').proto.traverse((o) => { if (o.isMesh) enableSeeThrough({ copa: o.material }, SEE_TREES); });
     K.treeOverride = (kind, x, z, s) => {
       if (kind === 'shrub') return false;
       if (kind !== 'pine' && kind !== 'broad' && kind !== 'dead' && kind !== 'snowpine') return false;
       // en el móvil, un árbol de cada tres menos (el bosque sigue denso pero la memoria gráfica aguanta)
       if (K.mobile && R.next() < 0.3) return true;
       const h = Math.max(5, Math.min(17, (kind === 'broad' ? 8.2 : 9.6) * s * (0.9 + R.next() * 0.25)));
+      if (x > GROVE.x0 && x < GROVE.x1 && z > GROVE.z0 && z < GROVE.z1) { // a su sitio en la hilera (el más cercano libre del mismo lado del barranco)
+        let best = null, bd = 1e9;
+        for (const q of slots) { const d = Math.hypot(q.x - x, q.z - z) + ((q.z > 72) !== (z > 72) ? 100 : 0); if (!q.used && d < bd) { bd = d; best = q; } }
+        if (!best) return true;
+        best.used = true; x = best.x; z = best.z;
+      }
       const g = terrainH(x, z);
       placeModel(K, M, 'arbol_magico', '*', { x, z, h, ry: R.next() * TAU, sink: 0.25, solid: false });
       const r = 0.55 + h * 0.03;

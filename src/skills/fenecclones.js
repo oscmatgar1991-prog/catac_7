@@ -76,6 +76,16 @@ export function confirmSelect(sk) {
   return startJob(sk, o);
 }
 
+// EL RASTREADOR SALE SOLO al activar Espejismos (antes había que elegirlo y a menudo se quedaba orbitando)
+export function launchScout(sk) {
+  const w = sk.ward;
+  if (!w) return;
+  const m = w.mirrors.find((q) => q.role && q.role.id === 'rescue' && q.alive && !q.job);
+  if (!m || !sk.g.victims.some((v) => v.state === 'waiting' && !v.hidden)) return; // nadie pendiente: se queda de guardián
+  m.x = sk.p.pos.x + Math.sin(sk.p.facing) * 1.2; m.z = sk.p.pos.z + Math.cos(sk.p.facing) * 1.2; m.y = sk.p.pos.y;
+  startJob(sk, m);
+}
+
 /* ---------------- ESPECIALIDADES ---------------- */
 function startJob(sk, m) {
   m.job = m.role.id; m.st = 0; m.jobStarted = false;
@@ -89,8 +99,9 @@ function startJob(sk, m) {
   if (m.job === 'rescue') {
     m.res = { st: 'search', t: 0, idle: 0, target: null, stuck: 0, pingT: 0, total: 0 };
     m.owner = { pos: new THREE.Vector3(m.x, m.y, m.z), facing: m.face };
+    m.res.seen = new Set();
     makeRunner(sk, m);
-    ui.banner('find', '🔴 Clon rastreador en marcha', 'Busca a alguien, lo rescata y lo lleva al refugio');
+    ui.banner('find', '🔴 Clon rastreador en marcha', 'Sale a buscar a quien falta por rescatar y te señala dónde está');
     return true;
   }
   return false;
@@ -306,18 +317,30 @@ function setAnim(m, name) {
   if (m.acts[m.anim]) m.acts[m.anim].fadeOut(0.2);
   m.anim = name;
 }
-// víctima libre más cercana al clon (que no esté siendo rescatada, ni bloqueada, ni a punto de recogerla Bada)
+// siguiente objetivo: primero quien aún no se ha encontrado; entre iguales, el más cercano al clon
 function pickTarget(sk, m) {
-  const g = sk.g, P = sk.p.pos;
+  const g = sk.g;
   let best = null, bd = Infinity;
   for (const v of g.victims) {
-    if (v.state !== 'waiting' || v.hidden || v.thirsty || g.isBlocked(v) || g.bubbles.has(v)) continue;
+    if (v.state !== 'waiting' || v.hidden || g.bubbles.has(v) || m.res.seen.has(v)) continue;
     if (v._cloneClaim && v._cloneClaim !== m && v._cloneClaim.alive && v._cloneClaim.job === 'rescue') continue; // ya va otro clon a por ella
-    if (Math.hypot(v.wpos.x - P.x, v.wpos.z - P.z) < 5) continue; // esa la está rescatando Bada
-    const d = Math.hypot(v.wpos.x - m.x, v.wpos.z - m.z);
+    const d = Math.hypot(v.wpos.x - m.x, v.wpos.z - m.z) + (v.found ? 1000 : 0);
     if (d < bd) { bd = d; best = v; }
   }
   return best;
+}
+// señalización: marca en el mapa, marcador agrandado, columna roja y aviso con distancia y rumbo desde Bada
+function signal(sk, m, v) {
+  const g = sk.g, P = sk.p.pos;
+  m.res.seen.add(v);
+  g.markFound(v, true);
+  v.signalUntil = performance.now() + 9000;
+  const dx = v.wpos.x - P.x, dz = v.wpos.z - P.z, rumbo = ['sur', 'sureste', 'este', 'noreste', 'norte', 'noroeste', 'oeste', 'suroeste'][(Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) + 8) % 8];
+  const extra = g.isBlocked(v) ? ' · está atrapado' : v.thirsty ? ' · tiene sed' : '';
+  ui.banner('find', `📍 ¡Localizado! ${v.info.label}`, `A ${Math.round(Math.hypot(dx, dz))} m hacia el ${rumbo}${extra}`);
+  const base = new THREE.Vector3(v.wpos.x, v.wpos.y, v.wpos.z);
+  if (sk.v2) sk.v2.beam(base, base.clone().setY(base.y + 26), { r: 0.35, color: 0xff5a5a, opacity: 0.75, life: 2.2 });
+  for (const r1 of [2, 4]) sk.vfx.ring(v.wpos.x, v.wpos.y + 0.05, v.wpos.z, { r0: 0.3, r1, dur: 0.9, color: 0xff2e2e, opacity: 0.8 });
 }
 // ¿hay un sólido que no se puede subir en (x, z) a la altura del clon?
 function blockedAt(sk, x, z, y) {
@@ -341,8 +364,26 @@ function blinkToward(sk, m, tx, tz) {
   }
   return false;
 }
+// salto largo de espejismo: último recurso cuando ni andando ni con saltos cortos se acerca (muros, fosos, alturas)
+function leap(sk, m, tx, tz) {
+  const dx = tx - m.x, dz = tz - m.z, L = Math.hypot(dx, dz) || 1, p = sk.p;
+  const lejos = Math.min(L, 24);
+  for (const d of [lejos, lejos * 0.75, lejos * 0.5, lejos + 4]) {
+    for (const off of [0, 0.35, -0.35, 0.8, -0.8]) {
+      const a = Math.atan2(dx, dz) + off, x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d;
+      if (Math.hypot(tx - x, tz - z) > L - 1) continue;
+      const y = p.floorY ? p.floorY(x, z, terrainH(x, z) + 6) : terrainH(x, z);
+      if (blockedAt(sk, x, z, y)) continue;
+      sk.ward.puff(m.x, m.y, m.z, 0.7, 0xff2e2e);
+      m.x = x; m.z = z; m.y = y;
+      sk.ward.puff(x, y, z, 0.7, 0xff2e2e);
+      return true;
+    }
+  }
+  return false;
+}
 function moveTo(sk, m, tx, tz, dt) {
-  const p = sk.p, sp = (p.stats ? p.stats.speed : 6) * 1.15;
+  const p = sk.p, R = m.res, sp = (p.stats ? p.stats.speed : 6) * 1.35;
   const dx = tx - m.x, dz = tz - m.z, L = Math.hypot(dx, dz);
   if (L < 0.05) return L;
   const a0 = Math.atan2(dx, dz), step = Math.min(L, sp * dt);
@@ -353,12 +394,16 @@ function moveTo(sk, m, tx, tz, dt) {
     m.x += Math.sin(a) * step; m.z += Math.cos(a) * step;
     m.y = p.floorY ? p.floorY(m.x, m.z, m.y + 1.2) : terrainH(m.x, m.z);
     m.face += angD(m.face, a) * Math.min(1, dt * 10);
-    m.res.stuck = off === 0 ? 0 : m.res.stuck + dt * 0.5;
     break;
   }
-  if (m.res.lastX !== undefined && Math.hypot(m.x - m.res.lastX, m.z - m.res.lastZ) < step * 0.25) m.res.stuck += dt;
-  m.res.lastX = m.x; m.res.lastZ = m.z;
-  if (m.res.stuck > 0.6) { m.res.stuck = 0; blinkToward(sk, m, tx, tz); }
+  // progreso real: si en 1,5 s no se ha acercado al menos 2 m, salta (así nunca se queda dando vueltas)
+  if (R.goal !== `${Math.round(tx)},${Math.round(tz)}`) { R.goal = `${Math.round(tx)},${Math.round(tz)}`; R.best = L; R.stuck = 0; R.fails = 0; }
+  if (L < R.best - 2) { R.best = L; R.stuck = 0; R.fails = 0; } else R.stuck += dt;
+  if (R.stuck > 1.5) {
+    R.stuck = 0; R.fails++;
+    if (R.fails > 1 || !blinkToward(sk, m, tx, tz)) leap(sk, m, tx, tz);
+    R.best = Math.hypot(tx - m.x, tz - m.z);
+  }
   return Math.hypot(tx - m.x, tz - m.z);
 }
 function tickRescue(sk, m, dt) {
@@ -368,17 +413,15 @@ function tickRescue(sk, m, dt) {
   m.glow = Math.max(0, (m.glow || 0) - dt * 2);
   m.owner.pos.set(m.x, m.y, m.z); m.owner.facing = m.face;
   if (g.state !== 'playing') { setAnim(m, 'idle'); return; } // juego en pausa / transición: espera quieto
-  if (R.total > (sk.def.rescueMax || 150)) { abortRescue(sk, m, 'El clon rojo se ha desvanecido sin completar el rescate'); return; }
+  if (R.total > (sk.def.rescueMax || 150)) { abortRescue(sk, m, 'El clon rojo termina el rastreo'); return; }
+  // lo que ve al pasar también queda localizado
+  for (const v of g.victims) if (v.state === 'waiting' && !v.hidden && !v.found && Math.hypot(v.wpos.x - m.x, v.wpos.z - m.z) < 14 && Math.abs(v.wpos.y - m.y) < 10) signal(sk, m, v);
   if (R.st === 'search') {
     const v = pickTarget(sk, m);
-    if (v) { R.target = v; v._cloneClaim = m; R.st = 'go'; R.t = 0; ui.banner('find', '🔴 Clon rastreador', `Ha encontrado a ${v.info.label}`); }
+    if (v) { R.target = v; v._cloneClaim = m; R.st = 'go'; R.t = 0; setAnim(m, 'run'); }
     else {
-      // nadie disponible: espera junto a Bada (vuelve a buscar cada poco); si sigue sin haber nadie, se desvanece
-      R.idle += dt;
-      const P = sk.p.pos, f = sk.p.facing, tx = P.x + Math.cos(f) * 2, tz = P.z - Math.sin(f) * 2;
-      const d = moveTo(sk, m, tx, tz, dt * (Math.hypot(tx - m.x, tz - m.z) > 1 ? 1 : 0));
-      setAnim(m, d > 1 ? 'run' : 'idle');
-      if (R.idle > (sk.def.searchWait || 20)) abortRescue(sk, m, 'No queda nadie que rescatar: el clon rojo se desvanece');
+      R.idle += dt; setAnim(m, 'idle');
+      if (R.idle > 1) abortRescue(sk, m, R.seen.size ? '🔴 Rastreo completado: todos localizados' : 'No queda nadie que buscar');
     }
     return;
   }
@@ -390,14 +433,17 @@ function tickRescue(sk, m, dt) {
     // señal roja sobre la víctima a la que va
     R.pingT -= dt;
     if (R.pingT <= 0) { R.pingT = 0.8; sk.vfx.ring(v.wpos.x, v.wpos.y + 0.05, v.wpos.z, { r0: 0.3, r1: 1.6, dur: 0.5, color: 0xff2e2e, opacity: 0.7 }); }
-    const dy = Math.abs(v.wpos.y - m.y);
-    if (d < 4 && dy > 1.6) { m.x = v.wpos.x + Math.sin(m.face) * -1.1; m.z = v.wpos.z + Math.cos(m.face) * -1.1; m.y = v.wpos.y; sk.ward.puff(m.x, m.y, m.z, 0.6, 0xff2e2e); } // sube / baja de un salto de espejismo
-    if (d < 1.7 && Math.abs(v.wpos.y - m.y) < 1.8) {
+    if (d < 4 && Math.abs(v.wpos.y - m.y) > 1.6) { m.x = v.wpos.x + Math.sin(m.face) * -1.1; m.z = v.wpos.z + Math.cos(m.face) * -1.1; m.y = v.wpos.y; sk.ward.puff(m.x, m.y, m.z, 0.6, 0xff2e2e); } // sube / baja de un salto de espejismo
+    if (Math.hypot(v.wpos.x - m.x, v.wpos.z - m.z) < 2.2 && Math.abs(v.wpos.y - m.y) < 2) {
       m.face = Math.atan2(v.wpos.x - m.x, v.wpos.z - m.z);
-      if (g.pickupBy(v, m.owner)) {
-        R.carry = v; R.st = 'return'; R.t = 0; v._cloneClaim = null;
+      signal(sk, m, v);
+      if (v._cloneClaim === m) v._cloneClaim = null;
+      // rescata a la primera persona que puede llevarse (una por activación); a las demás solo las señala
+      const lejosDeBada = Math.hypot(v.wpos.x - sk.p.pos.x, v.wpos.z - sk.p.pos.z) >= 5;
+      if (!R.rescued && lejosDeBada && g.pickupBy(v, m.owner)) {
+        R.carry = v; R.st = 'return'; R.t = 0;
         if (sk.v2) sk.v2.beam(new THREE.Vector3(m.x, m.y + sk.p.H * 0.6, m.z), new THREE.Vector3(v.wpos.x, v.wpos.y + (v.height || 1) * 0.5, v.wpos.z), { r: 0.07, color: 0xff6a6a, opacity: 0.8, life: 0.3 });
-      } else { if (v._cloneClaim === m) v._cloneClaim = null; R.st = 'search'; R.target = null; }
+      } else { R.st = 'search'; R.target = null; }
     }
     return;
   }
@@ -407,9 +453,9 @@ function tickRescue(sk, m, dt) {
     const d = moveTo(sk, m, S.x, S.z, dt);
     setAnim(m, 'run');
     if (d < S.r * 0.55) {
-      // ENTREGA: solo cuando queda registrada como rescatada desaparece el clon
+      // ENTREGA: al quedar registrada, sigue rastreando a quien falte
       const at = new THREE.Vector3(m.x, m.y, m.z);
-      if (g.deliverByClone(v, at)) { R.carry = null; R.st = 'done'; setAnim(m, 'idle'); if (sk.ward && !sk.ward.done) sk.ward.vanish(m); }
+      if (g.deliverByClone(v, at)) { R.carry = null; R.rescued = true; R.st = 'search'; R.idle = 0; }
     }
   }
 }

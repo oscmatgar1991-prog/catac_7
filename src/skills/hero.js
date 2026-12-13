@@ -14,6 +14,7 @@ import { ui } from '../ui.js';
 // La pose del cuerpo (inclinar, aplastar, girar, desaparecer) se superpone a la animación del modelo mediante player.pose.
 
 import { Skill, DEG, ease, lerp, clamp, V, NEUTRAL, SKIP_TAGS, makeElastic, boneWorld, powerTail } from './base.js';
+import { findLedge, ledgePos, ledgeVictim } from '../ledge.js';
 import { POWER_CLASSES, AIM_MAX, aimPoint, aimShow, aimHide } from './powers.js';
 import { POWER2_CLASSES, WindClawsSkill } from './powers2.js';
 import { findSwingAnchor, swingStages, SwingMixin } from './swing.js';
@@ -55,17 +56,35 @@ function jaguarFurTex() {
   JAG_TEX.wrapS = JAG_TEX.wrapT = THREE.RepeatWrapping;
   return JAG_TEX;
 }
+// etapa común de SUBIDA con cola o lengua: el héroe sube enganchado, pasa el borde y queda de pie arriba
+function ledgeClimb(sk, origin) {
+  const led = sk.led, p = sk.p;
+  return {
+    name: 'trepado', dur: Math.max(0.6, (led.to.y - p.pos.y) / 11),
+    enter: () => { sk.from = p.pos.clone(); sk.script(true); sk.face(led.to.x, led.to.z); },
+    tick: (dt, k) => {
+      ledgePos(sk.from, led, k, p.pos);
+      if (k < 0.85) sk.rope.set(origin(), led.to, { wobble: 0.02, phase: sk.t * 8 }); else sk.rope.kill();
+      sk.pose.rx = lerp(-0.4, 0, k); sk.pose.sy = lerp(1.1, 1, k); sk.pose.rz = 0;
+    },
+    exit: () => { p.pos.copy(led.to); sk.release(0, 0, 0); sk.rope.kill(); sk.vfx.dust(led.to.x, led.to.y + 0.1, led.to.z, 6, 1.4); },
+  };
+}
+
 class TailSkill extends Skill {
   begin() {
     const d = this.def, p = this.p;
     this.target = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, d.coneDeg * DEG, d.range);
+    { const led = findLedge(this.g.world, p, 16, 18); if (led && ledgeVictim(this.g, led)) this.target = null; } // alguien arriba: primero subir
     if (this.target) this.mode = this.target.heavy ? 'hit' : 'pull';
     else {
       // BALANCEO AL ESTILO ARAÑA (skills/swing.js) hacia un anclaje alto y lejano; si el saliente está cerca,
       // la cola sigue sirviendo para TREPAR a él como siempre
       const ledge = this.findAnchor(), web = findSwingAnchor(this, d.range + 4, 60);
       const ledgeNear = ledge && Math.hypot(ledge.x - p.pos.x, ledge.z - p.pos.z) < 6;
-      if (ledge && (ledgeNear || !web)) { this.anchor = ledge; this.mode = 'swing'; }
+      this.led = findLedge(this.g.world, p, d.range, d.anchorMaxRise); // plataforma delante: subir arriba tiene prioridad
+      if (this.led) { this.anchor = this.led.to.clone(); this.mode = 'swing'; this.cdFactor = 0.5; }
+      else if (ledge && (ledgeNear || !web)) { this.anchor = ledge; this.mode = 'swing'; }
       else if (web) { this.anchor = web; this.mode = 'web'; this.cdFactor = 0.3; this.swingColor = 0xffd080; } // recarga corta: se encadena
       else this.mode = 'whiff';
     }
@@ -144,6 +163,11 @@ class TailSkill extends Skill {
       return [...st.slice(0, 2), ...swingStages(this, { color: 0xffd080, shoot: d.hookSpeed }),
         { name: 'recuperacion', dur: d.recover, enter: () => { this.rope.kill(); this.clearBones(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } }];
     }
+    if (this.mode === 'swing' && this.led) {
+      st.push(this.climbStage());
+      st.push({ name: 'recuperacion', dur: d.recover, enter: () => { this.rope.kill(); this.clearBones(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } });
+      return st;
+    }
     if (this.mode === 'swing') {
       st.push({ name: 'balanceo', dur: Math.max(0.35, this.p.pos.distanceTo(this.anchor) / d.swingSpeed * 1.25), enter: this.enterSwing, tick: this.tickSwing });
       st.push({ name: 'trepado', dur: d.climbT || 0.35, tick: this.tickClimb, exit: this.exitClimb });
@@ -163,6 +187,8 @@ class TailSkill extends Skill {
     st.push({ name: 'recuperacion', dur: d.recover, enter: () => { this.rope.kill(); this.clearBones(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } });
     return st;
   }
+  // SUBIDA a una plataforma: la cola tira hasta asomar por el borde y deja al héroe de pie arriba
+  climbStage() { return ledgeClimb(this, () => this.origin()); }
   // la punta se agarra: enrollado, polvo y sonido
   grab() {
     if (this.mode === 'whiff') return;
@@ -980,6 +1006,7 @@ class TongueSkill extends Skill {
   begin() {
     const d = this.def, p = this.p;
     this.target = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, d.coneDeg * DEG, d.range);
+    { const led = findLedge(this.g.world, p, 16, 18); if (led && ledgeVictim(this.g, led)) this.target = null; } // alguien arriba: primero subir
     if (this.target) {
       this.face(this.target.pos.x, this.target.pos.z);
       if (this.target.heavy) {
@@ -989,9 +1016,11 @@ class TongueSkill extends Skill {
         this.mode = 'propel';
       } else this.mode = 'pull';
     } else {
-      // BALANCEO: sin enemigo delante, la lengua prefiere engancharse a un punto alto y balancear a Kairo
-      const a = findSwingAnchor(this, d.swingRange || 22, d.swingConeDeg || 65);
-      if (a) { this.anchor = a; this.mode = 'swing'; this.cdFactor = d.swingCdFactor || 0.35; this.swingColor = 0xff7aa0; }
+      // PLATAFORMA delante: la lengua se pega a ella y sube a Kairo hasta arriba. Si no, BALANCEO en un punto alto
+      this.led = findLedge(this.g.world, p, Math.max(d.range, 16), 18);
+      const a = this.led ? null : findSwingAnchor(this, d.swingRange || 22, d.swingConeDeg || 65);
+      if (this.led) { this.anchor = this.led.to.clone(); this.mode = 'climb'; this.cdFactor = 0.5; }
+      else if (a) { this.anchor = a; this.mode = 'swing'; this.cdFactor = d.swingCdFactor || 0.35; this.swingColor = 0xff7aa0; }
       else {
         const s = this.findSurface();
         if (s) { this.dest = s; this.mode = 'propel'; } else this.mode = 'whiff';
@@ -1072,6 +1101,13 @@ class TongueSkill extends Skill {
     return V(this.p.pos.x + f.x * this.p.R * 0.9, this.p.pos.y + this.p.H * 0.55, this.p.pos.z + f.z * this.p.R * 0.9);
   }
   build() {
+    if (this.mode === 'climb') {
+      const d = this.def, pose = this.pose;
+      return [{ name: 'preparacion', dur: (d.delay || 0) + d.prep, enter: () => this.face(this.anchor.x, this.anchor.z), tick: (dt, k) => { pose.rx = -0.25 * k; pose.sy = 1 - 0.05 * k; } },
+        { name: 'extension', dur: Math.max(0.12, d.shootT), enter: () => this.sfx('flap'), tick: (dt, k) => { const m = this.mouth(); this.tongue.set(m, m.clone().lerp(this.anchor, k), { wobble: d.wobble * (1 - k), phase: this.t * 30 }); }, exit: () => { this.sfx('stick'); this.vfx.ring(this.anchor.x, this.anchor.y + 0.05, this.anchor.z, { r0: 0.15, r1: 0.9, dur: 0.35, color: 0xff7aa0 }); } },
+        ledgeClimb(this, () => this.mouth()),
+        { name: 'recuperacion', dur: d.recover, enter: () => { this.tongue.kill(); if (this.fork) this.fork.visible = false; }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } }];
+    }
     const d = this.def, pose = this.pose, ov = d.overshoot || 0.12, wob = d.wobble || 0.45;
     if (this.mode === 'swing') return this.buildSwing();
     const st = [

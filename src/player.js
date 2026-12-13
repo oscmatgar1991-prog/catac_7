@@ -531,6 +531,7 @@ export class Player {
 
     // movimiento vertical
     this.moveVertical(dt, surfing);
+    this.unstick(dt);
 
     // aterrizaje: tras el despegue, tocar el suelo descendiendo termina el vuelo
     if (fly && this.fly === fly && (this.grounded || this.swimming) && fly.t > (fly.minT || 0.8) && (fly.levels ? fly.ending : !(inp.jump && !fly.ending))) {
@@ -592,6 +593,8 @@ export class Player {
         // troncos: bloquean siempre
       }
       if (s.y1 <= pos.y + 0.001 || s.y0 >= pos.y + this.H) continue;
+      // si ya estamos metidos en él (una roca que cayó encima, un empujón), se puede SALIR: solo bloquea lo que nos hunda más
+      if (this.inside(s, pos.x, pos.z) && Math.hypot(nx - (s.x0 + s.x1) / 2, nz - (s.z0 + s.z1) / 2) >= Math.hypot(pos.x - (s.x0 + s.x1) / 2, pos.z - (s.z0 + s.z1) / 2)) continue;
       const rise = s.y1 - pos.y;
       if (rise <= STEP && this.vy <= 2) {
         stepTo = Math.max(stepTo, s.y1);
@@ -622,6 +625,29 @@ export class Player {
       pos.y = stepTo;
       if (this.vy < 0) this.vy = 0;
     }
+  }
+
+  inside(s, x, z) { return x + this.R > s.x0 && x - this.R < s.x1 && z + this.R > s.z0 && z - this.R < s.z1; }
+  // ¿se puede dar un paso hacia algún lado?
+  canStep(x, y, z) {
+    for (let i = 0; i < 8; i++) {
+      const nx = x + Math.sin(i * Math.PI / 4) * 0.45, nz = z + Math.cos(i * Math.PI / 4) * 0.45;
+      const hit = this.world.solidsNear(nx - this.R, nx + this.R, nz - this.R, nz + this.R, this.tmp).some((s) => this.inside(s, nx, nz) && s.y1 > y + STEP && s.y0 < y + this.H && !this.inside(s, x, z));
+      if (!hit) return true;
+    }
+    return false;
+  }
+  // RESCATE DE ATASCOS: si el héroe queda encajonado sin poder dar un paso hacia ningún lado, vuelve al último sitio libre
+  unstick(dt) {
+    const pos = this.pos;
+    if (this.canStep(pos.x, pos.y, pos.z)) {
+      this.trapT = 0;
+      if (this.grounded && !this.support?.dyn) (this.lastFree || (this.lastFree = pos.clone())).copy(pos);
+      return;
+    }
+    if (Math.hypot(this.dirX, this.dirZ) < 0.1) return;
+    this.trapT = (this.trapT || 0) + dt;
+    if (this.trapT > 0.8 && this.lastFree) { pos.copy(this.lastFree); this.vx = this.vy = this.vz = 0; this.trapT = 0; }
   }
 
   headClear(solid, nx, nz) {

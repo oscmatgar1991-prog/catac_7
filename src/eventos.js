@@ -13,7 +13,7 @@ function evModel(name, tune) {
   if (!m) return null;
   m.traverse((o) => {
     if (!o.isMesh) return;
-    if (!EV_MAT[name]) { EV_MAT[name] = o.material.clone(); tune(EV_MAT[name]); }
+    if (!EV_MAT[name] || EV_MAT[name].map !== o.material.map) { EV_MAT[name] = o.material.clone(); tune(EV_MAT[name]); } // (textura nueva tras cambiar de mundo)
     o.material = EV_MAT[name];
     if (name === 'ev_falla' && !o.geometry.attributes.color) pintaFalla(o.geometry);
     o.userData.shared = true; o.geometry.userData.shared = true; o.material.userData.shared = true;
@@ -191,7 +191,7 @@ function mkNube(name) {
   if (!m) return null;
   m.traverse((o) => {
     if (!o.isMesh) return;
-    if (!NUBE_MAT[name]) {
+    if (!NUBE_MAT[name] || NUBE_MAT[name].mat.map !== o.material.map) {
       const geo = o.geometry.clone(), P = geo.attributes.position;
       geo.computeBoundingBox();
       const y0 = geo.boundingBox.min.y, h = geo.boundingBox.max.y - y0 || 1, col = new Float32Array(P.count * 3);

@@ -9,7 +9,7 @@ import { auroraShield, frostArea } from './magicfx.js';
 import { MirageWard, TsunamiWave, WaterVortex, FoamPool, WaterShield, MagmaGeyser, ObsidianSpikes, CrystalDebris } from './fx4.js';
 import { envSpeedMul } from './config.js';
 import { crackDecal } from './powers3.js';
-import { CLONE_ROLES, openSelect, cycleSelect, confirmSelect, closeSelect, tickSelect, tickJobs, copyPower, disposeJobs } from './fenecclones.js';
+import { CLONE_ROLES, openSelect, cycleSelect, confirmSelect, closeSelect, tickSelect, tickJobs, copyPower, disposeJobs, launchScout } from './fenecclones.js';
 
 // PODERES ESPECIALES NUEVOS (3 por héroe; la Zorra Ártica tiene 4).
 // Cada poder es una lista de etapas PREPARACIÓN → EJECUCIÓN → RECUPERACIÓN (como skills/hero.js).
@@ -650,7 +650,8 @@ export class MirageSkill extends Skill {
     this.vfx.ring(q.x, null, q.z, { r0: 0.4, r1: d.radius + 1.2, dur: 0.5, color: 0xffd890 });
     this.vfx.ring(q.x, null, q.z, { r0: 0.3, r1: d.radius + 0.6, dur: 0.4, color: 0xc89aff });
     if (this.v2) this.v2.shell(new THREE.Vector3(q.x, q.y + p.H * 0.5, q.z), { r: d.radius, color: 0xc89aff, rim: 0xffe6b0, opacity: 0.5, life: 0.35 });
-    ui.banner('find', '🪞 🔵 Poder · 🔴 Rastreador · 🟡 Arena movediza', 'Vuelve a pulsar ESCUDO para elegir un clon');
+    ui.banner('find', '🪞 🔵 Poder · 🟡 Arena movediza', 'El rojo sale a rastrear · pulsa ESCUDO para elegir otro clon');
+    launchScout(this);
   }
   tickLive(dt) {
     const w = this.ward;

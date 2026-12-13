@@ -16,7 +16,7 @@ const FILES = {
   // Cenizara (modelos de Tripo): templo de lava, puente de lava, camión de bomberos, deportivo volcado,
   // árbol de lava, cristal de magma y el soldado que acompaña a Kerberos (Cervero)
   templo: 'props/templo.glb', puente: 'props/puente.glb', camion: 'props/camion.glb', autofuego: 'props/autofuego.glb',
-  arbolava: 'props/arbolava.glb', cristal: 'props/cristal.glb', soldado: 'props/soldado.glb',
+  arbolava: 'props/arbolava.glb', cristal: 'props/cristal.glb', soldado: 'props/soldado_anim.glb',
   // más objetos de Cenizara: hospital abandonado, ambulancia, helicóptero de rescate, árbol seco, árbol de fuego,
   // troncos, rocas de lava con llamas y montaña de lava
   hospital: 'props/hospital.glb', helicoptero: 'props/helicoptero.glb', arbolseco: 'props/arbolseco.glb',

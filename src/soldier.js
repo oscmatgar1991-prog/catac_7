@@ -191,6 +191,7 @@ export class Soldier {
   // opts.down: cuánto bajan los brazos desde la pose del modelo (1,2 = pose en T; 0 = el modelo ya tiene los brazos caídos)
   useModel(name, h = 1.4, opts = {}) {
     this.mbDown = opts.down ?? 1.2;
+    this.mbArma = opts.arma; // 'L': lleva el arma en la izquierda (soldado orco): ese brazo hace el golpe
     this.mbK = ['jefe_fuego', 'jefe_roca', 'jefe_hurricane', 'tortuga_arena'].includes(name) ? 0.5 : 1; // golems de brazos enormes: levantan menos para no deformarse
     const rigM = propModelRig(name);
     let hasRig = false;
@@ -249,9 +250,12 @@ export class Soldier {
     this.mbRot(M.uaL, 0, 0, 1, -DOWN); this.mbRot(M.uaR, 0, 0, 1, DOWN);
     this.glbM.updateMatrixWorld(true);
     const k = this.mbK ?? 1;
-    this.mbRot(M.uaL, 1, 0, 0, B.sh[0].rotation.x * k); this.mbRot(M.uaR, 1, 0, 0, B.sh[1].rotation.x * k);
+    if (this.mbArma === 'L') { // el brazo del hacha la levanta y la descarga; el otro acompaña el paso
+      this.mbRot(M.uaL, 1, 0, 0, -(B.sh[1].rotation.x + 0.5) * 0.55); this.mbRot(M.uaR, 1, 0, 0, B.sh[0].rotation.x * k);
+    } else { this.mbRot(M.uaL, 1, 0, 0, B.sh[0].rotation.x * k); this.mbRot(M.uaR, 1, 0, 0, B.sh[1].rotation.x * k); }
     this.glbM.updateMatrixWorld(true);
-    this.mbRot(M.faL, 1, 0, 0, B.arm[0].rotation.x * k); this.mbRot(M.faR, 1, 0, 0, B.arm[1].rotation.x * k);
+    if (this.mbArma === 'L') this.mbRot(M.faR, 1, 0, 0, B.arm[0].rotation.x * k); // el antebrazo del hacha no se dobla: ya la sujeta doblado
+    else { this.mbRot(M.faL, 1, 0, 0, B.arm[0].rotation.x * k); this.mbRot(M.faR, 1, 0, 0, B.arm[1].rotation.x * k); }
     this.mbRot(M.thL, 1, 0, 0, B.th[0].rotation.x * k); this.mbRot(M.thR, 1, 0, 0, B.th[1].rotation.x * k);
     this.glbM.updateMatrixWorld(true);
     this.mbRot(M.caL, 1, 0, 0, B.shin[0].rotation.x * k); this.mbRot(M.caR, 1, 0, 0, B.shin[1].rotation.x * k);

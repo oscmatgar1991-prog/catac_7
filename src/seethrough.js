@@ -15,6 +15,15 @@ export const SEE = {
   uSeeR: { value: 2.6 },
 };
 
+// igual, pero solo para las copas de los árboles de CAMP FIRE y siempre activo mientras se explora
+export const SEE_TREES = {
+  uSeeOn: { value: 0 },
+  uSeeCam: { value: new THREE.Vector3() },
+  uSeeA: { value: new THREE.Vector3() },
+  uSeeB: { value: new THREE.Vector3() },
+  uSeeR: { value: 3.6 },
+};
+
 const FRAG_HEAD = `
 uniform float uSeeOn; uniform vec3 uSeeCam; uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeR;
 varying vec3 vSeeW;
@@ -38,14 +47,14 @@ const FRAG_BODY = `
 `;
 
 const patched = new WeakSet();
-export function enableSeeThrough(mats) {
+export function enableSeeThrough(mats, U = SEE) {
   for (const m of new Set(Object.values(mats || {}))) {
     if (!m || patched.has(m) || !m.isMaterial || m.isShaderMaterial) continue;
     patched.add(m);
     const prev = m.onBeforeCompile;
     m.onBeforeCompile = (shader, r) => {
       if (prev) prev.call(m, shader, r);
-      Object.assign(shader.uniforms, SEE);
+      Object.assign(shader.uniforms, U);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;')
         .replace('#include <project_vertex>', `#include <project_vertex>
@@ -57,7 +66,7 @@ export function enableSeeThrough(mats) {
       shader.fragmentShader = FRAG_HEAD + shader.fragmentShader.replace('void main() {', 'void main() {' + FRAG_BODY);
     };
     const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
-    m.customProgramCacheKey = () => key() + '|see';
+    m.customProgramCacheKey = () => key() + (U === SEE ? '|see' : '|seeT');
     m.needsUpdate = true;
   }
 }

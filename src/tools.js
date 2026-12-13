@@ -1,3 +1,4 @@
+import { findLedge } from './ledge.js';
 import * as THREE from 'three';
 import { clamp } from './utils.js';
 import { Audio3D as audio } from './audio.js';
@@ -49,6 +50,9 @@ function axe(G) {
 /* ---------------- 🪢 Cuerda ---------------- */
 function rope(G) {
   const { player: p, world } = G;
+  // 0) delante hay una PLATAFORMA: la cuerda sube al héroe hasta arriba
+  const led = findLedge(world, p, 16, 18);
+  if (led) { G.startRope(led.to, led); audio.whoosh(); return true; }
   // 1) bajar a alguien que está en un lugar alto
   let vt = null, bd = 1e9;
   for (const v of G.victims) {

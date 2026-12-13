@@ -1,3 +1,4 @@
+import { makeRig, animateBones } from './rescueanim.js';
 import * as THREE from 'three';
 import { makeCanvas, texFromCanvas, makeRng, TAU, lerp } from './utils.js';
 import { loadGLB, cachedGLB, normalizeModel } from './glb.js';
@@ -267,17 +268,17 @@ function deer(seed) {
 /*  cola que se mueve y respiración) más saltitos y giros del cuerpo.     */
 /* ------------------------------------------------------------------ */
 const GLB_ANIMALS = {
-  collie: { file: 'props/collie.glb', h: 0.62, tail: [0.12, 0.1, -0.12], head: 0.5 },
-  zorro: { file: 'props/zorro.glb', h: 0.6, tail: [0.0, 0.1, -0.12], head: 0.5 },
-  lince: { file: 'props/lince.glb', h: 0.6, tail: [0.0, 0.1, -0.2], head: 0.48 },
+  collie: { file: 'props/collie_anim.glb', bones: 'sentado', h: 0.62, tail: [0.12, 0.1, -0.12], head: 0.5 },
+  zorro: { file: 'props/zorro_anim.glb', bones: 'sentado', h: 0.6, tail: [0.0, 0.1, -0.12], head: 0.5 },
+  lince: { file: 'props/lince_anim.glb', bones: 'sentado', h: 0.6, tail: [0.0, 0.1, -0.2], head: 0.48 },
   // CHARACTER: sustituyen al perro y al gato hechos con piezas, y añaden gatos, caballo, oveja y vaca
-  perro: { file: 'props/golden.glb', h: 0.78, tail: [0.0, 0.5, -0.6], head: 0.55 },
-  gato: { file: 'props/gato.glb', h: 0.42, tail: [0.0, 0.3, -0.5], head: 0.5 },
-  gato_rojo: { file: 'props/gato_rojo.glb', h: 0.38, tail: [0.0, 0.3, -0.5], head: 0.5 },
-  gato_blanco: { file: 'props/gato_blanco.glb', h: 0.45, tail: [0.0, 0.3, -0.5], head: 0.5 },
-  caballo: { file: 'props/caballo.glb', h: 1.55, ry: -Math.PI / 2, tail: [0.0, 0.6, -0.6], head: 0.65 },
-  oveja: { file: 'props/oveja.glb', h: 0.85, ry: Math.PI / 2, tail: [0.0, 0.5, -9], head: 0.55 },
-  vaca: { file: 'props/vaca.glb', h: 1.35, tail: [0.0, 0.6, -0.6], head: 0.6 },
+  perro: { file: 'props/golden_anim.glb', bones: 'cuadrupedo', h: 0.78, tail: [0.0, 0.5, -0.6], head: 0.55 },
+  gato: { file: 'props/gato_anim.glb', bones: 'sentado', h: 0.42, tail: [0.0, 0.3, -0.5], head: 0.5 },
+  gato_rojo: { file: 'props/gato_rojo_anim.glb', bones: 'sentado', h: 0.38, tail: [0.0, 0.3, -0.5], head: 0.5 },
+  gato_blanco: { file: 'props/gato_blanco_anim.glb', bones: 'sentado', h: 0.45, tail: [0.0, 0.3, -0.5], head: 0.5 },
+  caballo: { file: 'props/caballo_anim.glb', bones: 'cuadrupedo', h: 1.55, tail: [0.0, 0.6, -0.6], head: 0.65 },
+  oveja: { file: 'props/oveja_anim.glb', bones: 'cuadrupedo', h: 0.85, tail: [0.0, 0.5, -9], head: 0.55 },
+  vaca: { file: 'props/vaca_anim.glb', bones: 'cuadrupedo', h: 1.35, tail: [0.0, 0.6, -0.6], head: 0.6 },
 };
 /*  RESCATABLES CON MODELO 3D (personas y cervatillo): sustituyen en TODO el juego al modelo hecho con piezas.
     · nino: el niño o la niña (mitad y mitad, como antes)   · anciano: el abuelo en su silla de ruedas
@@ -288,8 +289,8 @@ const GLB_ANIMALS = {
     'idle' (reposo) y 'cele' (contento al llegar). El abuelo empuja los aros de la silla con las manos.
     ry: giro para que miren a +Z como los demás; seated: va sentado (no salta). */
 const GLB_PEOPLE = {
-  hombre: [{ file: 'props/espeleologo.glb', h: 1.75 }],  // CHARACTER: espeleólogo (sustituye al hombre hecho con piezas)
-  mujer: [{ file: 'props/mujer.glb', h: 1.65 }],        // CHARACTER: sustituye a la mujer hecha con piezas
+  hombre: [{ file: 'props/espeleologo_anim.glb', bones: 'persona', h: 1.75 }],  // CHARACTER: espeleólogo (sustituye al hombre hecho con piezas)
+  mujer: [{ file: 'props/mujer_anim.glb', bones: 'persona_falda', h: 1.65 }],        // CHARACTER: sustituye a la mujer hecha con piezas
   nino: [{ file: 'props/nino_rig.glb', h: 1.1, rig: true }, { file: 'props/nina_rig.glb', h: 1.1, rig: true }],
   anciano: [{ file: 'props/silla_rig.glb', h: 1.35, seated: true, rig: true }],
   abuela: [{ file: 'props/abuela_rig.glb', h: 1.5, rig: true }],
@@ -297,7 +298,7 @@ const GLB_PEOPLE = {
   nina_rizos: [{ file: 'props/nina_rizos_rig.glb', h: 1.2, rig: true }],
   nino_rojo: [{ file: 'props/nino_rojo_rig.glb', h: 1.15, rig: true }],
   nina_cyber: [{ file: 'props/nina_cyber_rig.glb', h: 1.0, rig: true }],
-  ciervo: [{ file: 'props/cervatillo.glb', h: 1.1, ry: -Math.PI / 2, animal: true }],
+  ciervo: [{ file: 'props/cervatillo_anim.glb', bones: 'cuadrupedo', h: 1.1, animal: true }],
 };
 export const GLB_VICTIMS = [...Object.keys(GLB_ANIMALS), ...Object.keys(GLB_PEOPLE)];
 export function preloadVictimModels() {
@@ -354,6 +355,11 @@ function glbAnimal(kind, seed) {
   const inner = new THREE.Group();
   root.add(inner);
   inner.add(holder);
+  if (cfg.bones) { // con esqueleto propio (rescueanim.js): se mueve por huesos, sin deformación en el sombreador
+    norm.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    const bones = makeRig(norm, cfg.bones);
+    if (bones) return { root, inner, legs: [], head: null, tail: null, animal: true, type: kind, glb: true, uniforms: [], ph: r.range(0, TAU), bones };
+  }
   norm.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(norm.matrixWorld).invert();
   const uniforms = [];
@@ -376,7 +382,7 @@ function glbPerson(kind, seed) {
   const cfg = list[Math.floor(r.next() * list.length) % list.length];
   const gltf = cachedGLB(modelUrl(cfg.file));
   if (!gltf) return null;
-  const src = cfg.rig ? cloneSkinned(gltf.scene) : gltf.scene.clone(true);
+  const src = cfg.rig || cfg.bones ? cloneSkinned(gltf.scene) : gltf.scene.clone(true);
   const { root: norm } = normalizeModel(src);
   norm.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isSkinnedMesh) o.frustumCulled = false; } });
   // esqueleto y animaciones
@@ -395,7 +401,7 @@ function glbPerson(kind, seed) {
   const inner = new THREE.Group();
   root.add(inner);
   inner.add(holder);
-  return { root, inner, legs: [], head: null, tail: null, animal: !!cfg.animal, type: kind, glb: true, person: !cfg.animal, seated: !!cfg.seated, uniforms: [], ph: r.range(0, TAU), h, mixer, actions, cur: null, curA: null };
+  return { root, inner, legs: [], head: null, tail: null, animal: !!cfg.animal, type: kind, glb: true, person: !cfg.animal, seated: !!cfg.seated, uniforms: [], ph: r.range(0, TAU), h, mixer, actions, cur: null, curA: null, bones: cfg.bones ? makeRig(norm, cfg.bones) : null };
 }
 
 // animación con esqueleto: elige el clip según lo que hace la persona y lo funde con el anterior
@@ -491,6 +497,7 @@ export function createVictim(kind, seed = 1) {
         this.speed = lerp(this.speed || 0, Math.min(sp, 12), Math.min(1, dt * 6));
       }
       if (p.mixer) { animateRig(p, mode, dt, this.speed); return; }
+      if (p.bones) { animateBones(p, mode, t, dt, this.speed, this.near, this.urgent); return; }
       if (p.glb) { animateGLB(p, mode, t, dt); return; }
       if (!p.animal) {
         const kn = p.knees || [], el = p.elbows || [];
