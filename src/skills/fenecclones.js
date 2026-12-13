@@ -133,10 +133,10 @@ function sandSpot(sk) {
   if (t && !t.prop) return { x: t.pos.x, z: t.pos.z };
   return { x: p.pos.x + Math.sin(f) * d.sandAhead, z: p.pos.z + Math.cos(f) * d.sandAhead };
 }
-// PIES DE ARENA: mientras un enemigo está atrapado, sus propios pies (y solo la parte baja de las piernas) se
-// convierten en arena: se clonan sus materiales con un frente de arena que sube desde el suelo hasta `lvl` (fracción
-// de su altura), con granos, ondas que giran y un borde irregular. Vale para cualquier modelo (orcos, soldados, jefes):
-// se aplica a todas sus mallas y se restaura al soltarlo (los clones se liberan).
+// HUNDIDOS EN ARENAS MOVEDIZAS: cada enemigo atrapado se hunde de verdad hasta el CUELLO (la cabeza queda siempre
+// fuera) y vuelve a salir al soltarlo. Se hace en sus materiales (se clonan mientras dura): el cuerpo se dibuja más abajo
+// y lo que queda bajo el suelo no se pinta; lo que asoma por debajo del cuello se tiñe de arena con granos y remolinos.
+// Alrededor del cuello, un collar de arena con volumen que gira. Vale para orcos, soldados y jefes sin tocar sus modelos.
 const SAND_FEET_VS = 'vSFY = (modelMatrix * vec4(transformed, 1.0)).y; vSFP = (modelMatrix * vec4(transformed, 1.0)).xyz;';
 function sandFeetMat(src, U) {
   const m = src.clone();
@@ -144,13 +144,15 @@ function sandFeetMat(src, U) {
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(src, sh, r);
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSFY; varying vec3 vSFP;')
-      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + SAND_FEET_VS);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSFY; varying vec3 vSFP; uniform float uSink;')
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + SAND_FEET_VS)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz -= mat3(viewMatrix) * vec3(0.0, uSink, 0.0); gl_Position = projectionMatrix * mvPosition;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform float uSFLvl; uniform float uSFFeet; uniform float uSFHt; uniform float uSFT; varying float vSFY; varying vec3 vSFP;
+        uniform float uSink; uniform float uSFLvl; uniform float uSFFeet; uniform float uSFHt; uniform float uSFT; varying float vSFY; varying vec3 vSFP;
         float sfH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
+          if (uSink > 0.001 && vSFY - uSink < uSFFeet - 0.04) discard;   // bajo la arena
           float hh = (vSFY - uSFFeet) / max(0.01, uSFHt);
           float grain = sfH(floor(vSFP * 60.0));
           float edge = uSFLvl - hh + (sfH(floor(vSFP * 24.0)) - 0.5) * 0.05;       // borde irregular de granos
@@ -166,23 +168,77 @@ function sandFeetMat(src, U) {
   return m;
 }
 function heightOf(e) { return e.heavy && e.S ? e.S.height : e.barH ? Math.max(1, e.barH - 0.3) : 1.8; }
-function sandFeet(e) {
-  const root = e.group || (e.model && e.model.root) || e.mesh;
+// cuánto mide de verdad y hasta dónde hundirlo (m desde el suelo): justo bajo la cabeza más baja del modelo. Sin hueso de
+// cabeza: los bípedos hasta el 62 %; las criaturas bajas y anchas (escorpión, tortuga) solo el 40 %, que su cabeza va baja.
+const _h = new THREE.Vector3(), _box = new THREE.Box3(), _b = new THREE.Box3();
+function measure(root, feet, fallbackH) {
+  let low = Infinity;
+  _box.makeEmpty(); root.updateWorldMatrix(true, true);
+  root.traverse((o) => {
+    if (o.isBone && /^(mixamorig:?)?head(_[LR])?$/i.test(o.name)) low = Math.min(low, o.getWorldPosition(_h).y);
+    if (!o.isMesh || !o.visible || (o.material.isMeshBasicMaterial && !o.material.map)) return;
+    if (o.isSkinnedMesh) o.computeBoundingBox(); else if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    _box.union(_b.copy(o.isSkinnedMesh ? o.boundingBox : o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+  });
+  const h = _box.isEmpty() ? fallbackH : Math.max(0.5, _box.max.y - feet), w = Math.max(_box.max.x - _box.min.x, _box.max.z - _box.min.z);
+  // con hueso de cabeza se mide en metros desde él (no depende de armas levantadas, colas o alas): el 86 % de su altura,
+  // así la barbilla queda por encima de la arena
+  const depth = low !== Infinity && low > feet + 0.2 ? (low - feet) * 0.86 : h * (w > h * 0.95 ? 0.4 : 0.62);
+  return { h, depth };
+}
+// collar de arena alrededor del cuello (volumen que gira; queda por debajo de la barbilla)
+let COLLAR_GEO = null, COLLAR_MAT = null;
+function sandCollar(r) {
+  if (!COLLAR_GEO) {
+    COLLAR_GEO = new THREE.TorusGeometry(1, 0.3, 10, 40); COLLAR_GEO.rotateX(-Math.PI / 2);
+    const P = COLLAR_GEO.attributes.position, col = new Float32Array(P.count * 3), c = new THREE.Color();
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = Math.atan2(z, x);
+      const n = 1 + 0.14 * Math.sin(a * 5 + y * 9) + 0.08 * Math.sin(a * 13);
+      P.setXYZ(i, x * n, y * 0.6 * n, z * n);
+      c.setHex(0x9a7134).lerp(_c2.setHex(0xe0bb72), 0.5 + 0.5 * Math.sin(a * 3 + Math.hypot(x, z) * 9)).toArray(col, i * 3);
+    }
+    COLLAR_GEO.setAttribute('color', new THREE.BufferAttribute(col, 3)); COLLAR_GEO.computeVertexNormals();
+    COLLAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: 0x3a2808, emissiveIntensity: 0.5 });
+  }
+  const m = new THREE.Mesh(COLLAR_GEO, COLLAR_MAT); m.userData.base = r; m.scale.set(0.01, 0.01, 0.01);
+  return m;
+}
+const _c2 = new THREE.Color();
+function sandFeet(e, scene) {
+  const root = e.group || (e.model && e.model.root) || (e.rig && e.rig.root) || e.mesh;
   if (!root) return null;
-  const U = { uSFLvl: { value: 0 }, uSFFeet: { value: e.pos.y }, uSFHt: { value: heightOf(e) }, uSFT: { value: 0 } };
+  const flying = (e.flyHeight || 0) > 0.5;
+  const { h, depth } = measure(root, e.pos.y + (e.flyHeight || 0), heightOf(e));
+  const neck = flying ? 0.24 : depth / h; // fracción teñida de arena
+  const U = { uSink: { value: 0 }, uSFLvl: { value: 0 }, uSFFeet: { value: e.pos.y }, uSFHt: { value: h }, uSFT: { value: 0 } };
   const swaps = [], cache = new Map();
   root.traverse((o) => {
     if (!o.isMesh || !o.material || o.userData.sandFeet) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
-    if (mats.some((mm) => !mm.isMaterial || mm.isShaderMaterial || mm.isPointsMaterial)) return;
+    if (mats.some((mm) => !mm.isMaterial || mm.isShaderMaterial || mm.isPointsMaterial || (mm.isMeshBasicMaterial && !mm.map))) return; // aros y barras de vida: igual
     const out = mats.map((mm) => { if (!cache.has(mm)) cache.set(mm, sandFeetMat(mm, U)); return cache.get(mm); });
-    swaps.push({ o, mat: o.material });
-    o.material = Array.isArray(o.material) ? out : out[0];
+    swaps.push({ o, mat: o.material, shadow: o.castShadow });
+    o.material = Array.isArray(o.material) ? out : out[0]; o.castShadow = false;
   });
+  const collar = flying || !scene ? null : sandCollar(Math.max(0.5, Math.min(2.4, (e.radius || 0.6) * 1.05)));
+  if (collar) scene.add(collar);
   return {
-    U,
-    update(dt, lvl) { U.uSFT.value += dt; U.uSFLvl.value = lvl; U.uSFFeet.value = e.pos.y + (e.flyHeight || 0); },
-    dispose() { for (const s of swaps) s.o.material = s.mat; for (const mm of cache.values()) mm.dispose(); swaps.length = 0; },
+    U, neck, depth: flying ? 0 : depth,
+    // k: 0 = fuera · 1 = hundido hasta el cuello
+    update(dt, k) {
+      U.uSFT.value += dt;
+      const feet = e.pos.y + (e.flyHeight || 0), ease = k * k * (3 - 2 * k);
+      U.uSFFeet.value = feet;
+      U.uSFLvl.value = neck * Math.min(1, k * 1.6);
+      U.uSink.value = flying ? 0 : depth * ease * (1 + 0.012 * Math.sin(U.uSFT.value * 3.1) * k);   // la arena tira de él
+      if (collar) {
+        const r = collar.userData.base * (1.35 - 0.35 * ease), s = Math.min(1, k * 3);
+        collar.position.set(e.pos.x, feet + 0.05, e.pos.z); collar.rotation.y -= dt * (1.4 + 2.2 * (1 - ease));
+        collar.scale.set(r * s, r * 0.55 * s, r * s); collar.visible = k > 0.02;
+      }
+    },
+    dispose() { for (const s of swaps) { s.o.material = s.mat; s.o.castShadow = s.shadow; } for (const mm of cache.values()) mm.dispose(); swaps.length = 0; if (collar && collar.parent) collar.parent.remove(collar); },
   };
 }
 function quicksand(sk, m) {
@@ -219,20 +275,20 @@ function quicksand(sk, m) {
         sk.vfx.ring(at.x, y0 + 0.08, at.z, { r0: R * 0.2, r1: R * (form < 1 ? form + 0.15 : 1.05), dur: 0.7, color: 0xe9c476, opacity: 0.55 * (1 - fade), additive: false });
       }
       if (form < 1 && Math.random() < dt * 14) { const a = Math.random() * TAU, rr = R * form * Math.random(); sk.vfx.sand(at.x + Math.cos(a) * rr, y0 + 0.1, at.z + Math.sin(a) * rr, 1); }
-      for (let i = freeing.length - 1; i >= 0; i--) { const f = freeing[i]; f.s.lvl -= dt * 0.5; if (f.s.lvl <= 0 || f.e.dead) { f.s.feet.dispose(); freeing.splice(i, 1); } else { f.s.feet.update(dt, f.s.lvl); if (Math.random() < dt * 8) sk.vfx.sand(f.e.pos.x, f.e.pos.y + 0.1, f.e.pos.z, 1); } }
+      for (let i = freeing.length - 1; i >= 0; i--) { const f = freeing[i]; f.s.lvl -= dt * 1.4; if (f.s.lvl <= 0 || f.e.dead) { f.s.feet.dispose(); freeing.splice(i, 1); } else { f.s.feet.update(dt, f.s.lvl); if (Math.random() < dt * 8) sk.vfx.sand(f.e.pos.x, f.e.pos.y + 0.1, f.e.pos.z, 1); } }
       const holding = t >= F && t < F + H;
       if (holding) {
         // ATRAPA: todo enemigo que esté dentro del remolino (o que entre) queda inmovilizado hasta el final de los 5 s
         for (const e of c.inCircle(at.x, at.z, R)) {
           if (!isFoe(e) || caught.has(e)) continue;
-          caught.set(e, { ringT: 0, puffT: Math.random() * 0.4, feet: sandFeet(e), lvl: 0 });
+          caught.set(e, { ringT: 0, puffT: Math.random() * 0.4, feet: sandFeet(e, g.scene), lvl: 0 });
           sk.vfx.sand(e.pos.x, e.pos.y + 0.2, e.pos.z, 4);
           if (!released && caught.size === 1) { audio.sfx && audio.sfx('slurp'); }
         }
         for (const [e, s] of caught) {
           if (e.dead) { if (s.feet) s.feet.dispose(); caught.delete(e); continue; }
           holdOn(e);
-          s.lvl = Math.min(0.24, s.lvl + dt * 0.7);        // la arena le sube por los pies (0,35 s) y se queda ahí
+          s.lvl = Math.min(1, s.lvl + dt / 1.3);           // se hunde poco a poco (1,3 s) hasta el cuello y ahí se queda
           if (s.feet) s.feet.update(dt, s.lvl);
           // la arena gira alrededor de sus pies: aros que se cierran hacia él y nubecillas de arena
           s.ringT -= dt; s.puffT -= dt;
