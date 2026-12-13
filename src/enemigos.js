@@ -3,15 +3,15 @@
    Cada entrada: [modelo, altura en metros, opciones]. El jefe usa la misma altura que el soldado y su categoría lo
    escala ×1,25, así que siempre es un 25 % más alto. opts.down: cuánto bajan los brazos (0 = ya vienen caídos). */
 const ORCO = { soldier: ['soldado', 1.4, {}], boss: ['jefe_orco', 1.4, {}], names: ['Orco', 'Orco jefe'] };
-const AGUA = { soldier: ['cangrejo', 1.2, {}], boss: ['ninfa', 1.2, {}], names: ['Cangrejo del Kraken', 'Ninfa acuática'] };
+const CANGREJO = ['cangrejo', 1.2, {}];
 export const EJERCITO = {
-  campfire: ORCO,
+  campfire: { soldier: ['jefe_fuego', 1.4, { down: 0 }], boss: ['jefe_lava', 1.4, {}], names: ['Guerrero de fuego', 'Jefe de lava'] },
   quake: ORCO,
-  flood: AGUA,
-  hurricane: AGUA,
+  flood: { soldier: CANGREJO, boss: ['jefe_agua', 1.2, {}], names: ['Cangrejo del Kraken', 'Jefe de las aguas'] },
+  hurricane: { soldier: CANGREJO, boss: ['jefe_hurricane', 1.2, { down: 0 }], names: ['Cangrejo del Kraken', 'Jefe del huracán'] },
   fire: { soldier: ['jefe_lava', 1.4, {}], boss: ['jefe_fuego', 1.4, { down: 0 }], names: ['Guerrero de lava', 'Jefe de fuego'] },
   rockslide: { soldier: ['soldado_roca', 1.4, {}], boss: ['jefe_roca', 1.4, { down: 0 }], names: ['Soldado de roca', 'Jefe de roca'] },
-  sandstorm: { soldier: ['escorpion', 1.0, {}], boss: ['monstruo', 1.0, { down: 0 }], names: ['Escorpión', 'Monstruo'] },
+  sandstorm: { soldier: ['escorpion', 1.0, {}], boss: ['tortuga_arena', 1.0, { down: 0 }], names: ['Escorpión', 'Tortuga de arena'] },
   ice: { soldier: ['jeti', 1.4, {}], boss: ['jefe_jeti', 1.4, {}], names: ['Jeti', 'Jefe jeti'] },
   // Apocalia conserva su selección: alienígenas y monstruos con el jefe de Apocalia
   extreme: { soldier: [['alien', 1.8, { down: 0.9 }], ['monstruo', 1.2, { down: 0 }]], boss: ['jefe_apocalia', 1.25, {}], guard: ['monstruo', 1.2, { down: 0 }], names: ['Orco', 'Orco jefe'] },

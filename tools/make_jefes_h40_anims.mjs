@@ -3,12 +3,14 @@
 //   giro X+ : inclina hacia delante (columna) / echa atrás una pata
 //   giro Z+ : sube el ala izquierda (la derecha usa Z−)
 //   giro Y+ : lleva hacia atrás el ala izquierda
-// Uso: node make_jefes_h40_anims.mjs ENTRADA.glb SALIDA.glb kraken|grifo
+// DRAGÓN (Long): usa las poses del Grifo sin alas; no anda, nada por el aire (idle/walk/run de vuelo ondulante).
+// Uso: node make_jefes_h40_anims.mjs ENTRADA.glb SALIDA.glb kraken|grifo|dragon
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 
 const [, , input, output, kind] = process.argv;
-const G = kind === 'grifo';
+const D = kind === 'dragon';
+const G = kind === 'grifo' || D;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(input);
 const root = doc.getRoot();
@@ -116,8 +118,18 @@ const move = (name, dur, k) => makeClip(name, dur, (t) => {
     appendage(t, { amp: 0.7 + 0.3 * k, speed: 2 }),
   ) };
 });
-move('walk', 1.35, 0.9);
-move('run', 0.8, 1.55);
+// el dragón no pisa: patas recogidas que reman despacio, cuello que ondula y cola serpenteante
+const swim = (name, dur, k) => makeClip(name, dur, (t) => {
+  const a = t * TAU;
+  return { dy: S(a) * 0.022, bones: add(
+    { root: [0.04 * k + S(a) * 0.04, S(a) * 0.05, 0], spine: [S(a - 0.8) * 0.06, S(a - 0.8) * 0.06, 0], chest: [S(a - 1.6) * 0.05, -S(a - 1.6) * 0.05, 0], neck: [S(a - 2.4) * 0.09 + 0.05 * k, S(a * 1) * 0.08, 0], head: [-S(a - 2.4) * 0.08, -S(a) * 0.06, 0] },
+    arm(-0.32 + S(a) * 0.12, -0.5 - S(a - 0.6) * 0.1, 0.4, 'L'), arm(-0.32 + S(a + 1.6) * 0.12, -0.5 - S(a + 1) * 0.1, 0.4, 'R'),
+    legs(0.35 + S(a + 3) * 0.1, 0.3, 0.2, 'L'), legs(0.35 + S(a + 4.6) * 0.1, 0.3, 0.2, 'R'),
+    gtail(t, 1.25 + 0.3 * k, 1, -0.1),
+  ) };
+});
+if (D) { swim('walk', 1.4, 0.9); swim('run', 0.85, 1.5); }
+else { move('walk', 1.35, 0.9); move('run', 0.8, 1.55); }
 
 // EMBESTIDA: cabeza baja y cuerpo lanzado
 makeClip('charge', 0.64, (t) => {
@@ -213,7 +225,7 @@ makeClip('cele', 1.8, (t) => {
   ) };
 });
 
-if (G) {
+if (kind === 'grifo') {
   // VUELO (bucle): aletea con las patas recogidas
   makeClip('fly', 0.9, (t) => {
     const a = t * TAU;

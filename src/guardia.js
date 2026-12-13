@@ -1,12 +1,36 @@
 import * as THREE from 'three';
 import { Orc } from './orcs.js';
 import { EJERCITO, modeloEnemigo } from './enemigos.js';
-import { terrainH } from './terrain.js';
+import { CFG } from './terrain.js';
 import { ui } from './ui.js';
 
 /* GUARDIA DEL HUEVO: en cada mundo, 3 soldados y 1 jefe de soldados custodian el huevo. El huevo no se puede recoger
    (scenarios/campfire_rt.js) hasta derrotarlos a todos, el jefe incluido. */
 const LEASH = 10, DY = 2.2;
+// En estos mundos los soldados NO custodian el huevo: se reparten por el mapa y el huevo se recoge libremente
+const REPARTIDOS = new Set(['campfire', 'flood', 'fire']);
+
+// puntos de juego repartidos: se toman donde están los blobs (zonas transitables), lejos entre sí, del inicio y del huevo
+function zonas(game, n, egg) {
+  const p = game.player, w = game.world, S = CFG.START, victims = game.victims || [];
+  const cand = [];
+  for (const it of game.levelRt.items) {
+    if (it.kind !== 'cone') continue;
+    const y = p.floorY(it.x, it.z, it.y + 0.5);
+    if (w.hasWater && y < w.waterY + 0.2) continue;
+    if ([[2, 0], [-2, 0], [0, 2], [0, -2]].some(([ox, oz]) => Math.abs(p.floorY(it.x + ox, it.z + oz, y + 1) - y) > 1.2)) continue;
+    if (Math.hypot(it.x - S.x, it.z - S.z) < 20 || (egg && Math.hypot(it.x - egg.x, it.z - egg.z) < 16)) continue;
+    if (victims.some((v) => v.root && Math.hypot(v.root.position.x - it.x, v.root.position.z - it.z) < 6)) continue;
+    cand.push(new THREE.Vector3(it.x, y, it.z));
+  }
+  const out = [];
+  const far = (c) => (out.length ? Math.min(...out.map((o) => Math.hypot(o.x - c.x, o.z - c.z))) : Math.hypot(c.x - S.x, c.z - S.z));
+  while (out.length < n && cand.length) {
+    cand.sort((a, b) => far(b) - far(a));
+    out.push(cand.shift());
+  }
+  return out;
+}
 
 class Guardian extends Orc {
   constructor(combat, spot, home, jefe, glb) {
@@ -54,7 +78,15 @@ export class EggGuard {
     this.game = game; this.list = []; this.egg = null; this.cleared = false; this.hintT = 0;
     const id = game.mission && game.mission.id;
     const egg = game.levelRt && game.levelRt.items.find((it) => it.kind === 'medal' && !it.taken);
-    if (!egg || !EJERCITO[id]) { this.cleared = true; return; }
+    if (!EJERCITO[id]) { this.cleared = true; return; }
+    if (REPARTIDOS.has(id)) {
+      const e = EJERCITO[id];
+      this.cleared = true; this.free = true;
+      this.defs = zonas(game, 4, egg).map((s, i) => ({ spot: s, home: s.clone(), jefe: i === 0, glb: modeloEnemigo(id, i === 0) || e.soldier }));
+      this.list = this.defs.map((d) => this.make(d));
+      return;
+    }
+    if (!egg) { this.cleared = true; return; }
     this.egg = egg;
     const { fy, list } = spots(game, egg, 4);
     const home = new THREE.Vector3(egg.x, fy, egg.z);
@@ -70,11 +102,11 @@ export class EggGuard {
   }
   update(dt) {
     this.hintT = Math.max(0, this.hintT - dt);
-    if (this.cleared) return;
+    if (this.cleared && !this.free) return;
     const orcs = this.game.combat.orcs;
     // un combate contra el jefe de zona vacía los enemigos del mapa: los guardianes no derrotados vuelven
     if (!this.game.boss) for (let i = 0; i < this.list.length; i++) if (!this.list[i].dead && !orcs.includes(this.list[i])) this.list[i] = this.make(this.defs[i]);
-    if (this.list.every((o) => o.dead)) {
+    if (!this.free && this.list.every((o) => o.dead)) {
       this.cleared = true;
       ui.banner('good', '🛡️ ¡Guardia derrotada!', 'Ya puedes rescatar el huevo');
     }

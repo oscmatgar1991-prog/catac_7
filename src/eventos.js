@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { fuegoModel } from './fogata.js';
 import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
-import { propModel } from './props.js';
+import { propModel, propModelRig } from './props.js';
 
 // MODELOS DE LOS EVENTOS (carpeta MUNDOS: AGUA_SALPICADURA, CARAMBANO, FALLA_TECTONICA). Si aún no han cargado, se usa
 // la geometría de reserva de cada evento. Las copias comparten geometría y materiales (no se liberan al terminar).
@@ -680,6 +680,107 @@ function mkWave(width) {
   g.userData.foam = foam;
   return g;
 }
+/* TENTÁCULO DE LA OLA (TENTACULO.glb, con esqueleto de dos cadenas a_1..a_6 y b_1..b_6): criatura marina que emerge
+   del agua cuando se forma la ola, ondula, se echa atrás, azota hacia el héroe y vuelve a hundirse al pasar la ola.
+   Solo aparece donde hay agua de verdad (nunca en tierra ni flotando). */
+const TEN_H = 12; // metros (el principal; a los lados salen dos más pequeños)
+const suave = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+class Tentaculo {
+  // sitio con agua profunda cerca del héroe, mejor del lado del que viene la ola
+  static sitio(ev, dirx, dirz) {
+    const w = ev.ctx.game.world, P = ev.P;
+    if (!w || !w.hasWater) return null;
+    const hondo = (x, z) => w.waterY - ev.ground(x, z) > 0.7;
+    const base = Math.atan2(-dirx, -dirz);
+    for (const d of [7, 9, 11, 14, 17, 21, 26, 32, 40]) for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5, Math.PI]) {
+      const x = P.x + Math.sin(base + off) * d, z = P.z + Math.cos(base + off) * d;
+      if (hondo(x, z) && hondo(x + 2, z) && hondo(x - 2, z) && hondo(x, z + 2) && hondo(x, z - 2) && !ev.inSafe(x, z, 6)) return { x, z };
+    }
+    return null;
+  }
+  constructor(ev, spot) {
+    const mdl = propModelRig('tentaculo');
+    this.ev = ev; this.x = spot.x; this.z = spot.z; this.t = 0; this.out = -1; this.hit = false; this.ok = !!mdl;
+    if (!mdl) return;
+    this.wy = ev.ctx.game.world.waterY;
+    this.base = Math.max(ev.ground(this.x, this.z) - 0.3, this.wy - 2.2);
+    this.g = new THREE.Group(); this.tilt = new THREE.Group(); this.g.add(this.tilt);
+    mdl.scale.set(TEN_H * 1.7, TEN_H, TEN_H * 1.25); this.tilt.add(mdl); // más grueso que el original: se lee como algo enorme
+    this.bones = [];
+    this.prepara(mdl, 0);
+    this.foam = mkRing(0xe8fbff, 2.2); this.foam.position.set(this.x, this.wy + 0.08, this.z);
+    this.g.position.set(this.x, this.base - TEN_H, this.z);
+    this.aim();
+    // tentáculos menores a los lados (solo donde también hay agua honda)
+    this.side = [];
+    for (const s of [-1, 1]) {
+      const lx = Math.cos(this.yaw) * 4.2 * s, lz = -Math.sin(this.yaw) * 4.2 * s;
+      if (this.wy - ev.ground(this.x + lx, this.z + lz) < 0.7) continue;
+      const m2 = propModelRig('tentaculo');
+      const piv = new THREE.Group(); piv.add(m2);
+      m2.scale.set(TEN_H * 0.95, TEN_H * 0.58, TEN_H * 0.7); m2.rotation.y = s * 0.9;
+      piv.position.set(s * 4.2, 0, -0.8); piv.rotation.z = -s * 0.28;
+      this.g.add(piv); this.prepara(m2, 1.7 * s + 3);
+      this.side.push({ x: this.x + lx, z: this.z + lz });
+    }
+    ev.group.add(this.g); ev.group.add(this.foam);
+    this.burst(1);
+    ev.snd('rumble');
+  }
+  prepara(mdl, fase) {
+    mdl.traverse((o) => {
+      if (o.isMesh) { o.userData.shared = true; o.geometry.userData.shared = true; o.material.userData.shared = true; o.frustumCulled = false; o.castShadow = true; }
+      const m = o.isBone && /^([ab])_(\d)$/.exec(o.name);
+      if (m) this.bones.push({ b: o, i: +m[2], f: (m[1] === 'a' ? 0 : 2.4) + fase, lado: fase !== 0 });
+    });
+  }
+  aim() { const P = this.ev.P; this.yaw = Math.atan2(P.x - this.x, P.z - this.z); this.dist = Math.hypot(P.x - this.x, P.z - this.z); }
+  burst(k) {
+    const fx = this.ev.ctx.fx;
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = rnd(0.6, 2.4); fx.splash(this.x + Math.cos(a) * r, this.wy + 0.1, this.z + Math.sin(a) * r, 5, 1.4 * k); fx.spray(this.x + Math.cos(a) * r, this.wy + 0.3, this.z + Math.sin(a) * r, Math.cos(a) * 3, rnd(3, 7) * k, Math.sin(a) * 3, 1.2); }
+    this.ev.ctx.chase.shake(0.25 * k);
+  }
+  // termina la ola: se hunde
+  leave() { if (this.out < 0) this.out = 0; }
+  // devuelve false cuando ya se ha hundido
+  update(dt) {
+    if (!this.ok) return false;
+    this.t += dt;
+    const t = this.t, fx = this.ev.ctx.fx;
+    if (this.out >= 0) this.out += dt;
+    const rise = suave(0, 1.2, t) * (1 - suave(0, 1.2, this.out < 0 ? 0 : this.out));
+    this.g.position.y = this.base - TEN_H * (1 - rise) + Math.sin(t * 1.8) * 0.15 * rise;
+    // azote: se echa atrás (aviso), cae hacia el héroe y se recupera
+    const back = suave(1.9, 2.8, t) * (1 - suave(2.8, 3.1, t)), slam = suave(2.8, 3.15, t) * (1 - suave(3.6, 4.6, t));
+    if (t < 2.6) this.aim();
+    this.g.rotation.y = this.yaw;
+    this.tilt.rotation.x = -0.4 * back + 1.15 * slam;
+    for (const n of this.bones) {
+      const k = n.i / 6;
+      n.b.rotation.x = Math.sin(t * 2.6 - n.i * 0.75 + n.f) * 0.13 * (0.4 + k) * (1 - 0.6 * slam) + (n.lado ? 0 : -0.1 * back + 0.07 * slam);
+      n.b.rotation.z = Math.cos(t * 1.9 - n.i * 0.6 + n.f) * 0.09 * (0.4 + k);
+    }
+    const reach = clamp(this.dist, 3, 10), hx = this.x + Math.sin(this.yaw) * reach, hz = this.z + Math.cos(this.yaw) * reach;
+    if (t > 1.9 && !this.mark && !this.hit) { this.mark = mkRing(0x5ad8ff, 2); this.ev.group.add(this.mark); }
+    if (this.mark) { this.mark.position.set(hx, Math.max(this.ev.ground(hx, hz), this.wy) + 0.12, hz); this.mark.userData.setOp(0.5 + 0.5 * Math.sin(t * 14)); }
+    if (t > 3.1 && !this.hit) {
+      this.hit = true;
+      if (this.mark) { freeObj(this.mark); this.mark = null; }
+      const y = Math.max(this.ev.ground(hx, hz), this.wy);
+      for (let i = 0; i < 12; i++) { fx.splash(hx + rnd(-1.6, 1.6), y + 0.1, hz + rnd(-1.6, 1.6), 6, 1.5); fx.spray(hx + rnd(-1, 1), y + 0.4, hz + rnd(-1, 1), rnd(-4, 4), rnd(3, 6), rnd(-4, 4), 1); }
+      this.ev.ctx.chase.shake(0.4); this.ev.snd('wave');
+      if (this.ev.air() < 1.2 && this.ev.strikeAt(hx, hz, 2.2, 3, '🐙 ¡Golpe de tentáculo!', 'Aléjate de la marca o usa el escudo') === 'hit') this.ev.push(hx - this.x, hz - this.z, 7);
+    }
+    // espuma y salpicaduras en la línea de flotación
+    this.foam.scale.setScalar(rise * (1 + 0.08 * Math.sin(t * 5))); this.foam.userData.setOp(0.8 * rise);
+    if (rise > 0.05 && Math.random() < 0.6) fx.splash(this.x + rnd(-1.5, 1.5), this.wy + 0.1, this.z + rnd(-1.5, 1.5), 4, 0.9);
+    for (const q of this.side) if (rise > 0.05 && Math.random() < 0.3) fx.splash(q.x + rnd(-1, 1), this.wy + 0.1, q.z + rnd(-1, 1), 4, 0.7);
+    if (this.out >= 0 && !this.sunk) { this.sunk = true; this.burst(0.7); }
+    return !(this.out >= 1.2);
+  }
+  dispose() { for (const o of [this.g, this.foam, this.mark]) if (o) freeObj(o); this.mark = null; this.ok = false; }
+}
+
 class PequenasOlas extends Base {
   constructor(ctx) { super(ctx, { first: [14, 22], gap: [18, 30] }); }
   launch() {
@@ -693,7 +794,13 @@ class PequenasOlas extends Base {
     if (v === 'lateral') mk(0, -H.z * side, H.x * side, P.x + H.x * 6 + H.z * side * 15, P.z + H.z * 6 - H.x * side * 15, { len: 30 });
     this.say('olas', '🌊 ¡Pequeña ola!', 'Salta la ola, esquívala o usa el escudo', false);
     this.snd('wave');
-    return { v, t: 0, W };
+    // la ola llega con su criatura: un tentáculo gigante emerge del agua más cercana (salvo en la ola que ayuda)
+    let ten = null;
+    if (v !== 'push' && !this.inSafe(P.x, P.z, 4)) {
+      const s = Tentaculo.sitio(this, W[0].dirx, W[0].dirz);
+      if (s) { ten = new Tentaculo(this, s); if (ten.ok) this.say('tentaculo', '🐙 ¡Algo emerge del mar!', 'Aléjate de la marca cuando el tentáculo se eche atrás', true); }
+    }
+    return { v, t: 0, W, ten };
   }
   tick(e, dt) {
     e.t += dt; const P = this.P, ctx = this.ctx; let live = false;
@@ -731,9 +838,13 @@ class PequenasOlas extends Base {
       }
       if (w.dist >= w.len) { freeObj(w.m); w.m = null; w.ph = 'done'; }
     }
+    if (e.ten) {
+      if (!live && e.ten.t > 4.6) e.ten.leave(); // pasada la ola (y dado su golpe), vuelve al fondo
+      if (e.ten.update(dt)) live = true; else { e.ten.dispose(); e.ten = null; }
+    }
     return !live;
   }
-  kill(e) { for (const w of e.W) { if (w.m) freeObj(w.m); if (w.rip) freeObj(w.rip); w.m = w.rip = null; w.ph = 'done'; } }
+  kill(e) { if (e.ten) { e.ten.dispose(); e.ten = null; } for (const w of e.W) { if (w.m) freeObj(w.m); if (w.rip) freeObj(w.rip); w.m = w.rip = null; w.ph = 'done'; } }
 }
 
 /* ---------------------------------------------------------------------- */

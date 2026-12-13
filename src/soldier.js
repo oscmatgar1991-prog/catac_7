@@ -191,7 +191,7 @@ export class Soldier {
   // opts.down: cuánto bajan los brazos desde la pose del modelo (1,2 = pose en T; 0 = el modelo ya tiene los brazos caídos)
   useModel(name, h = 1.4, opts = {}) {
     this.mbDown = opts.down ?? 1.2;
-    this.mbK = name === 'jefe_fuego' || name === 'jefe_roca' ? 0.5 : 1; // golems de brazos enormes: levantan menos para no deformarse
+    this.mbK = ['jefe_fuego', 'jefe_roca', 'jefe_hurricane', 'tortuga_arena'].includes(name) ? 0.5 : 1; // golems de brazos enormes: levantan menos para no deformarse
     const rigM = propModelRig(name);
     let hasRig = false;
     if (rigM) rigM.traverse((o) => { if (o.isSkinnedMesh) hasRig = true; });
@@ -222,9 +222,11 @@ export class Soldier {
         for (const k in MB) MB[k].userData.r0 = MB[k].rotation.clone();
         this.rig.B.hips.add(m); m.position.set(0, -0.62, 0); // va unido a la cadera: sin el balanceo de un cuerpo humano
         this.barH = 1.2 * this.scale;
-      } else if (name === 'ninfa') { // ESPÍRITU FLOTANTE: sin piernas; flota y ondula sus mechones de agua
+      } else if (name === 'ninfa' || name === 'jefe_agua') { // SIN PIERNAS: la ninfa flota; el jefe de las aguas avanza sobre sus tentáculos
         this.floatB = Object.values(MB).slice(2);
-        this.barH = 1.75 * this.scale;
+        this.floatY = name === 'ninfa' ? 0.3 : 0;
+        this.floatYaw = name === 'ninfa' ? 0 : -Math.PI / 2; // su modelo mira hacia +X
+        this.barH = (name === 'ninfa' ? 1.75 : 1.5) * this.scale;
       } else if (map.uaL && map.uaR && map.thL && map.thR) { this.mb = MB; this.mbm = map; }
     }
   }
@@ -292,11 +294,13 @@ export class Soldier {
     if (this.mb) this.animateModelRig();
     if (this.floatB) this.animateFloat(k);
   }
-  // ninfa: flota a media altura, embiste al atacar y sus mechones ondean
+  // sin piernas (ninfa y jefe de las aguas): flotan o se deslizan, embiste al atacar y sus mechones ondean
   animateFloat(k) {
     const t = this.t, lunge = this.state === 'windup' ? -0.15 * Math.min(1, this.stateT / 0.42) : this.state === 'strike' ? 0.45 * Math.min(1, this.stateT / 0.18) : this.state === 'recover' ? 0.45 * (1 - Math.min(1, this.stateT / 0.35)) : 0;
-    this.glbM.position.set(0, -0.74 + 0.3 + Math.sin(t * 2.4) * 0.08, lunge);
-    this.glbM.rotation.set(0.2 * k + lunge * 0.5, 0, Math.sin(t * 1.3) * 0.05);
+    this.glbM.position.set(0, -0.74 + this.floatY + Math.sin(t * 2.4) * (this.floatY ? 0.08 : 0.02 + 0.04 * k), lunge);
+    this.glbM.rotation.set(0, this.floatYaw, 0);
+    this.glbM.rotateOnWorldAxis(_ax.set(Math.cos(this.facing), 0, -Math.sin(this.facing)), 0.2 * k + lunge * 0.5); // se inclina hacia donde mira
+    this.glbM.rotation.z += Math.sin(t * 1.3) * 0.04;
     const amp = 0.05 + 0.06 * k + (this.hurtT > 0 ? 0.12 : 0);
     this.floatB.forEach((b, i) => { b.quaternion.copy(b.userData.q0); b.rotateZ(Math.sin(t * 3 + i * 0.7) * amp); b.rotateX(Math.sin(t * 2.2 + i * 1.1) * amp); });
   }
