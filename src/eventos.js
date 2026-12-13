@@ -1442,13 +1442,131 @@ class LlamasApocalipsis extends Base {
   kill(e) { for (const s of e.spots) { this.group.remove(s.g); freeObj(s.ring); } e.spots = []; }
 }
 
+/* ---------------------------------------------------------------------- */
+/*  CAMP FIRE · SETAS EXPLOSIVAS (SETA.glb): trampas vivas repartidas por el bosque, ADEMÁS de los troncos     */
+/*  Ciclo: espera (respira) → se hincha y brilla → estalla (onda + esporas) → desaparece → vuelve a brotar     */
+/* ---------------------------------------------------------------------- */
+const SETA = { n: 8, alto: 1.4, activa: 3.2, onda: 4.2, aviso: 2.0, abre: 0.45, fin: 5.0, fuera: 10, brota: 1.2, dano: 7 };
+// la malla se deforma en la tarjeta gráfica (sin costuras, solo según la posición): la barriga se infla y los brazos aletean
+function setaMat(base) {
+  const m = base.clone(), u = { uHincha: { value: 0 }, uAleteo: { value: 0 }, uT: { value: 0 } };
+  m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.12;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = 'uniform float uHincha; uniform float uAleteo; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float panza = exp(-pow((position.y - 0.32) / 0.22, 2.0)), sombrero = smoothstep(0.55, 0.8, position.y);
+      transformed.xz *= 1.0 + uHincha * (0.55 * panza + 0.3 * sombrero);
+      transformed.y += uHincha * 0.12 * sombrero;
+      float brazo = smoothstep(0.22, 0.38, abs(position.x)) * (1.0 - smoothstep(0.45, 0.55, position.y));
+      transformed.y += brazo * uAleteo * 0.09 * sin(uT * 9.0 + sign(position.x) * 1.6);`);
+  };
+  m.customProgramCacheKey = () => 'seta';
+  return { m, u };
+}
+class SetasExplosivas extends Base {
+  constructor(ctx) { super(ctx, { first: [0, 0], gap: [0, 0] }); }
+  reset() { for (const s of this.setas || []) { freeObj(s.g); freeObj(s.ring); freeObj(s.onda); freeObj(s.flash); } this.setas = null; this.evs = []; this.t = 0; this.said = new Set(); }
+  dispose() { this.reset(); this.ctx.scene.remove(this.group); }
+  // sitio válido: suelo llano, lejos del refugio y de la salida, sin árboles ni rocas encima, sin pegarse a nadie ni a otra seta
+  libre(x, z, L) {
+    if (this.inSafe(x, z, 8) || this.nearVictim(x, z, 5.5) || Math.hypot(x - this.P.x, z - this.P.z) < 9) return false;
+    if (L.some((o) => Math.hypot(o.x - x, o.z - z) < 11)) return false;
+    const y = this.ground(x, z);
+    if (y < Math.max(this.ctx.world.waterY, this.ctx.world.sc?.waterY ?? -50) + 0.5) return false; // nunca dentro del agua ni en la orilla
+    for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) if (Math.abs(this.ground(x + dx, z + dz) - y) > 0.45) return false;
+    const w = this.ctx.world;
+    return !w.solidsNear(x - 1.7, x + 1.7, z - 1.7, z + 1.7, []).some((q) => x + 1.7 > q.x0 && x - 1.7 < q.x1 && z + 1.7 > q.z0 && z - 1.7 < q.z1 && q.y1 > y + 0.3 && q.y0 < y + 2.5);
+  }
+  // reparto estratégico: primero en los caminos hacia cada persona por rescatar y después alrededor de la zona de juego
+  planta() {
+    if (!propModel('ev_seta')) return false;
+    const L = [], P = this.P, meta = [];
+    for (const v of this.ctx.game.victims || []) { const p = v.root && v.root.position; if (p) meta.push(p); }
+    const busca = (cx, cz, r0, r1) => { for (let k = 0; k < 40; k++) { const a = rnd(0, 6.283), r = rnd(r0, r1), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; if (this.libre(x, z, L)) { L.push({ x, z }); return true; } } return false; };
+    for (const p of meta) { if (L.length >= SETA.n - 2) break; const d = Math.hypot(P.x - p.x, P.z - p.z) || 1, k = Math.min(1, 10 / d); busca(p.x + (P.x - p.x) * k, p.z + (P.z - p.z) * k, 0, 5); }
+    for (let i = 0; i < 30 && L.length < SETA.n; i++) busca(P.x, P.z, 12, 45);
+    this.setas = L.map((s) => this.crea(s.x, s.z));
+    return true;
+  }
+  crea(x, z) {
+    const gy = this.ground(x, z), g = new THREE.Group(), body = propModel('ev_seta'), mats = [];
+    body.traverse((o) => { if (!o.isMesh) return; const { m, u } = setaMat(o.material); o.material = m; o.geometry.userData.shared = true; mats.push({ m, u }); });
+    g.add(body); g.position.set(x, gy, z); g.rotation.y = rnd(0, 6.283); g.scale.setScalar(SETA.alto); this.group.add(g);
+    const ring = mkRing(0xff7a1a, SETA.onda); ring.position.set(x, gy + 0.14, z); ring.visible = false; this.group.add(ring);
+    const onda = mkShock(0xffd23a); onda.position.set(x, gy + 0.3, z); onda.visible = false; this.group.add(onda);
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    flash.position.set(x, gy + 0.8, z); flash.visible = false; this.group.add(flash);
+    return { x, z, gy, g, body, mats, ring, onda, flash, ph: 'espera', t: rnd(0, 6), dio: false };
+  }
+  update(dt) {
+    const g = this.ctx.game;
+    if (!g) return;
+    if (g.boss || g.ended) { this.group.visible = false; return; }
+    this.group.visible = true;
+    if (g.state !== 'playing' || (!this.setas && !this.planta())) return;
+    for (const s of this.setas) this.paso(s, dt);
+  }
+  paso(s, dt) {
+    const P = this.P, fx = this.ctx.fx, d = Math.hypot(P.x - s.x, P.z - s.z), cerca = Math.abs(P.y - s.gy) < 3;
+    s.t += dt;
+    let hincha = 0, aleteo = 0.25, brillo = 0.24, tam = 1, alto = 1;
+    if (s.ph === 'espera') {
+      const b = Math.sin(s.t * 2.4);
+      hincha = 0.035 + 0.035 * b; alto = 1 + 0.035 * Math.sin(s.t * 2.4 + 1.6); brillo = 0.22 + 0.08 * b;
+      if (d < 10) { const a = Math.atan2(P.x - s.x, P.z - s.z); let da = a - s.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); s.g.rotation.y += da * Math.min(1, dt * 2.5); } // vigila al héroe
+      if (cerca && d < SETA.activa) { s.ph = 'aviso'; s.t = 0; s.dio = false; s.ring.visible = true; this.snd('snap'); this.say('setas', '🍄 ¡Setas explosivas!', 'Si se hinchan y brillan, aléjate, salta o usa el escudo', false); }
+    } else if (s.ph === 'aviso') {
+      const k = Math.min(1, s.t / SETA.aviso), rapido = Math.max(0, (s.t - (SETA.aviso - 0.4)) / 0.4), lat = 0.5 + 0.5 * Math.sin(s.t * (10 + 22 * k));
+      hincha = 0.18 * k + 0.12 * lat * k + 0.75 * rapido * rapido; aleteo = 0.6 + k; brillo = 0.2 + (0.3 + 0.6 * lat) * k + rapido; tam = 1 + 0.12 * k + 0.15 * rapido;
+      s.g.position.x = s.x + Math.sin(s.t * 61) * 0.05 * k; s.g.position.z = s.z + Math.cos(s.t * 53) * 0.05 * k;
+      s.ring.userData.setOp(0.45 + 0.55 * lat);
+      if (Math.random() < 0.25 + 0.5 * k) fx.sparkle(s.x + rnd(-0.6, 0.6), s.gy + rnd(0.3, 1.4), s.z + rnd(-0.6, 0.6), 0xffc040, 1.5);
+      if (s.t >= SETA.aviso) this.estalla(s);
+    } else if (s.ph === 'estalla') {
+      const k = s.t / SETA.abre, r = SETA.onda * Math.min(1, k);
+      s.onda.visible = k < 1.3; s.onda.scale.set(Math.max(0.2, r), 1, Math.max(0.2, r)); s.onda.userData.setOp(Math.max(0, 1.2 - k));
+      s.flash.visible = s.t < 0.3; s.flash.scale.setScalar(0.5 + 1.8 * Math.min(1, s.t / 0.3)); s.flash.material.opacity = 0.7 * Math.max(0, 1 - s.t / 0.3);
+      // la onda golpea cuando llega al héroe, una sola vez por explosión; saltando por encima se esquiva
+      if (!s.dio && cerca && d <= r + this.ctx.player.R && P.y - s.gy < 1.6) {
+        s.dio = true;
+        if (this.strikeAt(s.x, s.z, SETA.onda, SETA.dano, '🍄 ¡Te explota una seta!', 'Aléjate en cuanto se hinche') === 'hit') { this.push(P.x - s.x, P.z - s.z, 9); this.ctx.player.vy = Math.max(this.ctx.player.vy, 5); }
+      }
+      if (Math.random() < 0.5 && s.t < 2) fx.smokePuff(s.x + rnd(-2, 2), s.gy + rnd(0.3, 1.4), s.z + rnd(-2, 2), 0.7, Math.random() < 0.5 ? 0x9a8a3a : 0x7a3a22);
+      if (s.t > 1) s.ring.visible = false; else s.ring.userData.setOp(1 - s.t);
+      if (s.t >= SETA.fin - SETA.aviso) { s.ph = 'fuera'; s.t = 0; s.onda.visible = s.ring.visible = false; }
+    } else if (s.ph === 'fuera') {
+      if (s.t >= SETA.fuera && !(cerca && d < SETA.onda + 1)) { s.ph = 'brota'; s.t = 0; s.g.visible = true; }
+    } else if (s.ph === 'brota') {
+      const k = Math.min(1, s.t / SETA.brota), c = k - 1;
+      tam = Math.max(0.02, 1 + 2.7 * c * c * c + 1.7 * c * c); // brota con un pequeño rebote
+      if (Math.random() < 0.3) fx.dustPuff(s.x + rnd(-0.7, 0.7), s.gy + 0.1, s.z + rnd(-0.7, 0.7), 0.6);
+      if (k >= 1) { s.ph = 'espera'; s.t = rnd(0, 6); }
+    }
+    if (!s.g.visible) return;
+    s.g.scale.set(SETA.alto * tam, SETA.alto * tam * alto, SETA.alto * tam);
+    for (const { m, u } of s.mats) { u.uHincha.value = hincha; u.uAleteo.value = aleteo; u.uT.value = s.t; m.emissiveIntensity = brillo; }
+    // cuerpo blando: no se puede atravesar y nunca deja al héroe atascado
+    const min = 0.45 + this.ctx.player.R;
+    if (cerca && P.y - s.gy < SETA.alto && d < min && d > 0.01) { P.x = s.x + (P.x - s.x) / d * min; P.z = s.z + (P.z - s.z) / d * min; }
+  }
+  estalla(s) {
+    const ctx = this.ctx, fx = ctx.fx, y = s.gy + 0.8;
+    s.ph = 'estalla'; s.t = 0; s.g.visible = false; s.g.position.set(s.x, s.gy, s.z);
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; fx.sparkle(s.x + Math.cos(a) * 0.5, y + rnd(-0.3, 0.5), s.z + Math.sin(a) * 0.5, i % 3 ? 0xffb030 : 0xff4a2a, 6); }
+    for (let i = 0; i < 10; i++) fx.flame(s.x + rnd(-0.5, 0.5), y + rnd(-0.4, 0.4), s.z + rnd(-0.5, 0.5), 0.8, 0.4);
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; fx.dustPuff(s.x + Math.cos(a) * 1.3, s.gy + 0.2, s.z + Math.sin(a) * 1.3, 1.1); }
+    for (let i = 0; i < 8; i++) fx.smokePuff(s.x + rnd(-1, 1), y + rnd(-0.2, 0.8), s.z + rnd(-1, 1), 1, i % 2 ? 0xc23a20 : 0xe8d29a);
+    ctx.chase.shake(0.18); this.snd('boom');
+  }
+}
+
 export function createEventos(scenario, ctx) {
   switch (scenario) {
     case 'hurricane': { ctx.storm = new Tormenta(ctx); return juntos([ctx.storm, new RayoPerseguidor(ctx)]); }
     case 'fire': return juntos([new LlamasVolcanicas(ctx), new FlujoLava(ctx)]);
     case 'flood': return new PequenasOlas(ctx);
     case 'sandstorm': return juntos([new PlantasRodadoras(ctx), new FlorDepredadora(ctx)]);
-    case 'campfire': return new CaidaTroncos(ctx);
+    case 'campfire': return juntos([new CaidaTroncos(ctx), new SetasExplosivas(ctx)]);
     case 'ice': return juntos([new BolaNieve(ctx), new Carambanos(ctx)]);
     case 'quake': return new GrietaSismica(ctx);
     case 'extreme': return juntos([new CometaFuego(ctx), new LlamasApocalipsis(ctx)]);
@@ -1456,5 +1574,5 @@ export function createEventos(scenario, ctx) {
   }
 }
 // peso para pruebas: acceso a las clases por nombre
-export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica, Tormenta, FlujoLava, FlorDepredadora, CometaFuego, LlamasApocalipsis };
+export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica, Tormenta, FlujoLava, FlorDepredadora, CometaFuego, LlamasApocalipsis, SetasExplosivas };
 void HEALTH;
