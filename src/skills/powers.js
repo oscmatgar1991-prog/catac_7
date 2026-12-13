@@ -9,7 +9,7 @@ import { auroraShield, frostArea } from './magicfx.js';
 import { MirageWard, TsunamiWave, WaterVortex, FoamPool, WaterShield, MagmaGeyser, ObsidianSpikes, CrystalDebris } from './fx4.js';
 import { envSpeedMul } from './config.js';
 import { crackDecal } from './powers3.js';
-import { CLONE_ROLES, openSelect, cycleSelect, confirmSelect, closeSelect, tickSelect, tickJobs, copyPower, disposeJobs, launchScout } from './fenecclones.js';
+import { CLONE_ROLES, openSelect, cycleSelect, confirmSelect, closeSelect, tickSelect, tickJobs, copyPower, disposeJobs, chooseClone } from './fenecclones.js';
 
 // PODERES ESPECIALES NUEVOS (3 por héroe; la Zorra Ártica tiene 4).
 // Cada poder es una lista de etapas PREPARACIÓN → EJECUCIÓN → RECUPERACIÓN (como skills/hero.js).
@@ -626,7 +626,7 @@ export class MirageSkill extends Skill {
         for (let i = 0; i < 3; i++) { const b = a + i * TAU / 3; this.g.fx.sparkle(p.x + Math.sin(b) * r, p.y + 0.3 + k * this.p.H * 0.6, p.z + Math.cos(b) * r, CLONE_ROLES[i].color, 0.6); }
       }, exit: this.spawn },
       // PROTECCIÓN: los clones orbitan a su alrededor, absorben golpes y se pueden elegir
-      { name: 'espejismos', dur: d.life, tick: this.tickLive },
+      { name: 'espejismos', dur: d.choose, tick: this.tickLive }, // protegen `life` s; siguen disponibles para elegir hasta `choose`
       // DESACTIVACIÓN: los clones que no trabajan vuelven a ella y se desvanecen
       { name: 'disipar', dur: 0.5, enter: () => { closeSelect(this); if (this.ward) this.ward.end(); this.sfx('shimmer'); }, tick: (dt) => { if (this.ward) this.ward.update(dt); tickJobs(this, dt); }, exit: this.fadeOut },
       // CLONES TRABAJANDO: el escudo ya terminó, pero el clon rojo (o el azul) acaba su especialidad
@@ -641,7 +641,11 @@ export class MirageSkill extends Skill {
   }
   spawn() {
     const d = this.def, p = this.p;
-    this.ward = new MirageWard(this.g, p, { n: CLONE_ROLES.length, radius: d.radius, life: d.life, roles: CLONE_ROLES });
+    // nunca hay más de tres: si un clon de la vez anterior sigue trabajando, su color no se repite
+    const fuera = new Set(this.hs.bg.filter((b) => b !== this && b.ward).flatMap((b) => b.ward.jobs.map((m) => m.role.id)));
+    const roles = CLONE_ROLES.filter((r) => !fuera.has(r.id));
+    this.ward = new MirageWard(this.g, p, { n: roles.length, radius: d.radius, life: d.choose, roles });
+    this.liveT = 0;
     this.track({ kill: () => { disposeJobs(this); if (this.ward) { this.ward.dispose(); this.ward = null; } } });
     p.mirageGuard = this;
     const q = p.pos;
@@ -650,8 +654,7 @@ export class MirageSkill extends Skill {
     this.vfx.ring(q.x, null, q.z, { r0: 0.4, r1: d.radius + 1.2, dur: 0.5, color: 0xffd890 });
     this.vfx.ring(q.x, null, q.z, { r0: 0.3, r1: d.radius + 0.6, dur: 0.4, color: 0xc89aff });
     if (this.v2) this.v2.shell(new THREE.Vector3(q.x, q.y + p.H * 0.5, q.z), { r: d.radius, color: 0xc89aff, rim: 0xffe6b0, opacity: 0.5, life: 0.35 });
-    ui.banner('find', '🪞 🔵 Poder · 🟡 Arena movediza', 'El rojo sale a rastrear · pulsa ESCUDO para elegir otro clon');
-    launchScout(this);
+    ui.banner('find', '🪞 🔵 Poder · 🔴 Rastreador · 🟡 Arena movediza', 'Pulsa ESCUDO otra vez para elegir cuál actúa');
   }
   tickLive(dt) {
     const w = this.ward;
@@ -660,8 +663,10 @@ export class MirageSkill extends Skill {
     tickSelect(this, dt);
     tickJobs(this, dt);
     if (w.done) { this.endStage(); return; }
-    if (w.alive.length) this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: mientras quede un clon guardián, Bada no recibe daño
-    else this.endStage(); // sin clones guardianes, el escudo termina (la arena movediza sigue por su cuenta)
+    this.liveT += dt;
+    if (!w.alive.length) this.endStage();
+    else if (this.liveT <= this.def.life) this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: 4 s sin daño mientras quede un clon guardián;
+    // pasado ese tiempo ya no protegen, pero se pueden seguir eligiendo; la arena movediza ya lanzada sigue por su cuenta
   }
   // El juego avisa de un golpe bloqueado: un clon guardián se interpone, lo absorbe y estalla
   absorb(from) {
@@ -697,6 +702,7 @@ export class MirageSkill extends Skill {
     return confirmSelect(this);
   }
   cycle(dir) { return cycleSelect(this, dir); }
+  pick(n) { return chooseClone(this, ['power', 'rescue', 'sand'][n]); } // teclas 7 · 8 · 9 con el panel abierto
   // Bada lanzó otro poder: el clon azul (si está elegido) lanza ese mismo poder a su lado
   onHeroSkill(key, def, Cls, role) { if (this.ward) copyPower(this, key, def, Cls, role); }
   cleanup() {

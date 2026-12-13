@@ -81,12 +81,12 @@ export const HERO_SKILLS = {
       clearsObstacles: true,        // despeja obstáculos ligeros como el viento
     },
     // ESPEJISMOS (escudo): tres CLONES de colores orbitan alrededor de Bada y absorben golpes (skills/fenecclones.js).
-    // 2.ª pulsación: elegir clon (Tab / rueda / LB cambian; 3.ª pulsación confirma; «Cancelar» cierra sin gastar):
+    // 2.ª pulsación: panel para elegir clon (toque / clic / teclas 7·8·9; Tab o LB marcan y ESCUDO confirma). Nada se activa solo:
     // 🔵 azul = copia el próximo poder · 🔴 rojo = sale solo al activar: busca y señala a todos y rescata a uno · 🟡 amarillo = arena movediza. Un solo uso.
     mirage: {
       id: 'mirage', name: 'Espejismos', icon: '🪞', cd: 11,
       ownShield: true,
-      prep: 0.3, copies: 3, radius: 2.3, life: 4, // clones, radio de la órbita y duración (escudo: 4 s)
+      prep: 0.3, copies: 3, radius: 2.3, life: 4, choose: 16, // clones, radio de la órbita y duración (escudo: 4 s)
       sandRange: 14, sandAhead: 5, sandRadius: 4.2, // ARENA MOVEDIZA: alcance para buscar enemigo, distancia si no hay ninguno, radio
       sandForm: 0.8, sandHold: 5, sandFade: 1.2,    // se forma, inmoviliza exactamente 5 s y se dispersa
       powerWait: 18,                // el clon azul espera hasta 18 s a que Bada lance un poder

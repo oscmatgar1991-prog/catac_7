@@ -1,3 +1,4 @@
+import { CANOPIES, canopyFree } from './canopy.js';
 import * as THREE from 'three';
 import { WIND } from './wind.js';
 import { clamp, damp, dampAngle, smoothstep, TAU } from './utils.js';
@@ -528,6 +529,7 @@ export class Player {
     // movimiento horizontal con colisión
     this.moveAxis(this.vx * dt, 0);
     this.moveAxis(0, this.vz * dt);
+    this.slideTrunks();
 
     // movimiento vertical
     this.moveVertical(dt, surfing);
@@ -581,6 +583,23 @@ export class Player {
     return y;
   }
 
+  // TRONCOS: empuje radial hasta rozar la corteza; al avanzar en diagonal o casi de frente, el héroe los rodea solo
+  slideTrunks() {
+    const pos = this.pos, R = this.R;
+    for (let k = 0; k < 2; k++) {
+      for (const s of this.world.solidsNear(pos.x - R, pos.x + R, pos.z - R, pos.z + R, this.tmp)) {
+        if (!s.round || s.y1 <= pos.y + 0.001 || s.y0 >= pos.y + this.H) continue;
+        const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, dx = pos.x - cx, dz = pos.z - cz, d = Math.hypot(dx, dz), min = R + s.round;
+        if (d >= min) continue;
+        if (d < 1e-3) { pos.x = cx + min; continue; }
+        pos.x = cx + (dx / d) * min; pos.z = cz + (dz / d) * min;
+        // de frente justo al centro: un empujoncito de lado para que no se quede parado contra el árbol
+        const l = Math.hypot(this.dirX, this.dirZ);
+        if (l > 0.1) { const lado = this.dirX * dz - this.dirZ * dx >= 0 ? 1 : -1; if ((this.dirX * dx + this.dirZ * dz) / (l * d) < -0.96) { pos.x += (dz / d) * lado * 0.04; pos.z -= (dx / d) * lado * 0.04; } }
+      }
+    }
+  }
+
   moveAxis(dx, dz) {
     if (dx === 0 && dz === 0) return;
     const pos = this.pos;
@@ -589,9 +608,7 @@ export class Player {
     let blocked = null;
     let stepTo = -Infinity;
     for (const s of near) {
-      if (s.tag === 'tree' && s.y1 > pos.y + this.H) {
-        // troncos: bloquean siempre
-      }
+      if (s.round) continue; // troncos redondos: se resuelven en slideTrunks()
       if (s.y1 <= pos.y + 0.001 || s.y0 >= pos.y + this.H) continue;
       // si ya estamos metidos en él (una roca que cayó encima, un empujón), se puede SALIR: solo bloquea lo que nos hunda más
       if (this.inside(s, pos.x, pos.z) && Math.hypot(nx - (s.x0 + s.x1) / 2, nz - (s.z0 + s.z1) / 2) >= Math.hypot(pos.x - (s.x0 + s.x1) / 2, pos.z - (s.z0 + s.z1) / 2)) continue;
@@ -627,7 +644,7 @@ export class Player {
     }
   }
 
-  inside(s, x, z) { return x + this.R > s.x0 && x - this.R < s.x1 && z + this.R > s.z0 && z - this.R < s.z1; }
+  inside(s, x, z) { if (s.round) return Math.hypot(x - (s.x0 + s.x1) / 2, z - (s.z0 + s.z1) / 2) < this.R + s.round - 0.01; return x + this.R > s.x0 && x - this.R < s.x1 && z + this.R > s.z0 && z - this.R < s.z1; }
   // ¿se puede dar un paso hacia algún lado?
   canStep(x, y, z) {
     for (let i = 0; i < 8; i++) {
@@ -708,6 +725,28 @@ export class Player {
 /*  Cámara en tercera persona con colisión                             */
 /* ------------------------------------------------------------------ */
 export class ChaseCam {
+  // bajo los árboles: la cámara baja para mirar por debajo de las copas y, si aún tapan, se acerca (nada se vuelve transparente)
+  dodgeCanopy(tgt, desired, dt, snap) {
+    const off = this.tmpC || (this.tmpC = new THREE.Vector3());
+    const d = off.copy(desired).sub(tgt).length();
+    if (d < 0.1) return;
+    const pitch = Math.asin(clamp((desired.y - tgt.y) / d, -1, 1)), hl = Math.cos(pitch) || 1;
+    const ux = (desired.x - tgt.x) / (d * hl), uz = (desired.z - tgt.z) / (d * hl);
+    let bestP = pitch, bestF = -1;
+    for (const p of [pitch, Math.min(pitch, 0.16), Math.min(pitch, 0.02)]) {
+      const f = canopyFree(tgt.x, tgt.y, tgt.z, ux * Math.cos(p) * d, Math.sin(p) * d, uz * Math.cos(p) * d) * d;
+      if (f > bestF + 0.6 || (bestF < 2.4 && f >= bestF - 0.1)) { bestF = f; bestP = p; } // si todo tapa, la vista más baja
+      if (f >= Math.min(4.2, d)) break;
+    }
+    const len = Math.max(Math.min(2.4, d), Math.min(d, bestF - 0.15));
+    // entra deprisa y sale despacio, para que no dé tirones al pasar entre árboles
+    const dp = bestP - pitch, dl = len / d;
+    this.cP = snap || this.cP === undefined ? dp : damp(this.cP, dp, dp < this.cP ? 7 : 2.5, dt);
+    this.cL = snap || this.cL === undefined ? dl : damp(this.cL, dl, dl < this.cL ? 9 : 2, dt);
+    const a = pitch + this.cP, L = d * this.cL;
+    desired.set(tgt.x + ux * Math.cos(a) * L, tgt.y + Math.sin(a) * L, tgt.z + uz * Math.cos(a) * L);
+  }
+
   constructor(camera, world) {
     this.camera = camera;
     this.world = world;
@@ -813,6 +852,7 @@ export class ChaseCam {
     }
     tHit = Math.max(tHit, Math.min(1, 1.6 / Math.max(this.dist, 0.1)));
     desired.set(ox + ddx * tHit, oy + ddy * tHit, oz + ddz * tHit);
+    if (CANOPIES.length && !F && !Vh) this.dodgeCanopy(tgt, desired, dt, snap);
     const gy = terrainH(desired.x, desired.z) + 0.5;
     if (desired.y < gy) desired.y = gy;
     if (this.flightK > 0.01) { // en vuelo: que ni una ladera ni una duna tapen al águila (línea de visión libre)

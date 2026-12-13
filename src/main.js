@@ -710,7 +710,11 @@ function bindUi() {
   input.on('back', () => { if (mode === 'select') { audio.click(); enterMissions(); } }); // Esc / botón B del mando
   input.on('mute', toggleSound);
   input.on('power', () => mode === 'playing' && game.state === 'playing' && game.primaryAttack()); // Q / clic: atacar (en el jefe, golpe con el arma)
-  input.on('ability', (i) => mode === 'playing' && game.state === 'playing' && game.triggerAbility(i)); // cada poder, su tecla
+  input.on('ability', (i) => { // cada poder, su tecla (con el panel de clones de Bada abierto, 7·8·9 eligen clon)
+    if (mode !== 'playing' || game.state !== 'playing') return;
+    const mg = game.player.mirageGuard;
+    if (mg && mg.selecting && i >= 6 && i <= 8) mg.pick(i - 6); else game.triggerAbility(i);
+  });
   input.on('weapon', () => mode === 'playing' && game.state === 'playing' && !game.vehicles.driving && game.toggleWeapon()); // G: sacar / guardar el arma
   input.on('abilityNext', () => mode === 'playing' && game.cycleAbility(1));
   input.on('teamPrev', () => mode === 'playing' && game.cycleTeam(-1));

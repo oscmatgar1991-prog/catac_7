@@ -478,6 +478,9 @@ export class Game {
   // si el enemigo más cercano está a pocos metros, el héroe se lanza hacia él antes de golpear.
   // Fuera del combate de jefe hace lo de siempre (el poder seleccionado).
   primaryAttack() {
+    // panel de clones abierto: atacar solo confirma si el jugador ya marcó uno (Tab / LB); nunca elige por él
+    const mg = this.player.mirageGuard;
+    if (mg && mg.selecting) { if (mg.ward && mg.ward.sel) mg.recast(); return false; }
     if (!this.boss || this.state !== 'playing' || this.bossIntroT > 0) return this.useAbility();
     const p = this.player;
     if (p.locked || p.scripted || this.closeIn) return false;

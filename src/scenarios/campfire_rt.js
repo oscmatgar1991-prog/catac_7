@@ -1,8 +1,9 @@
+import { CANOPIES, heroOutline } from '../canopy.js';
 import { propModel } from '../props.js';
 import * as THREE from 'three';
 import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
-import { SEE, SEE_TREES, enableSeeThrough } from '../seethrough.js';
+import { SEE, enableSeeThrough } from '../seethrough.js';
 import { FRUIT_BY_LEVEL, FRUIT_INFO, FruitBatch } from '../fruits.js';
 
 /* ======================================================================
@@ -449,11 +450,9 @@ export class CampFireRuntime {
         }
       }
     }
-    // las copas de los árboles que queden entre la cámara y el héroe se vuelven semitransparentes (solo CAMP FIRE)
-    SEE_TREES.uSeeOn.value = g.mission && g.mission.id === 'campfire' && !g.boss ? 1 : 0;
-    SEE_TREES.uSeeCam.value.copy(g.camera.position);
-    SEE_TREES.uSeeA.value.set(p.x, p.y + 0.9, p.z);
-    SEE_TREES.uSeeB.value.set(p.x, p.y + 1.7, p.z);
+    // bajo las copas: silueta nítida de la parte del héroe que tapen las hojas (los árboles no cambian)
+    const tapado = g.mission && g.mission.id === 'campfire' && !g.boss && CANOPIES.some((k) => Math.abs(k.x - p.x) < 9 && Math.abs(k.z - p.z) < 9); // en el bosque (solo se pinta donde algo lo tape)
+    heroOutline(g.player.model && g.player.model.root, !!tapado);
     // dentro de una cueva: luz cercana y el techo se vuelve transparente si tapa al héroe
     let inCave = null;
     for (const c of this.cfg.caves) if (p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1 && p.y < c.y1) inCave = c;

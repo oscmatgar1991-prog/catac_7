@@ -152,6 +152,12 @@ export function build(K, { scene }) {
   const warm = [[6, 58], [-24, 34]];
   spots.slice(0, 5).forEach((s) => warm.push([s[0] + 5, s[1] + 5]));
   warm.push([LAKE.x - 20, LAKE.z + 4]);
+  // la mitad de hogueras: la de la salida y las tres más separadas entre sí (siempre junto a casas o el lago)
+  const hogueras = [warm[0]];
+  while (hogueras.length < 4 && hogueras.length < warm.length) {
+    const lejos = (p) => Math.min(...hogueras.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])));
+    hogueras.push(warm.filter((p) => !hogueras.includes(p)).sort((x, y) => lejos(y) - lejos(x))[0]);
+  }
 
   const paint = () => K.paintGround({ grain: false, res: 512,
     colorAt: (x, z, h, sl) => {
@@ -266,7 +272,7 @@ export function build(K, { scene }) {
   return makeDescriptor(K, scene, {
     noDecor: (x, z) => reserved(x, z) || pathDist(x, z, ROAD).d < 9 || onLake(x, z, 6), // cristales y torre: fuera de aldeas, monumentos, carretera y lago
     id: 'ice', look, paint, refugeStyle: 'nivoria', groundDetail: 'snow', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
-    extra: { warmSpots: warm, lake: LAKE, medals: iglu ? [iglu] : [] },
+    extra: { warmSpots: hogueras, lake: LAKE, medals: iglu ? [iglu] : [] },
   });
 }
 

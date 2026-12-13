@@ -14,76 +14,90 @@ import { Audio3D as audio } from '../audio.js';
    Los tres son de UN SOLO USO: desaparecen justo cuando su especialidad se ha completado (poder ejecutado, víctima
    entregada y registrada, arena lanzada). Su desaparición no anula lo que ya han hecho.
 
-   SELECCIÓN (con los controles que ya existen):
-     · 1.ª pulsación de ESCUDO → aparecen los clones.
-     · 2.ª pulsación → se abre la selección: el clon elegido se resalta (aro de su color, cartel con su
-       especialidad, más brillo) y los demás se atenúan.
-     · Tab, rueda del ratón o LB (mando) → siguiente opción: azul → rojo → amarillo → ✖ cancelar.
-       (El movimiento sigue libre: WASD / stick no cambian la selección, así no hay conflictos.)
-     · 3.ª pulsación de ESCUDO → confirma la opción resaltada (sobre «Cancelar» la cierra sin gastar ningún clon).
-     · Sin tocar nada durante unos segundos, la selección se cierra sola. Nunca crea clones nuevos ni reinicia el
-       tiempo del escudo; se puede abrir otra vez para elegir otro clon de los que queden.
+   SELECCIÓN: la decide SIEMPRE el jugador. Nada se activa solo ni hay opción marcada de antemano.
+     · 1.ª pulsación de ESCUDO → aparecen los 3 clones (solo protegen).
+     · 2.ª pulsación → se abre el panel con los tres clones.
+     · Elegir: tocar / hacer clic en su botón, o teclas 7 · 8 · 9. Con Tab, rueda o LB se marca uno y ESCUDO confirma.
+     · ESCUDO sin nada marcado, «Cancelar» o unos segundos sin tocar → se cierra sin gastar ningún clon.
+     Solo el clon elegido actúa; los otros dos se quedan disponibles.
    ====================================================================== */
 export const CLONE_ROLES = [
   { id: 'power', label: 'PODER', name: 'azul', icon: '🔵', color: 0x2f7bff, trail: 0x9cc4ff },
   { id: 'rescue', label: 'RASTREADOR', name: 'rojo', icon: '🔴', color: 0xff2e2e, trail: 0xff9c9c },
   { id: 'sand', label: 'ARENA MOVEDIZA', name: 'amarillo', icon: '🟡', color: 0xffcc1a, trail: 0xfff0a0 },
 ];
-const SEL_IDLE = 9;       // segundos sin tocar nada → la selección se cierra sola
-const SEL_GUARD = 0.25;   // margen tras abrir la selección (una doble pulsación rápida no confirma por accidente)
+const SEL_IDLE = 12;      // segundos sin tocar nada → la selección se cierra sola
+const SEL_GUARD = 0.35;   // margen tras abrir la selección (una doble pulsación rápida no confirma por accidente)
 
 const _v = new THREE.Vector3();
 const TAU = Math.PI * 2;
 const angD = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /* ---------------- SELECCIÓN ---------------- */
+// panel con los tres clones (vale con el dedo, el ratón y el teclado)
+let panelEl = null;
+const KEYS = { power: 7, rescue: 8, sand: 9 };
+const HINT = { power: 'copia tu próximo poder', rescue: 'busca y rescata', sand: 'atrapa enemigos' };
+function panel(sk) {
+  if (typeof document === 'undefined') return;
+  if (!panelEl) {
+    panelEl = document.createElement('div'); panelEl.id = 'clone-pick';
+    panelEl.style.cssText = 'position:fixed;left:50%;top:58%;transform:translate(-50%,-50%);z-index:40;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(96vw,640px);touch-action:manipulation;font-family:inherit';
+    document.body.appendChild(panelEl);
+  }
+  panelEl.textContent = '';
+  const btn = (html, color, on, off, tap) => {
+    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = html; b.disabled = off;
+    b.style.cssText = `min-width:128px;min-height:64px;padding:8px 12px;border-radius:14px;border:3px solid ${color};background:${on ? color : 'rgba(18,14,30,.86)'};color:${on ? '#111' : '#fff'};font:700 14px/1.25 inherit;font-family:inherit;opacity:${off ? 0.35 : 1};cursor:pointer`;
+    // pointerdown + detener: un toque = una elección, y no llega al juego (ni cámara ni ataque)
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!off) tap(); });
+    panelEl.appendChild(b);
+  };
+  const alive = sk.ward.alive;
+  for (const role of CLONE_ROLES) {
+    const m = alive.find((q) => q.role === role);
+    btn(`${role.icon} ${role.label}<br><small style="font-weight:500">${m ? HINT[role.id] : 'no disponible'} · tecla ${KEYS[role.id]}</small>`, '#' + role.color.toString(16).padStart(6, '0'), !!m && sk.ward.sel === m, !m, () => chooseClone(sk, role.id));
+  }
+  btn('✖ Cancelar', '#9a96ad', sk.ward.sel === 'cancel', false, () => { closeSelect(sk); });
+}
 export function selectOptions(sk) { return [...sk.ward.alive, 'cancel']; }
 export function openSelect(sk) {
-  sk.selecting = true; sk.selIdx = 0; sk.selT = 0; sk.selIdle = 0;
-  showSel(sk, true);
+  sk.selecting = true; sk.selIdx = -1; sk.selT = 0; sk.selIdle = 0; sk.ward.sel = null; sk.selAlive = sk.ward.alive.length;
+  panel(sk);
   audio.sfx && audio.sfx('shimmer');
 }
 export function cycleSelect(sk, dir = 1) {
   if (!sk.selecting) return false;
   const opts = selectOptions(sk), n = opts.length;
-  sk.selIdx = ((sk.selIdx + (dir < 0 ? -1 : 1)) % n + n) % n;
-  sk.selIdle = 0;
-  showSel(sk, false);
+  sk.selIdx = sk.selIdx < 0 ? (dir < 0 ? n - 1 : 0) : ((sk.selIdx + (dir < 0 ? -1 : 1)) % n + n) % n;
+  sk.selIdle = 0; sk.ward.sel = opts[sk.selIdx];
+  panel(sk);
   audio.click && audio.click();
   return true;
 }
-function showSel(sk, first) {
-  const opts = selectOptions(sk), o = opts[Math.min(sk.selIdx, opts.length - 1)];
-  sk.ward.sel = o;
-  const what = o === 'cancel' ? '✖ Cancelar' : `${o.role.icon} Clon ${o.role.name} · ${o.role.label}`;
-  ui.banner('find', first ? '🪞 Elige un clon' : what, first ? `${what} · Tab / rueda / LB: cambiar · ESCUDO: confirmar` : 'ESCUDO: confirmar · Tab / rueda / LB: cambiar');
-}
-export function closeSelect(sk) { sk.selecting = false; if (sk.ward) sk.ward.sel = null; }
-// la opción resaltada sigue siendo válida (un golpe puede haber roto ese clon)
+export function closeSelect(sk) { sk.selecting = false; if (sk.ward) sk.ward.sel = null; if (panelEl) { panelEl.remove(); panelEl = null; } }
 export function tickSelect(sk, dt) {
   if (!sk.selecting) return;
   sk.selT += dt; sk.selIdle += dt;
-  const opts = selectOptions(sk);
-  if (opts.length <= 1) { closeSelect(sk); return; }
-  if (sk.ward.sel !== opts[Math.min(sk.selIdx, opts.length - 1)]) { sk.selIdx = Math.min(sk.selIdx, opts.length - 1); showSel(sk, false); }
+  const alive = sk.ward.alive;
+  if (!alive.length) { closeSelect(sk); return; }
+  if (alive.length !== sk.selAlive) { sk.selAlive = alive.length; sk.selIdx = -1; sk.ward.sel = null; panel(sk); } // un golpe ha roto un clon: hay que volver a elegir
   if (sk.selIdle > SEL_IDLE) { closeSelect(sk); ui.banner('find', '🪞', 'Selección de clon cerrada'); }
+}
+// ELECCIÓN DIRECTA del jugador: solo actúa el clon de ese color
+export function chooseClone(sk, id) {
+  if (!sk.selecting || !sk.ward || sk.selT < SEL_GUARD || sk.g.state !== 'playing') return false;
+  const m = sk.ward.alive.find((q) => q.role && q.role.id === id);
+  if (!m) return false;
+  closeSelect(sk);
+  if (id === 'rescue') { m.x = sk.p.pos.x + Math.sin(sk.p.facing) * 1.2; m.z = sk.p.pos.z + Math.cos(sk.p.facing) * 1.2; m.y = sk.p.pos.y; }
+  return startJob(sk, m);
 }
 export function confirmSelect(sk) {
   if (sk.selT < SEL_GUARD) return true; // demasiado rápido: no confirma nada por accidente
-  const opts = selectOptions(sk), o = opts[Math.min(sk.selIdx, opts.length - 1)];
-  closeSelect(sk);
-  if (o === 'cancel' || !o) { ui.banner('find', '🪞', 'Selección cancelada · los clones siguen protegiéndote'); return true; }
-  return startJob(sk, o);
-}
-
-// EL RASTREADOR SALE SOLO al activar Espejismos (antes había que elegirlo y a menudo se quedaba orbitando)
-export function launchScout(sk) {
-  const w = sk.ward;
-  if (!w) return;
-  const m = w.mirrors.find((q) => q.role && q.role.id === 'rescue' && q.alive && !q.job);
-  if (!m || !sk.g.victims.some((v) => v.state === 'waiting' && !v.hidden)) return; // nadie pendiente: se queda de guardián
-  m.x = sk.p.pos.x + Math.sin(sk.p.facing) * 1.2; m.z = sk.p.pos.z + Math.cos(sk.p.facing) * 1.2; m.y = sk.p.pos.y;
-  startJob(sk, m);
+  const o = sk.ward.sel;
+  if (!o || o === 'cancel') { closeSelect(sk); ui.banner('find', '🪞', 'Selección cancelada · los clones siguen protegiéndote'); return true; }
+  return chooseClone(sk, o.role.id);
 }
 
 /* ---------------- ESPECIALIDADES ---------------- */
