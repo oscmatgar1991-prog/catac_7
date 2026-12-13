@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BUTTON_TIMES } from './config.js';
 import { rnd, TAU } from './attack.js';
 import { Skill, DEG, ease, lerp, clamp, V, boneWorld } from './base.js';
 import { terrainH } from '../terrain.js';
@@ -9,12 +10,12 @@ import { auroraShield, frostArea } from './magicfx.js';
 import { MirageWard, TsunamiWave, WaterVortex, FoamPool, WaterShield, MagmaGeyser, ObsidianSpikes, CrystalDebris } from './fx4.js';
 import { envSpeedMul } from './config.js';
 import { crackDecal } from './powers3.js';
-import { CLONE_ROLES, openSelect, cycleSelect, confirmSelect, closeSelect, tickSelect, tickJobs, copyPower, disposeJobs, chooseClone } from './fenecclones.js';
+import { CLONE_ROLES, openSelect, closeSelect, tickSelect, cycleSelect, keySelect, canConfirm, confirmSelect, tickJobs, disposeJobs, copyPower } from './fenecclones.js';
 
 // PODERES ESPECIALES NUEVOS (3 por héroe; la Zorra Ártica tiene 4).
 // Cada poder es una lista de etapas PREPARACIÓN → EJECUCIÓN → RECUPERACIÓN (como skills/hero.js).
 // Números en skills/config.js · efectos visuales en skills/vfx.js y skills/vfx2.js · sonidos en audio.js (sfx).
-// Los poderes "de fondo" (vuelo, espejismos) no bloquean a los demás: el gestor los lleva aparte.
+// Los poderes "de fondo" (vuelo, Fata Morgana) no bloquean a los demás: el gestor los lleva aparte.
 
 const back = (k) => 1 - Math.pow(1 - k, 3); // salida rápida y frenada suave
 
@@ -604,7 +605,7 @@ BloodMoonSkill.prototype.waveFront = function (dt, k) {
 };
 
 /* ====================================================================== */
-/*  FÉNEC — ESPEJISMOS CON CLONES ESPECIALIZADOS (de fondo)               */
+/*  FÉNEC — FATA MORGANA CON CLONES ESPECIALIZADOS (de fondo)               */
 /*  Tres clones de colores (azul = poder, rojo = rastreador, amarillo =   */
 /*  arena movediza) orbitan alrededor de Bada y absorben golpes. Con la tecla de  */
 /*  escudo se elige uno y hace su especialidad (skills/fenecclones.js).   */
@@ -626,7 +627,7 @@ export class MirageSkill extends Skill {
         for (let i = 0; i < 3; i++) { const b = a + i * TAU / 3; this.g.fx.sparkle(p.x + Math.sin(b) * r, p.y + 0.3 + k * this.p.H * 0.6, p.z + Math.cos(b) * r, CLONE_ROLES[i].color, 0.6); }
       }, exit: this.spawn },
       // PROTECCIÓN: los clones orbitan a su alrededor, absorben golpes y se pueden elegir
-      { name: 'espejismos', dur: d.choose, tick: this.tickLive }, // protegen `life` s; siguen disponibles para elegir hasta `choose`
+      { name: 'fata-morgana', dur: 1e9, tick: this.tickLive }, // protegen `life` s; esperan sin límite a que el jugador elija
       // DESACTIVACIÓN: los clones que no trabajan vuelven a ella y se desvanecen
       { name: 'disipar', dur: 0.5, enter: () => { closeSelect(this); if (this.ward) this.ward.end(); this.sfx('shimmer'); }, tick: (dt) => { if (this.ward) this.ward.update(dt); tickJobs(this, dt); }, exit: this.fadeOut },
       // CLONES TRABAJANDO: el escudo ya terminó, pero el clon rojo (o el azul) acaba su especialidad
@@ -644,7 +645,7 @@ export class MirageSkill extends Skill {
     // nunca hay más de tres: si un clon de la vez anterior sigue trabajando, su color no se repite
     const fuera = new Set(this.hs.bg.filter((b) => b !== this && b.ward).flatMap((b) => b.ward.jobs.map((m) => m.role.id)));
     const roles = CLONE_ROLES.filter((r) => !fuera.has(r.id));
-    this.ward = new MirageWard(this.g, p, { n: roles.length, radius: d.radius, life: d.choose, roles });
+    this.ward = new MirageWard(this.g, p, { n: roles.length, radius: d.radius, life: d.life, roles });
     this.liveT = 0;
     this.track({ kill: () => { disposeJobs(this); if (this.ward) { this.ward.dispose(); this.ward = null; } } });
     p.mirageGuard = this;
@@ -654,7 +655,8 @@ export class MirageSkill extends Skill {
     this.vfx.ring(q.x, null, q.z, { r0: 0.4, r1: d.radius + 1.2, dur: 0.5, color: 0xffd890 });
     this.vfx.ring(q.x, null, q.z, { r0: 0.3, r1: d.radius + 0.6, dur: 0.4, color: 0xc89aff });
     if (this.v2) this.v2.shell(new THREE.Vector3(q.x, q.y + p.H * 0.5, q.z), { r: d.radius, color: 0xc89aff, rim: 0xffe6b0, opacity: 0.5, life: 0.35 });
-    ui.banner('find', '🪞 🔵 Poder · 🔴 Rastreador · 🟡 Arena movediza', 'Pulsa ESCUDO otra vez para elegir cuál actúa');
+    ui.banner('find', '🪞 FATA MORGANA', 'Elige uno de los tres clones: solo actuará ese');
+    openSelect(this);
   }
   tickLive(dt) {
     const w = this.ward;
@@ -662,15 +664,14 @@ export class MirageSkill extends Skill {
     w.update(dt);
     tickSelect(this, dt);
     tickJobs(this, dt);
-    if (w.done) { this.endStage(); return; }
+    if (w.done || this.decided) { this.endStage(); return; } // ya se eligió: queda ejecutar
     this.liveT += dt;
-    if (!w.alive.length) this.endStage();
-    else if (this.liveT <= this.def.life) this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: 4 s sin daño mientras quede un clon guardián;
-    // pasado ese tiempo ya no protegen, pero se pueden seguir eligiendo; la arena movediza ya lanzada sigue por su cuenta
+    w.shielding = this.liveT <= this.def.life;
+    if (w.shielding) this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: 4 s sin daño; después los clones siguen esperando, sin proteger
   }
-  // El juego avisa de un golpe bloqueado: un clon guardián se interpone, lo absorbe y estalla
+  // El juego avisa de un golpe bloqueado: la cúpula lo absorbe (los clones no se rompen: esperan a que se elija)
   absorb(from) {
-    if (this.stageName !== 'espejismos' || !this.ward) return false;
+    if (this.stageName !== 'fata-morgana' || !this.ward || !this.ward.shielding) return false;
     if (!this.ward.absorb(from)) return false;
     this.sfx('warp');
     return true;
@@ -685,7 +686,6 @@ export class MirageSkill extends Skill {
   enterJobs() {
     if (!this.ward || !this.ward.jobs.length) { this.endStage(); return; }
     if (this.p.mirageGuard === this) this.p.mirageGuard = null;
-    this.key = '_clones';
   }
   tickJobsOnly(dt) {
     const w = this.ward;
@@ -694,20 +694,20 @@ export class MirageSkill extends Skill {
     tickJobs(this, dt);
     if (!w.jobs.length) this.endStage();
   }
-  // segunda pulsación → abre la selección; tercera → confirma (o cancela)
-  get canRecast() { return this.stageName === 'espejismos' && !!this.ward && this.ward.alive.length > 0; }
-  recast() {
-    if (!this.canRecast) return false;
-    if (!this.selecting) { openSelect(this); return true; }
-    return confirmSelect(this);
-  }
+  // pulsar ESCUDO otra vez confirma lo que el jugador haya señalado
+  get canRecast() { return !!this.selecting; }
+  recast() { return confirmSelect(this); }
+  confirm() { return canConfirm(this) ? confirmSelect(this) : false; } // E o el ataque: solo si hay algo señalado
   cycle(dir) { return cycleSelect(this, dir); }
-  pick(n) { return chooseClone(this, ['power', 'rescue', 'sand'][n]); } // teclas 7 · 8 · 9 con el panel abierto
-  // Bada lanzó otro poder: el clon azul (si está elegido) lanza ese mismo poder a su lado
+  pick(n) { return keySelect(this, n); } // teclas 7 · 8 · 9
+  // Bada lanza su Haboob al elegir el clon azul: el clon lanza el suyo a la vez
   onHeroSkill(key, def, Cls, role) { if (this.ward) copyPower(this, key, def, Cls, role); }
+  // la recarga compartida empieza cuando la habilidad del clon elegido ha terminado
   cleanup() {
     closeSelect(this);
     if (this.p.mirageGuard === this) this.p.mirageGuard = null;
+    const a = this.g.abilities && this.g.abilities.find((x) => x.hs && x.key === this.key);
+    if (a && this.used) this.g.toolCd[a.id] = BUTTON_TIMES.escudo.rec * this.p.cdMul;
   }
 }
 

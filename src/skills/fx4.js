@@ -5,7 +5,7 @@ import { cloudMat } from './fx3.js';
 
 /* ======================================================================
    EFECTOS AVANZADOS DE HABILIDADES (4.ª tanda)
-   · MirageWard  — ESPEJISMOS de la Fénec: copias ilusorias que orbitan a su
+   · MirageWard  — FATA MORGANA de la Fénec: copias ilusorias que orbitan a su
                    alrededor, la protegen desde todas las direcciones y se
                    interponen y estallan al recibir un golpe (escudo real)
    · TsunamiWave — TSUNAMI de la Nutria: ola con volumen y sombreador de agua
@@ -35,7 +35,7 @@ const NOISE = /* glsl */`
 `;
 
 /* ================================================================== */
-/*  FÉNEC — ESCUDO DE ESPEJISMOS                                       */
+/*  FÉNEC — ESCUDO DE FATA MORGANA                                       */
 /* ================================================================== */
 // Material de ilusión: la copia conserva sus colores, pero se tiñe, brilla en el
 // borde (fresnel), muestra líneas de interferencia y se vuelve translúcida.
@@ -154,7 +154,13 @@ export class MirageWard {
       const a = this.rot + (i / n) * TAU;
       this.mirrors.push({ i, role, main, trail, ang: a, tAng: a, trailAng: a, alive: true, state: 'spawn', st: 0, r: 0, blinkT: rnd(1.2, 2.2) + i * 0.4, delay: 3 + i * 4, x: p.pos.x, y: p.pos.y, z: p.pos.z, from: null, job: null, face: 0 });
     }
-    this.sel = null;     // copia resaltada durante la selección (o 'cancel')
+    this.roles = !!roles; this.shielding = true; this.waiting = false; this.selAge = 0; this.tag = null;
+    this.sel = null;     // copia resaltada durante la selección
+    if (roles) for (const m of this.mirrors) { // aro fijo de su color bajo cada clon: se distinguen de un vistazo
+      const geo = new THREE.RingGeometry(0.45, 0.6, 32); geo.rotateX(-Math.PI / 2);
+      m.base = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: m.role.color, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      this.group.add(m.base);
+    }
     this.buildDome();
     this.buildSelect();
   }
@@ -179,6 +185,15 @@ export class MirageWard {
     this.labelMat = new THREE.SpriteMaterial({ map: this.labelTex, depthTest: false, depthWrite: false, transparent: true });
     this.label = new THREE.Sprite(this.labelMat); this.label.renderOrder = 61; this.label.scale.set(2.6, 0.65, 1); this.label.visible = false;
     this.group.add(this.selRing, this.label);
+    // resplandor del color del clon señalado
+    const gc = document.createElement('canvas'); gc.width = gc.height = 128;
+    const gx = gc.getContext('2d'), gr = gx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    gx.fillStyle = gr; gx.fillRect(0, 0, 128, 128);
+    this.haloTex = new THREE.CanvasTexture(gc);
+    this.haloMat = new THREE.SpriteMaterial({ map: this.haloTex, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+    this.halo = new THREE.Sprite(this.haloMat); this.halo.visible = false;
+    this.group.add(this.halo);
     this.labelText = '';
   }
   setLabel(text, color) {
@@ -189,7 +204,7 @@ export class MirageWard {
     x.fillStyle = 'rgba(10,8,20,0.72)'; x.beginPath(); x.roundRect ? x.roundRect(8, 14, 496, 100, 40) : x.rect(8, 14, 496, 100); x.fill();
     x.lineWidth = 8; x.strokeStyle = '#' + new THREE.Color(color).getHexString(); x.stroke();
     x.fillStyle = '#ffffff'; x.font = 'bold 52px "Segoe UI","Segoe UI Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(text, 256, 66);
+    x.fillText(text, 256, 66, 470);
     this.labelTex.needsUpdate = true;
   }
 
@@ -264,6 +279,12 @@ export class MirageWard {
   absorb(from) {
     const live = this.alive;
     if (!live.length || this.ending) return false;
+    if (this.roles) { // FATA MORGANA: la cúpula recibe el golpe; los clones no se rompen
+      const q = this.p.pos, a = from ? Math.atan2(from.x - q.x, from.z - q.z) : this.rot;
+      this.domeMat.uniforms.uHit.value = 1; this.domeMat.uniforms.uHitAng.value = Math.atan2(Math.sin(a), Math.cos(a));
+      this.g.chase.shake(0.12);
+      return true;
+    }
     const p = this.p.pos;
     const hitAng = from ? Math.atan2(from.x - p.x, from.z - p.z) : this.rot;
     let best = live[0], bd = Infinity;
@@ -295,8 +316,10 @@ export class MirageWard {
     const p = this.p, P = p.pos, t = this.t;
     this.record();
     const live = this.alive;
-    // la órbita gira despacio; los vivos se reparten de nuevo cuando uno cae
-    this.rot += dt * 1.1;
+    // la órbita gira despacio (casi quieta mientras se elige, para poder señalarlos); los vivos se reparten cuando uno cae
+    this.rot += dt * (!this.waiting ? 1.1 : this.sel ? 0 : 0.22);
+    this.selAge += dt;
+    for (const m of this.mirrors) if (m.base) { const on = this.waiting && m.alive && !m.job && m.state !== 'vanish'; m.base.visible = on; if (on) { m.base.position.set(m.x, m.y + 0.05, m.z); m.base.material.opacity = !this.sel ? 0.8 : this.sel === m ? 1 : 0.3; } }
     live.forEach((m, j) => { m.tAng = this.rot + (j / live.length) * TAU + m.i * 0.0001; });
     const fadeIn = clamp01(t / 0.35);
     let endK = 0;
@@ -304,7 +327,7 @@ export class MirageWard {
     const domeOp = fadeIn * (1 - endK) * (live.length || !this.ending ? 1 : 0.4);
     const du = this.domeMat.uniforms, ru = this.runeMat.uniforms;
     du.uT.value = t; ru.uT.value = t;
-    du.uOp.value = lerp(du.uOp.value, domeOp * 0.55, Math.min(1, dt * 8));
+    du.uOp.value = lerp(du.uOp.value, domeOp * (this.shielding ? 0.55 : 0.1), Math.min(1, dt * 8));
     ru.uOp.value = lerp(ru.uOp.value, domeOp * 0.6, Math.min(1, dt * 8));
     du.uHit.value = Math.max(0, du.uHit.value - dt * 3.2);
     const gy = Math.max(terrainH(P.x, P.z), P.y - 3);
@@ -350,7 +373,7 @@ export class MirageWard {
         if (k >= 1) { m.state = 'guard'; this.puff(m.x, m.y, m.z, 0.6); }
       } else if (m.state === 'guard') {
         // desaparece y reaparece en otro punto del círculo (ilusión inestable)
-        m.blinkT -= dt;
+        if (!this.waiting) m.blinkT -= dt; // mientras se elige no saltan de sitio
         if (m.blinkT <= 0 && !m.blinking) { m.blinking = 0.0001; this.puff(m.x, m.y, m.z, 0.5); }
         if (m.blinking) {
           m.blinking += dt;
@@ -390,8 +413,10 @@ export class MirageWard {
       if (E.real) E.copy.scale.copy(E.base);
       else E.copy.scale.set(E.base.x * (1 + 0.035 * Math.sin(t * 23 + m.i) - (stretch - 1) * 0.35), E.base.y * (1 + 0.05 * Math.sin(t * 17 + m.i * 3)) * stretch, E.base.z * (1 + 0.035 * Math.cos(t * 21)));
       E.U.uMDim.value = 0;
-      if (this.sel === m) { flash = Math.max(flash, 0.25 + 0.2 * Math.sin(t * 9)); if (!E.real) E.copy.scale.multiplyScalar(1.14); op = Math.max(op, 0.95); }
-      else if (this.sel) { if (E.real) E.U.uMDim.value = 0.5; else op *= 0.55; } // las demás se atenúan: se ve claramente cuál está elegida
+      if (this.sel === m) { // destello breve y crece al señalarlo
+        const pop = Math.max(0, 1 - this.selAge / 0.35);
+        flash = Math.max(flash, 0.1 + 0.08 * Math.sin(t * 9) + pop * 0.6); E.copy.scale.multiplyScalar(1.14 + 0.14 * Math.sin(pop * Math.PI)); op = Math.max(op, 0.95);
+      } else if (this.sel) { E.U.uMDim.value = 0.35; if (!E.real) op *= 0.55; } // las demás se atenúan: se ve claramente cuál está elegida
       E.U.uMOp.value = op; E.U.uMFlash.value = E.real ? flash * 0.5 : flash;
       // APARICIÓN: chispas de su color que convergen mientras se materializa
       if (E.real && m.state === 'spawn' && Math.random() < 0.8) { const a = rnd(0, TAU); this.g.fx.sparkle(m.x + Math.cos(a) * 0.8, m.y + rnd(0.1, p.H), m.z + Math.sin(a) * 0.8, m.role.color, 1.4); }
@@ -408,13 +433,20 @@ export class MirageWard {
       // granos de arena brillante que se desprenden
       if (op > 0.2 && Math.random() < dt * 9) this.g.fx.sparkle(m.x + rnd(-0.3, 0.3), m.y + rnd(0.1, p.H), m.z + rnd(-0.3, 0.3), Math.random() < 0.5 ? this.tint : this.gold, 0.7);
     }
-    // aro y cartel de la selección
+    // resplandor, aro y cartel de la selección
     const S = this.sel;
-    if (S && !this.ending) {
-      const tgt = S === 'cancel' ? { x: P.x, y: P.y, z: P.z, col: 0xffffff, txt: '✖ CANCELAR' } : { x: S.x, y: S.y, z: S.z, col: S.role ? S.role.color : this.tint, txt: S.role ? S.role.icon + ' ' + S.role.label : '' };
-      this.selRing.visible = this.label.visible = true;
+    this.halo.visible = !!S && !this.tag && !this.ending;
+    if (this.halo.visible) {
+      const cp = this.g.camera && this.g.camera.position, ax = cp ? S.x - cp.x : 0, az = cp ? S.z - cp.z : 0, al = Math.hypot(ax, az) || 1;
+      this.halo.position.set(S.x + (ax / al) * 0.8, S.y + p.H * 0.55, S.z + (az / al) * 0.8); // por detrás del clon
+      this.halo.scale.setScalar(p.H * (2.1 + 0.15 * Math.sin(t * 8)));
+      this.haloMat.color.setHex(S.role.color);
+    }
+    if ((S || this.tag) && !this.ending) {
+      const tgt = this.tag || { x: S.x, y: S.y, z: S.z, col: S.role ? S.role.color : this.tint, txt: S.role ? S.role.icon + ' ' + S.role.skill : '' };
+      this.label.visible = true; this.selRing.visible = !this.tag;
       this.selRing.position.set(tgt.x, tgt.y + 0.06, tgt.z);
-      this.selRing.scale.setScalar((S === 'cancel' ? 1.6 : 1) * (1 + 0.08 * Math.sin(t * 8)));
+      this.selRing.scale.setScalar(1 + 0.08 * Math.sin(t * 8));
       this.selRing.rotation.y = t;
       this.selRingMat.color.setHex(tgt.col);
       this.label.position.set(tgt.x, tgt.y + p.H * 1.45 + 0.35, tgt.z);
@@ -426,9 +458,9 @@ export class MirageWard {
 
   dispose() {
     this.g.vfx.group.remove(this.group);
-    for (const m of this.mirrors) { m.main.dispose(); m.trail.dispose(); }
+    for (const m of this.mirrors) { m.main.dispose(); m.trail.dispose(); if (m.base) { m.base.geometry.dispose(); m.base.material.dispose(); } }
     this.domeGeo.dispose(); this.domeMat.dispose(); this.runeGeo.dispose(); this.runeMat.dispose();
-    if (this.selRingGeo) { this.selRingGeo.dispose(); this.selRingMat.dispose(); this.labelTex.dispose(); this.labelMat.dispose(); }
+    if (this.selRingGeo) { this.selRingGeo.dispose(); this.selRingMat.dispose(); this.labelTex.dispose(); this.labelMat.dispose(); this.haloTex.dispose(); this.haloMat.dispose(); }
     for (const m of this.mirrors) if (m.mixer) { m.mixer.stopAllAction(); m.mixer = null; }
     this.done = true;
   }

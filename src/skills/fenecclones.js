@@ -2,123 +2,287 @@ import * as THREE from 'three';
 import { terrainH, CFG } from '../terrain.js';
 import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
+import { HERO_SKILLS, BUTTON_TIMES } from './config.js';
 
 /* ======================================================================
-   CLONES ESPECIALIZADOS DE BADA (escudo de Espejismos)
-   El escudo crea tres clones alrededor de Bada (ella sigue siendo morada):
-     🔵 AZUL · PODER       → copia el próximo poder que lance Bada (mismo poder real, a su lado, a la vez)
-     🔴 ROJO · RASTREADOR  → sale solo a buscar a una víctima, la recoge con la burbuja de rescate, la lleva al
-                             refugio y la entrega (cuenta como un rescate más)
-     🟡 AMARILLO · ARENA   → ARENA MOVEDIZA: abre un remolino de arena en el suelo junto al enemigo más cercano que
-                             Bada tiene delante; los enemigos que atrapa quedan inmovilizados 5 s y después se liberan
-   Los tres son de UN SOLO USO: desaparecen justo cuando su especialidad se ha completado (poder ejecutado, víctima
-   entregada y registrada, arena lanzada). Su desaparición no anula lo que ya han hecho.
-
-   SELECCIÓN: la decide SIEMPRE el jugador. Nada se activa solo ni hay opción marcada de antemano.
-     · 1.ª pulsación de ESCUDO → aparecen los 3 clones (solo protegen).
-     · 2.ª pulsación → se abre el panel con los tres clones.
-     · Elegir: tocar / hacer clic en su botón, o teclas 7 · 8 · 9. Con Tab, rueda o LB se marca uno y ESCUDO confirma.
-     · ESCUDO sin nada marcado, «Cancelar» o unos segundos sin tocar → se cierra sin gastar ningún clon.
-     Solo el clon elegido actúa; los otros dos se quedan disponibles.
+   FATA MORGANA — CLONES ESPECIALIZADOS DE BADA
+   Al activarla aparecen tres clones a su alrededor (ella sigue siendo morada) y ESPERAN hasta que el jugador elija:
+     🔵 AZUL · HABOOB COMBINADO      → se pone a su lado, los dos lanzan su Haboob y se fusionan (doble de daño)
+     🟡 AMARILLO · ARENA MOVEDIZA    → el jugador apunta el sitio y confirma; los atrapados quedan inmovilizados 5 s
+     🔴 ROJO · RASTREADOR Y RESCATE  → el jugador escoge a quién rescatar; el clon lo lleva al refugio y desaparece
+   UN SOLO CLON POR ACTIVACIÓN: al elegir, los otros dos se desvanecen. Sin menús: se eligen los propios clones.
+     · Ratón: pasar por encima ilumina, clic confirma. Táctil: tocar ilumina, tocar otra vez confirma.
+     · Teclado: 7 · 8 · 9 o Tab marcan, ESCUDO o E confirman. Mando: cruceta ← → o LB marcan, X o Y confirman.
    ====================================================================== */
 export const CLONE_ROLES = [
-  { id: 'power', label: 'PODER', name: 'azul', icon: '🔵', color: 0x2f7bff, trail: 0x9cc4ff },
-  { id: 'rescue', label: 'RASTREADOR', name: 'rojo', icon: '🔴', color: 0xff2e2e, trail: 0xff9c9c },
-  { id: 'sand', label: 'ARENA MOVEDIZA', name: 'amarillo', icon: '🟡', color: 0xffcc1a, trail: 0xfff0a0 },
+  { id: 'power', label: 'PODER', skill: 'HABOOB COMBINADO', name: 'azul', icon: '🔵', color: 0x2f7bff, trail: 0x9cc4ff },
+  { id: 'rescue', label: 'RASTREADOR', skill: 'RASTREADOR Y RESCATE', name: 'rojo', icon: '🔴', color: 0xff2e2e, trail: 0xff9c9c },
+  { id: 'sand', label: 'ARENA MOVEDIZA', skill: 'ARENA MOVEDIZA', name: 'amarillo', icon: '🟡', color: 0xffcc1a, trail: 0xfff0a0 },
 ];
-const SEL_IDLE = 12;      // segundos sin tocar nada → la selección se cierra sola
-const SEL_GUARD = 0.35;   // margen tras abrir la selección (una doble pulsación rápida no confirma por accidente)
+const SEL_GUARD = 0.35;   // margen tras cada paso (una doble pulsación rápida no confirma por accidente)
+const KEY_ROLE = ['power', 'rescue', 'sand']; // teclas 7 · 8 · 9
 
 const _v = new THREE.Vector3();
 const TAU = Math.PI * 2;
 const angD = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /* ---------------- SELECCIÓN ---------------- */
-// panel con los tres clones (vale con el dedo, el ratón y el teclado)
-let panelEl = null;
-const KEYS = { power: 7, rescue: 8, sand: 9 };
-const HINT = { power: 'copia tu próximo poder', rescue: 'busca y rescata', sand: 'atrapa enemigos' };
-function panel(sk) {
+// aviso pequeño abajo (no tapa nada ni recibe toques)
+let hintEl = null;
+function hint(html, color = 0xffd890) {
   if (typeof document === 'undefined') return;
-  if (!panelEl) {
-    panelEl = document.createElement('div'); panelEl.id = 'clone-pick';
-    panelEl.style.cssText = 'position:fixed;left:50%;top:58%;transform:translate(-50%,-50%);z-index:40;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(96vw,640px);touch-action:manipulation;font-family:inherit';
-    document.body.appendChild(panelEl);
+  if (!html) { if (hintEl) { hintEl.remove(); hintEl = null; } return; }
+  if (!hintEl) {
+    hintEl = document.createElement('div'); hintEl.id = 'fata-hint';
+    hintEl.style.cssText = 'position:fixed;left:50%;top:148px;transform:translateX(-50%);z-index:30;pointer-events:none;max-width:min(92vw,560px);width:max-content;padding:7px 14px;border-radius:14px;background:rgba(18,14,30,.82);color:#fff;font-size:13px;font-weight:600;line-height:1.35;text-align:center';
+    if (matchMedia('(pointer: coarse)').matches) Object.assign(hintEl.style, { top: 'auto', bottom: '6px', fontSize: '11px', maxWidth: '44vw' }); // móvil: abajo, sin tapar los clones
+    document.body.appendChild(hintEl);
   }
-  panelEl.textContent = '';
-  const btn = (html, color, on, off, tap) => {
-    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = html; b.disabled = off;
-    b.style.cssText = `min-width:128px;min-height:64px;padding:8px 12px;border-radius:14px;border:3px solid ${color};background:${on ? color : 'rgba(18,14,30,.86)'};color:${on ? '#111' : '#fff'};font:700 14px/1.25 inherit;font-family:inherit;opacity:${off ? 0.35 : 1};cursor:pointer`;
-    // pointerdown + detener: un toque = una elección, y no llega al juego (ni cámara ni ataque)
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!off) tap(); });
-    panelEl.appendChild(b);
-  };
-  const alive = sk.ward.alive;
-  for (const role of CLONE_ROLES) {
-    const m = alive.find((q) => q.role === role);
-    btn(`${role.icon} ${role.label}<br><small style="font-weight:500">${m ? HINT[role.id] : 'no disponible'} · tecla ${KEYS[role.id]}</small>`, '#' + role.color.toString(16).padStart(6, '0'), !!m && sk.ward.sel === m, !m, () => chooseClone(sk, role.id));
-  }
-  btn('✖ Cancelar', '#9a96ad', sk.ward.sel === 'cancel', false, () => { closeSelect(sk); });
+  if (hintEl._html === html) return;
+  hintEl._html = html; hintEl.innerHTML = html; hintEl.style.border = '2px solid #' + color.toString(16).padStart(6, '0');
 }
-export function selectOptions(sk) { return [...sk.ward.alive, 'cancel']; }
+const rectOf = (sk) => { const el = sk.g.renderer && sk.g.renderer.domElement; return el ? el.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight }; };
+// punto del mundo → píxeles de pantalla (null si queda detrás de la cámara)
+function toScreen(sk, x, y, z) {
+  _v.set(x, y, z).project(sk.g.camera);
+  if (_v.z > 1) return null;
+  const R = rectOf(sk);
+  return { x: R.left + (_v.x + 1) / 2 * R.width, y: R.top + (1 - _v.y) / 2 * R.height };
+}
+// de lo que se toca (clones o personas), lo más cercano al puntero dentro de su silueta en pantalla
+function under(sk, list, at, px, py) {
+  let best = null, bd = Infinity;
+  for (const it of list) {
+    const q = at(it), a = toScreen(sk, q.x, q.y, q.z), b = toScreen(sk, q.x, q.y + q.h, q.z);
+    if (!a || !b) continue;
+    const half = Math.max(34, Math.abs(a.y - b.y) * 0.6), cy = (a.y + b.y) / 2;
+    const d = Math.hypot((px - a.x) / half, (py - cy) / (half * 1.15));
+    if (d < 1 && d < bd) { bd = d; best = it; }
+  }
+  return best;
+}
+const cloneAt = (sk) => (m) => ({ x: m.x, y: m.y, z: m.z, h: sk.p.H * 1.25 });
+const victimAt = (v) => ({ x: v.wpos.x, y: v.wpos.y, z: v.wpos.z, h: v.height || 1.4 });
+export const waitingVictims = (sk) => sk.g.victims.filter((v) => v.state === 'waiting' && !v.hidden && !sk.g.bubbles.has(v))
+  .sort((a, b) => (sk.g.isBlocked(a) || a.thirsty ? 1 : 0) - (sk.g.isBlocked(b) || b.thirsty ? 1 : 0) || Math.hypot(a.wpos.x - sk.p.pos.x, a.wpos.z - sk.p.pos.z) - Math.hypot(b.wpos.x - sk.p.pos.x, b.wpos.z - sk.p.pos.z));
+
 export function openSelect(sk) {
-  sk.selecting = true; sk.selIdx = -1; sk.selT = 0; sk.selIdle = 0; sk.ward.sel = null; sk.selAlive = sk.ward.alive.length;
-  panel(sk);
-  audio.sfx && audio.sfx('shimmer');
+  sk.selecting = true; sk.phase = 'clone'; sk.selT = 0; sk.marked = false; sk.ward.sel = null; sk.ward.waiting = true;
+  listen(sk);
+  if (sk.g.input && sk.g.input.setPicking) sk.g.input.setPicking(true); // cursor libre para señalar los clones
+}
+export function closeSelect(sk) {
+  if (!sk.selecting) return;
+  sk.selecting = false; sk.phase = null; sk.marked = false;
+  if (sk.ward) { sk.ward.sel = null; sk.ward.waiting = false; }
+  unlisten(sk); hint(null); dropMarker(sk);
+  if (sk.g.input && sk.g.input.setPicking) sk.g.input.setPicking(false);
+}
+function listen(sk) {
+  if (typeof window === 'undefined') return;
+  const ignore = (e) => sk.g.state !== 'playing' || !!(e.target && e.target.closest && e.target.closest('button, a, input, .screen, .tbtn'));
+  const move = (e) => {
+    if (e.pointerType !== 'mouse' || ignore(e)) return;
+    if (sk.phase === 'clone') { const m = under(sk, sk.ward.alive, cloneAt(sk), e.clientX, e.clientY); if (m) mark(sk, m, false); else if (!sk.marked) sk.ward.sel = null; }
+    else if (sk.phase === 'victim') { const v = under(sk, waitingVictims(sk), victimAt, e.clientX, e.clientY); if (v) sk.victim = v; }
+    else if (sk.phase === 'spot') sk.aim = { x: e.clientX, y: e.clientY };
+  };
+  const down = (e) => {
+    if (ignore(e) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const mouse = e.pointerType === 'mouse';
+    let used = false;
+    if (sk.phase === 'clone') {
+      const m = under(sk, sk.ward.alive, cloneAt(sk), e.clientX, e.clientY);
+      if (m) { used = true; const again = sk.ward.sel === m; mark(sk, m, true); if (mouse || again) confirmSelect(sk); }
+    } else if (sk.phase === 'victim') {
+      const v = under(sk, waitingVictims(sk), victimAt, e.clientX, e.clientY);
+      if (v) { used = true; const again = sk.victim === v; sk.victim = v; if (mouse || again) confirmSelect(sk); }
+    } else if (sk.phase === 'spot') {
+      // en pantalla táctil la palanca de andar (abajo a la izquierda) sigue mandando
+      if (!mouse && e.clientX < innerWidth * 0.4 && e.clientY > innerHeight * 0.45) return;
+      used = true;
+      const again = sk.aim && sk.aimSet && Math.hypot(sk.aim.x - e.clientX, sk.aim.y - e.clientY) < 46;
+      sk.aim = { x: e.clientX, y: e.clientY }; sk.aimSet = true;
+      if (mouse) { sk.spot = aimGround(sk, e.clientX, e.clientY); confirmSelect(sk); } else if (again) confirmSelect(sk);
+    }
+    // ese toque era para FATA MORGANA: no llega ni a la cámara ni al ataque
+    if (used) { e.preventDefault(); e.stopPropagation(); }
+  };
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerdown', down, true);
+  sk.unhook = () => { window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerdown', down, true); };
+}
+function unlisten(sk) { if (sk.unhook) { sk.unhook(); sk.unhook = null; } }
+// marcar un clon (byHand: el jugador lo señaló con una tecla, el mando o el dedo)
+function mark(sk, m, byHand) {
+  if (byHand) sk.marked = true;
+  if (sk.ward.sel === m) return;
+  sk.ward.sel = m; sk.ward.selAge = 0;
+  audio.click && audio.click();
 }
 export function cycleSelect(sk, dir = 1) {
   if (!sk.selecting) return false;
-  const opts = selectOptions(sk), n = opts.length;
-  sk.selIdx = sk.selIdx < 0 ? (dir < 0 ? n - 1 : 0) : ((sk.selIdx + (dir < 0 ? -1 : 1)) % n + n) % n;
-  sk.selIdle = 0; sk.ward.sel = opts[sk.selIdx];
-  panel(sk);
-  audio.click && audio.click();
+  const d = dir < 0 ? -1 : 1;
+  if (sk.phase === 'clone') {
+    const L = sk.ward.alive, i = L.indexOf(sk.ward.sel), n = L.length;
+    if (n) mark(sk, L[i < 0 ? (d < 0 ? n - 1 : 0) : (i + d + n) % n], true);
+  } else if (sk.phase === 'victim') {
+    const L = waitingVictims(sk), i = L.indexOf(sk.victim), n = L.length;
+    if (n) { sk.victim = L[i < 0 ? 0 : (i + d + n) % n]; audio.click && audio.click(); }
+  }
   return true;
 }
-export function closeSelect(sk) { sk.selecting = false; if (sk.ward) sk.ward.sel = null; if (panelEl) { panelEl.remove(); panelEl = null; } }
-export function tickSelect(sk, dt) {
-  if (!sk.selecting) return;
-  sk.selT += dt; sk.selIdle += dt;
-  const alive = sk.ward.alive;
-  if (!alive.length) { closeSelect(sk); return; }
-  if (alive.length !== sk.selAlive) { sk.selAlive = alive.length; sk.selIdx = -1; sk.ward.sel = null; panel(sk); } // un golpe ha roto un clon: hay que volver a elegir
-  if (sk.selIdle > SEL_IDLE) { closeSelect(sk); ui.banner('find', '🪞', 'Selección de clon cerrada'); }
+// teclas 7 · 8 · 9: marcan azul / rojo / amarillo; la misma otra vez confirma
+export function keySelect(sk, n) {
+  if (!sk.selecting || sk.phase !== 'clone') return false;
+  const m = sk.ward.alive.find((q) => q.role && q.role.id === KEY_ROLE[n]);
+  if (!m) return false;
+  if (sk.ward.sel === m && sk.marked) return confirmSelect(sk);
+  mark(sk, m, true);
+  return true;
 }
-// ELECCIÓN DIRECTA del jugador: solo actúa el clon de ese color
+// ¿hay algo señalado que E o el ataque puedan confirmar sin elegir por el jugador?
+export const canConfirm = (sk) => !!sk.selecting && (sk.phase !== 'clone' || (sk.marked && !!sk.ward.sel));
+export function confirmSelect(sk) {
+  if (!sk.selecting || !sk.ward || sk.g.state !== 'playing') return false;
+  if (sk.selT < SEL_GUARD) return true; // demasiado rápido: no confirma nada por accidente
+  if (sk.phase === 'clone') {
+    const m = sk.ward.sel;
+    if (!m) { ui.banner('find', '🪞', 'Señala primero uno de los tres clones'); return true; }
+    return chooseClone(sk, m.role.id);
+  }
+  if (sk.phase === 'spot') return castSand(sk);
+  if (sk.phase === 'victim') return goRescue(sk);
+  return false;
+}
+// ELECCIÓN del jugador: solo actúa el clon de ese color; los otros dos se desvanecen
 export function chooseClone(sk, id) {
-  if (!sk.selecting || !sk.ward || sk.selT < SEL_GUARD || sk.g.state !== 'playing') return false;
+  if (!sk.selecting || sk.phase !== 'clone') return false;
   const m = sk.ward.alive.find((q) => q.role && q.role.id === id);
   if (!m) return false;
-  closeSelect(sk);
-  if (id === 'rescue') { m.x = sk.p.pos.x + Math.sin(sk.p.facing) * 1.2; m.z = sk.p.pos.z + Math.cos(sk.p.facing) * 1.2; m.y = sk.p.pos.y; }
-  return startJob(sk, m);
+  if (id === 'power') {
+    // Bada lanza su Haboob a la vez: no puede estar a mitad de otro poder ni volando
+    const key = heroKeyOf(sk, 'haboob');
+    if (!key || sk.p.fly || sk.p.scripted || sk.hs.cur) { ui.banner('find', '🔵', 'Termina lo que estás haciendo y vuelve a elegir el clon azul'); return true; }
+    keepOnly(sk, m);
+    m.job = 'power'; m.st = 0; m.jobStarted = false; m.jobT = 0; m.wait = 3; m.face = sk.p.facing;
+    sideSpot(sk, m, true);
+    finish(sk);
+    if (!sk.hs.use(key) || !m.copy) { sk.ward.vanish(m); return true; }
+    sk.p.powerBuffT = Math.max(sk.p.powerBuffT, BUTTON_TIMES.poder.act); // igual que al lanzar el Haboob con su botón
+    return true;
+  }
+  if (id === 'sand') {
+    keepOnly(sk, m);
+    sk.phase = 'spot'; sk.picked = m; sk.selT = 0; sk.aim = null; sk.aimSet = false; sk.spot = sandSpot(sk); m.job = 'aim'; m.st = 0; m.jobStarted = false;
+    makeMarker(sk);
+    return true;
+  }
+  const list = waitingVictims(sk);
+  if (!list.length) { ui.banner('find', '🔴', 'No queda nadie que rescatar: elige otro clon'); return true; }
+  keepOnly(sk, m);
+  sk.phase = 'victim'; sk.picked = m; sk.selT = 0; sk.victim = list[0]; m.job = 'aim'; m.st = 0; m.jobStarted = false;
+  makeMarker(sk);
+  return true;
 }
-export function confirmSelect(sk) {
-  if (sk.selT < SEL_GUARD) return true; // demasiado rápido: no confirma nada por accidente
-  const o = sk.ward.sel;
-  if (!o || o === 'cancel') { closeSelect(sk); ui.banner('find', '🪞', 'Selección cancelada · los clones siguen protegiéndote'); return true; }
-  return chooseClone(sk, o.role.id);
+function heroKeyOf(sk, id) { const S = HERO_SKILLS[sk.g.hero.id] || {}; return Object.keys(S).find((k) => S[k].id === id); }
+function keepOnly(sk, m) {
+  sk.used = true; sk.ward.sel = null; sk.ward.waiting = false;
+  for (const q of sk.ward.alive) if (q !== m) sk.ward.vanish(q);
+}
+// terminó la selección: la habilidad pasa a ejecutar
+function finish(sk) { closeSelect(sk); sk.picked = null; sk.decided = true; }
+function castSand(sk) {
+  const m = sk.picked, at = sk.spot;
+  if (!m || !at) return true;
+  finish(sk);
+  startJob(sk, m, 'sand', at);
+  return true;
+}
+function goRescue(sk) {
+  const m = sk.picked, v = sk.victim, g = sk.g;
+  if (!m || !v) return true;
+  if (g.isBlocked(v)) { ui.banner('find', '🔴', `${v.info.label} está atrapado: libéralo o elige a otro`); return true; }
+  if (v.thirsty) { ui.banner('find', '🔴', `${v.info.label} necesita agua: dásela o elige a otro`); return true; }
+  finish(sk);
+  m.x = sk.p.pos.x + Math.sin(sk.p.facing) * 1.2; m.z = sk.p.pos.z + Math.cos(sk.p.facing) * 1.2; m.y = sk.p.pos.y;
+  startJob(sk, m, 'rescue', v);
+  return true;
+}
+
+// marcador del punto de la arena / de la persona elegida
+function makeMarker(sk) {
+  dropMarker(sk);
+  const r = sk.phase === 'spot' ? sk.def.sandRadius : 1.3, col = sk.phase === 'spot' ? 0xffcc1a : 0xff2e2e;
+  const g = new THREE.Group(), geo = new THREE.RingGeometry(0.86, 1, 64), dot = new THREE.RingGeometry(0.06, 0.16, 24);
+  geo.rotateX(-Math.PI / 2); dot.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  g.add(new THREE.Mesh(geo, mat), new THREE.Mesh(dot, mat));
+  for (const c of g.children) c.renderOrder = 58;
+  g.scale.setScalar(r);
+  sk.g.scene.add(g);
+  sk.marker = { g, r, kill() { if (g.parent) g.parent.remove(g); geo.dispose(); dot.dispose(); mat.dispose(); } };
+}
+function dropMarker(sk) { if (sk.marker) { sk.marker.kill(); sk.marker = null; } if (sk.ward) sk.ward.tag = null; }
+const groundY = (sk, x, z) => (sk.p.floorY ? sk.p.floorY(x, z, sk.p.pos.y + 3) : terrainH(x, z));
+// rayo desde el punto de pantalla hasta el suelo, sin pasar del alcance de la arena
+const _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
+function aimGround(sk, px, py) {
+  const R = rectOf(sk), cam = sk.g.camera;
+  _ro.setFromMatrixPosition(cam.matrixWorld);
+  _rd.set((px - R.left) / R.width * 2 - 1, -((py - R.top) / R.height * 2 - 1), 0.5).unproject(cam).sub(_ro).normalize();
+  let x = 0, z = 0, hit = false;
+  for (let t = 1; t < 70; t += 0.5) {
+    x = _ro.x + _rd.x * t; z = _ro.z + _rd.z * t;
+    if (_ro.y + _rd.y * t <= terrainH(x, z) + 0.05) { hit = true; break; }
+  }
+  const P = sk.p.pos, dx = x - P.x, dz = z - P.z, L = Math.hypot(dx, dz), max = sk.def.sandRange;
+  if (!hit || L > max) { x = P.x + (dx / (L || 1)) * max; z = P.z + (dz / (L || 1)) * max; }
+  return { x, z };
+}
+export function tickSelect(sk, dt) {
+  if (!sk.selecting) return;
+  sk.selT += dt;
+  const w = sk.ward, m = sk.picked, t = performance.now() / 1000;
+  if (sk.phase === 'clone') {
+    const s = w.sel;
+    hint(s ? `${s.role.icon} <b>${s.role.skill}</b> · clic, ESCUDO, E o tocar otra vez para confirmar` : '🪞 <b>FATA MORGANA</b> · elige un clon: tócalo o haz clic (7·8·9, Tab o cruceta)', s ? s.role.color : 0xc89aff);
+    return;
+  }
+  if (!m || !m.alive) { finish(sk); return; }
+  sideSpot(sk, m, false);
+  if (sk.phase === 'spot') {
+    // hasta que se mueva el ratón o se toque, el punto de partida es el enemigo de delante
+    if (sk.aim) sk.spot = aimGround(sk, sk.aim.x, sk.aim.y);
+    else if (sk.g.input && sk.g.input.padActive) { const R = rectOf(sk); sk.spot = aimGround(sk, R.left + R.width / 2, R.top + R.height * 0.55); }
+    const y = groundY(sk, sk.spot.x, sk.spot.z);
+    if (sk.marker) { sk.marker.g.position.set(sk.spot.x, y + 0.12, sk.spot.z); sk.marker.g.rotation.y = t; sk.marker.g.scale.setScalar(sk.marker.r * (1 + 0.04 * Math.sin(t * 7))); }
+    w.tag = { x: sk.spot.x, y: y - sk.p.H * 0.9, z: sk.spot.z, col: 0xffcc1a, txt: '🟡 ARENA MOVEDIZA' };
+    hint('🟡 <b>Apunta dónde abrir la arena</b> · clic, ESCUDO o E confirman · táctil: toca el sitio dos veces', 0xffcc1a);
+    return;
+  }
+  const L = waitingVictims(sk);
+  if (!L.length) { ui.banner('find', '🔴', 'No queda nadie que rescatar'); finish(sk); w.vanish(m); return; }
+  if (!L.includes(sk.victim)) sk.victim = L[0];
+  const v = sk.victim, P = sk.p.pos, d = Math.round(Math.hypot(v.wpos.x - P.x, v.wpos.z - P.z));
+  const rumbo = ['sur', 'sureste', 'este', 'noreste', 'norte', 'noroeste', 'oeste', 'suroeste'][(Math.round(Math.atan2(v.wpos.x - P.x, v.wpos.z - P.z) / (Math.PI / 4)) + 8) % 8];
+  const estado = sk.g.isBlocked(v) ? ' · atrapado' : v.thirsty ? ' · tiene sed' : '';
+  if (sk.marker) { sk.marker.g.position.set(v.wpos.x, v.wpos.y + 0.1, v.wpos.z); sk.marker.g.scale.setScalar(sk.marker.r * (1 + 0.12 * Math.sin(t * 7))); }
+  w.tag = { x: v.wpos.x, y: v.wpos.y + (v.height || 1.4) - sk.p.H * 0.9, z: v.wpos.z, col: 0xff2e2e, txt: `📍 ${v.info.label} · ${d} m` };
+  hint(`🔴 <b>${v.info.label}</b> · ${d} m al ${rumbo}${estado} (${L.indexOf(v) + 1}/${L.length}) · Tab o cruceta cambian · clic, ESCUDO o E confirman`, 0xff2e2e);
 }
 
 /* ---------------- ESPECIALIDADES ---------------- */
-function startJob(sk, m) {
-  m.job = m.role.id; m.st = 0; m.jobStarted = false;
+function startJob(sk, m, job, target) {
+  m.job = job; m.st = 0; m.jobStarted = false;
   m.face = sk.p.facing;
-  if (m.job === 'sand') return quicksand(sk, m);
-  if (m.job === 'power') {
-    m.jobT = 0; m.wait = sk.def.powerWait || 18;
-    ui.banner('find', '🔵 Clon azul listo', 'Copiará el próximo poder que lances (a tu lado, a la vez)');
-    return true;
-  }
-  if (m.job === 'rescue') {
-    m.res = { st: 'search', t: 0, idle: 0, target: null, stuck: 0, pingT: 0, total: 0 };
-    m.owner = { pos: new THREE.Vector3(m.x, m.y, m.z), facing: m.face };
-    m.res.seen = new Set();
-    makeRunner(sk, m);
-    ui.banner('find', '🔴 Clon rastreador en marcha', 'Sale a buscar a quien falta por rescatar y te señala dónde está');
-    return true;
-  }
-  return false;
+  if (job === 'sand') return quicksand(sk, m, target);
+  m.res = { st: 'go', t: 0, target, stuck: 0, pingT: 0, total: 0 };
+  target._cloneClaim = m;
+  m.owner = { pos: new THREE.Vector3(m.x, m.y, m.z), facing: m.face };
+  makeRunner(sk, m);
+  signal(sk, m, target);
+  return true;
 }
 
 // 🟡 AMARILLO — ARENA MOVEDIZA: el clon señala el punto (enemigo más cercano delante de Bada, o unos metros por delante
@@ -242,10 +406,10 @@ function sandFeet(e, scene) {
     dispose() { for (const s of swaps) { s.o.material = s.mat; s.o.castShadow = s.shadow; } for (const mm of cache.values()) mm.dispose(); swaps.length = 0; if (collar && collar.parent) collar.parent.remove(collar); },
   };
 }
-function quicksand(sk, m) {
+function quicksand(sk, m, spot) {
   const g = sk.g, c = g.combat, p = sk.p, d = sk.def;
   if (!c) { m.job = null; return false; }
-  const at = sandSpot(sk), R = d.sandRadius, F = d.sandForm, H = d.sandHold, O = d.sandFade;
+  const at = spot || sandSpot(sk), R = d.sandRadius, F = d.sandForm, H = d.sandHold, O = d.sandFade;
   const gy = (x, z) => (p.floorY ? p.floorY(x, z, terrainH(x, z) + 2) : terrainH(x, z));
   const y0 = gy(at.x, at.z);
   // el clon amarillo lanza la arena: rayo dorado hasta el punto y se deshace en arena
@@ -388,22 +552,9 @@ function setAnim(m, name) {
   if (m.acts[m.anim]) m.acts[m.anim].fadeOut(0.2);
   m.anim = name;
 }
-// siguiente objetivo: primero quien aún no se ha encontrado; entre iguales, el más cercano al clon
-function pickTarget(sk, m) {
-  const g = sk.g;
-  let best = null, bd = Infinity;
-  for (const v of g.victims) {
-    if (v.state !== 'waiting' || v.hidden || g.bubbles.has(v) || m.res.seen.has(v)) continue;
-    if (v._cloneClaim && v._cloneClaim !== m && v._cloneClaim.alive && v._cloneClaim.job === 'rescue') continue; // ya va otro clon a por ella
-    const d = Math.hypot(v.wpos.x - m.x, v.wpos.z - m.z) + (v.found ? 1000 : 0);
-    if (d < bd) { bd = d; best = v; }
-  }
-  return best;
-}
 // señalización: marca en el mapa, marcador agrandado, columna roja y aviso con distancia y rumbo desde Bada
 function signal(sk, m, v) {
   const g = sk.g, P = sk.p.pos;
-  m.res.seen.add(v);
   g.markFound(v, true);
   v.signalUntil = performance.now() + 9000;
   const dx = v.wpos.x - P.x, dz = v.wpos.z - P.z, rumbo = ['sur', 'sureste', 'este', 'noreste', 'norte', 'noroeste', 'oeste', 'suroeste'][(Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) + 8) % 8];
@@ -485,48 +636,34 @@ function tickRescue(sk, m, dt) {
   m.owner.pos.set(m.x, m.y, m.z); m.owner.facing = m.face;
   if (g.state !== 'playing') { setAnim(m, 'idle'); return; } // juego en pausa / transición: espera quieto
   if (R.total > (sk.def.rescueMax || 150)) { abortRescue(sk, m, 'El clon rojo termina el rastreo'); return; }
-  // lo que ve al pasar también queda localizado
-  for (const v of g.victims) if (v.state === 'waiting' && !v.hidden && !v.found && Math.hypot(v.wpos.x - m.x, v.wpos.z - m.z) < 14 && Math.abs(v.wpos.y - m.y) < 10) signal(sk, m, v);
-  if (R.st === 'search') {
-    const v = pickTarget(sk, m);
-    if (v) { R.target = v; v._cloneClaim = m; R.st = 'go'; R.t = 0; setAnim(m, 'run'); }
-    else {
-      R.idle += dt; setAnim(m, 'idle');
-      if (R.idle > 1) abortRescue(sk, m, R.seen.size ? '🔴 Rastreo completado: todos localizados' : 'No queda nadie que buscar');
-    }
-    return;
-  }
   if (R.st === 'go') {
     const v = R.target;
-    if (!v || v.state !== 'waiting' || g.bubbles.has(v)) { if (v && v._cloneClaim === m) v._cloneClaim = null; R.st = 'search'; R.target = null; return; } // se la han llevado: busca otra
+    if (!v || v.state !== 'waiting' || g.bubbles.has(v)) { abortRescue(sk, m, 'El rescate ya no hace falta'); return; }
     const d = moveTo(sk, m, v.wpos.x, v.wpos.z, dt);
     setAnim(m, 'run');
-    // señal roja sobre la víctima a la que va
+    // señal roja sobre la persona a la que va
     R.pingT -= dt;
     if (R.pingT <= 0) { R.pingT = 0.8; sk.vfx.ring(v.wpos.x, v.wpos.y + 0.05, v.wpos.z, { r0: 0.3, r1: 1.6, dur: 0.5, color: 0xff2e2e, opacity: 0.7 }); }
     if (d < 4 && Math.abs(v.wpos.y - m.y) > 1.6) { m.x = v.wpos.x + Math.sin(m.face) * -1.1; m.z = v.wpos.z + Math.cos(m.face) * -1.1; m.y = v.wpos.y; sk.ward.puff(m.x, m.y, m.z, 0.6, 0xff2e2e); } // sube / baja de un salto de espejismo
     if (Math.hypot(v.wpos.x - m.x, v.wpos.z - m.z) < 2.2 && Math.abs(v.wpos.y - m.y) < 2) {
       m.face = Math.atan2(v.wpos.x - m.x, v.wpos.z - m.z);
-      signal(sk, m, v);
       if (v._cloneClaim === m) v._cloneClaim = null;
-      // rescata a la primera persona que puede llevarse (una por activación); a las demás solo las señala
-      const lejosDeBada = Math.hypot(v.wpos.x - sk.p.pos.x, v.wpos.z - sk.p.pos.z) >= 5;
-      if (!R.rescued && lejosDeBada && g.pickupBy(v, m.owner)) {
+      if (g.pickupBy(v, m.owner)) {
         R.carry = v; R.st = 'return'; R.t = 0;
         if (sk.v2) sk.v2.beam(new THREE.Vector3(m.x, m.y + sk.p.H * 0.6, m.z), new THREE.Vector3(v.wpos.x, v.wpos.y + (v.height || 1) * 0.5, v.wpos.z), { r: 0.07, color: 0xff6a6a, opacity: 0.8, life: 0.3 });
-      } else { R.st = 'search'; R.target = null; }
+      } else abortRescue(sk, m, `No se ha podido recoger a ${v.info.label}`);
     }
     return;
   }
   if (R.st === 'return') {
     const v = R.carry, S = CFG.SAFE;
-    if (!v || v.state !== 'carried') { R.carry = null; R.st = 'search'; return; }
+    if (!v || v.state !== 'carried') { R.carry = null; abortRescue(sk, m, null); return; }
     const d = moveTo(sk, m, S.x, S.z, dt);
     setAnim(m, 'run');
     if (d < S.r * 0.55) {
-      // ENTREGA: al quedar registrada, sigue rastreando a quien falte
+      // ENTREGA: completado el rescate, el clon desaparece
       const at = new THREE.Vector3(m.x, m.y, m.z);
-      if (g.deliverByClone(v, at)) { R.carry = null; R.rescued = true; R.st = 'search'; R.idle = 0; }
+      if (g.deliverByClone(v, at)) { R.carry = null; if (sk.ward && !sk.ward.done) sk.ward.vanish(m); }
     }
   }
 }

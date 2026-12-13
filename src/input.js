@@ -59,6 +59,7 @@ export class Input {
         case 'KeyG': this.emit('weapon'); break;
         case 'KeyT': this.emit('aim'); break;
         case 'KeyP': this.emit('pause'); break;
+        case 'Escape': if (this.picking) this.emit('pause'); break; // sin captura del ratón, Esc pausa igual
         default:
           if (/^Digit[0-9]$/.test(e.code)) this.emit('ability', (Number(e.code.slice(5)) + 9) % 10); // 1-9 → huecos 1-9, 0 → hueco 10
           break;
@@ -71,14 +72,14 @@ export class Input {
       if (!this.enabled) return;
       if (!this.locked) {
         this.dragging = true;
-        this.requestLock();
-        return;
+        if (!this.picking) { this.requestLock(); return; }
       }
       if (e.button === 0) this.emit('power');
       else if (e.button === 2) this.emit('rescue');
     });
     window.addEventListener('mouseup', () => (this.dragging = false));
     window.addEventListener('mousemove', (e) => {
+      this.padActive = false;
       if (!this.enabled) return;
       if (this.locked || this.dragging) {
         this.lookX += e.movementX || 0;
@@ -91,7 +92,7 @@ export class Input {
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
       this.locked = document.pointerLockElement === this.el;
-      if (was && !this.locked && this.enabled) this.emit('unlocked');
+      if (was && !this.locked && this.enabled && !this.picking) this.emit('unlocked');
       this.emit('lockchange', this.locked);
     });
     document.addEventListener('pointerlockerror', () => (this.canLock = false));
@@ -186,6 +187,16 @@ export class Input {
     ['gesturestart', 'gesturechange', 'contextmenu', 'dblclick'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
   }
 
+  // FATA MORGANA: cursor libre para señalar los clones (sin pausar); al terminar vuelve a capturarse
+  setPicking(on) {
+    if (on === !!this.picking) return;
+    this.picking = on;
+    if (on) { this.relock = this.locked; if (this.locked) document.exitPointerLock(); }
+    else if (this.relock && this.enabled) {
+      this.relock = false;
+      try { const p = this.el.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* el próximo clic lo captura */ }
+    }
+  }
   requestLock() {
     if (!this.canLock) return;
     try {
@@ -211,6 +222,7 @@ export class Input {
     p.y = -dz(gp.axes[1]);
     p.lx = dz(gp.axes[2]);
     p.ly = dz(gp.axes[3]);
+    if (p.lx || p.ly || gp.buttons.some((q) => q && q.pressed)) this.padActive = true; // apuntando con mando
     const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
     p.jump = b(0);
     p.sprint = b(10) || b(5);
@@ -224,7 +236,9 @@ export class Input {
       edge(1, () => this.emit('rescue'));
       edge(3, () => this.emit('interact'));
       edge(9, () => this.emit('pause'));
-      edge(4, () => this.emit('abilityNext')); // LB: siguiente habilidad (o siguiente clon en la selección de Bada)
+      edge(4, () => this.emit('abilityNext')); // LB: siguiente habilidad (o siguiente clon de Fata Morgana)
+      edge(14, () => this.emit('cloneStep', -1)); // cruceta ← →: clones de Fata Morgana
+      edge(15, () => this.emit('cloneStep', 1));
     } else {
       // menús (selección de héroe): cruceta o palanca ← →, A confirma, B vuelve
       const ax = gp.axes[0] || 0, st = ax < -0.6 ? -1 : ax > 0.6 ? 1 : 0;

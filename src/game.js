@@ -345,7 +345,7 @@ export class Game {
     const a = this.abilities[this.abIndex];
     if (!a) return false;
     if (a.hs && this.skills.canRecast(a.key)) return this.skills.recast(a.key); // la 2.ª pulsación vale aunque el poder guíe al héroe (picado de Ámbar)
-    // segunda pulsación (espejismo, aterrizar, salir de la roca); colgado de la cola o la lengua sí se puede
+    // segunda pulsación (Fata Morgana, aterrizar, salir de la roca); colgado de la cola o la lengua sí se puede
     // lanzar la otra herramienta (encadenar balanceos)
     if (this.player.scripted && !(a.hs && this.skills.swinging)) return false;
     // DOBLE PULSACIÓN DE VELOCIDAD (Dona: cola muelle · Voya: puños telescópicos). La primera pulsación espera la ventana
@@ -408,7 +408,9 @@ export class Game {
       const res = this.skills.use(a.key);
       if (!res) return false;
       if (a.role === 'arma') this.weaponStrikeObstacles();
-      if (!this.armButton(a.key)) this.toolCd[a.id] = a.cd * this.player.cdMul * res.cdFactor;
+      const hd = (HERO_SKILLS[this.hero.id] || {})[a.key] || {};
+      if (hd.holdCd) { const p = this.player, t = BUTTON_TIMES.escudo.act; p.shieldT = Math.max(p.shieldT, t); p.shieldOwnT = Math.max(p.shieldOwnT, t); } // recarga al terminar (la pone la propia habilidad)
+      else if (!this.armButton(a.key)) this.toolCd[a.id] = a.cd * this.player.cdMul * res.cdFactor;
       if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${a.name}`, 'hero');
       return true;
     }
@@ -480,7 +482,7 @@ export class Game {
   primaryAttack() {
     // panel de clones abierto: atacar solo confirma si el jugador ya marcó uno (Tab / LB); nunca elige por él
     const mg = this.player.mirageGuard;
-    if (mg && mg.selecting) { if (mg.ward && mg.ward.sel) mg.recast(); return false; }
+    if (mg && mg.selecting && mg.confirm()) return false; // ataque / X: confirma solo lo que el jugador ya señaló
     if (!this.boss || this.state !== 'playing' || this.bossIntroT > 0) return this.useAbility();
     const p = this.player;
     if (p.locked || p.scripted || this.closeIn) return false;
@@ -1403,7 +1405,7 @@ export class Game {
     if (this.blockT > 0) return;
     this.blockT = 0.35; this.player.blockT = 0.35; // el héroe también reacciona al golpe parado (gigante de roca)
     const p = this.player.pos, H = this.player.H;
-    // ESPEJISMOS de Halley: un espejismo se interpone y absorbe el golpe
+    // FATA MORGANA de Bada: la cúpula de los clones absorbe el golpe
     const mg = this.player.mirageGuard;
     if (mg && mg.absorb(from)) { this.floatAt(p, H + 0.4, '🪞 ¡ABSORBIDO!', 'block'); ui.hpBlock(); audio.sfx('chime'); return; }
     // MAELSTROM de Nilo: la cúpula de agua recibe el golpe y una onda la recorre desde el impacto
@@ -1627,6 +1629,7 @@ export class Game {
     const { player } = this;
     if (this.vehicles.interact()) return; // E: subir o bajar del vehículo cercano
     if (this.state !== 'playing' || player.locked || player.scripted) return;
+    if (player.mirageGuard && player.mirageGuard.selecting && player.mirageGuard.confirm()) return; // FATA MORGANA: E confirma
     let best = null, bd = 1e9;
     for (const s of this.world.signs) {
       const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);

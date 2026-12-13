@@ -80,17 +80,15 @@ export const HERO_SKILLS = {
       earShake: 0.22,               // exageración del movimiento de las orejas (rad)
       clearsObstacles: true,        // despeja obstáculos ligeros como el viento
     },
-    // ESPEJISMOS (escudo): tres CLONES de colores orbitan alrededor de Bada y absorben golpes (skills/fenecclones.js).
-    // 2.ª pulsación: panel para elegir clon (toque / clic / teclas 7·8·9; Tab o LB marcan y ESCUDO confirma). Nada se activa solo:
-    // 🔵 azul = copia el próximo poder · 🔴 rojo = sale solo al activar: busca y señala a todos y rescata a uno · 🟡 amarillo = arena movediza. Un solo uso.
+    // FATA MORGANA (escudo): tres CLONES de colores rodean a Bada y esperan a que el jugador elija uno (skills/fenecclones.js).
+    // 🔵 azul = Haboob combinado (doble daño) · 🟡 amarillo = arena movediza donde se apunte · 🔴 rojo = rescata a quien se elija.
+    // Un solo clon por activación; la recarga compartida empieza cuando ese clon termina.
     mirage: {
-      id: 'mirage', name: 'Espejismos', icon: '🪞', cd: 11,
-      ownShield: true,
-      prep: 0.3, copies: 3, radius: 2.3, life: 4, choose: 16, // clones, radio de la órbita y duración (escudo: 4 s)
+      id: 'mirage', name: 'Fata Morgana', icon: '🪞', cd: 11,
+      ownShield: true, holdCd: true,
+      prep: 0.3, copies: 3, radius: 2.3, life: 4, // clones, radio de la órbita y segundos de protección
       sandRange: 14, sandAhead: 5, sandRadius: 4.2, // ARENA MOVEDIZA: alcance para buscar enemigo, distancia si no hay ninguno, radio
       sandForm: 0.8, sandHold: 5, sandFade: 1.2,    // se forma, inmoviliza exactamente 5 s y se dispersa
-      powerWait: 18,                // el clon azul espera hasta 18 s a que Bada lance un poder
-      searchWait: 20,               // el clon rojo espera hasta 20 s si no queda nadie que rescatar
       rescueMax: 150,               // tiempo máximo del rescate del clon rojo
     },
     // VUELO DE OREJAS: despega con sus enormes orejas, vuela un tiempo limitado

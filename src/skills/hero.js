@@ -373,6 +373,7 @@ class HaboobSkill extends Skill {
     const p = this.p, f = this.fwd, tgt = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, 0.7, 18);
     const goal = tgt ? V(tgt.pos.x, 0, tgt.pos.z) : V(p.pos.x + f.x * 15, 0, p.pos.z + f.z * 15);
     this.twin = o; o.twin = this; this.leader = true; o.leader = false;
+    this.dmgMul = 2; o.dmgMul = 0; // exactamente el doble de un Haboob normal: el daño lo lleva la tormenta de Bada
     this.goal = goal; o.goal = goal; this.big = 1; o.big = 1; this.fused = false; o.fused = false;
     this.travel = 0; o.travel = 0;
     this.spread = true; // al formarse, las dos tormentas se separan a los lados (se ven las dos avanzar y juntarse)
@@ -486,7 +487,7 @@ class HaboobSkill extends Skill {
       const { dx, dz } = this.awayFrom(t, this.pos.x, this.pos.z);
       this.shove(t, this.dir.x * 2 + dx * 0.2, this.dir.z * 2 + dz * 0.2, d.push, dt);
       this.combat.blind(t, d.blindT);
-      this.dot(t, d.damage, dt);
+      if (this.dmgMul !== 0) this.dot(t, d.damage * (this.dmgMul ?? 1), dt);
     }
     this.combat.deflect(this.pos.x, this.pos.z, d.deflectRadius); // desvía proyectiles ligeros
     if (d.clearsObstacles) this.clearObstacles(this.pos.x, this.pos.z, r);
@@ -538,7 +539,7 @@ class HaboobSkill extends Skill {
     this.vfx.ring(P.x, null, P.z, { r0: 0.3, r1: R * 1.4, dur: 0.55, color: 0xfff0c0, opacity: 0.7 });
     for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; this.vfx.bolt(V(P.x, P.y + 4, P.z), V(P.x + Math.cos(a) * R, P.y + 0.2, P.z + Math.sin(a) * R), { color: 0xffe0a0, life: 0.22, jag: 0.5, segs: 10 }); }
     for (let i = 0; i < 24; i++) this.g.fx.dustPuff(P.x + rnd(-R, R), P.y + 0.2, P.z + rnd(-R, R), 2.2);
-    for (const t of this.combat.inCircle(P.x, P.z, R)) { this.hit(t, d.damage * 3); const { dx, dz } = this.awayFrom(t, P.x, P.z); this.combat.push(t, dx, dz, d.push * 1.4); this.combat.blind(t, d.blindT * 1.5); }
+    for (const t of this.combat.inCircle(P.x, P.z, R)) { if (!this.twin) this.hit(t, d.damage * 3); const { dx, dz } = this.awayFrom(t, P.x, P.z); this.combat.push(t, dx, dz, d.push * 1.4); this.combat.blind(t, d.blindT * 1.5); }
   }
   clearObstacles(x, z, r) {
     const w = this.g.world;
@@ -1332,7 +1333,7 @@ const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wh
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */
-/*  espejismos) que conviven con ella                                      */
+/*  Fata Morgana) que conviven con ella                                      */
 /* ====================================================================== */
 export class HeroSkills {
   constructor(game) {
@@ -1451,7 +1452,7 @@ export class HeroSkills {
       if (Math.random() < 0.5) g.fx.sparkle(tip.x, tip.y, tip.z, T.col, 0.8);
     }
   }
-  // ¿Este poder está activo y admite una segunda pulsación? (saltar a un espejismo, aterrizar, salir de la roca)
+  // ¿Este poder está activo y admite una segunda pulsación? (confirmar el clon de Fata Morgana, aterrizar, salir de la roca)
   canRecast(key) { return !!this.recastTarget(key); }
   recastTarget(key) {
     for (const s of [this.cur, ...this.bg]) if (s && s.key === key && s.recast && s.canRecast) return s;
