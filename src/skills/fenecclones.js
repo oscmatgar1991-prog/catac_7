@@ -175,7 +175,8 @@ function measure(root, feet, fallbackH) {
   let low = Infinity;
   _box.makeEmpty(); root.updateWorldMatrix(true, true);
   root.traverse((o) => {
-    if (o.isBone && /^(mixamorig:?)?head(_[LR])?$/i.test(o.name)) low = Math.min(low, o.getWorldPosition(_h).y);
+    // solo los huesos que mueven una malla visible (el armazón de animación de los soldados tiene otro «head» sin piel)
+    if (o.isSkinnedMesh && o.visible) for (const b of o.skeleton.bones) if (/^(mixamorig:?)?head(_[LR])?$/i.test(b.name)) low = Math.min(low, b.getWorldPosition(_h).y);
     if (!o.isMesh || !o.visible || (o.material.isMeshBasicMaterial && !o.material.map)) return;
     if (o.isSkinnedMesh) o.computeBoundingBox(); else if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
     _box.union(_b.copy(o.isSkinnedMesh ? o.boundingBox : o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
