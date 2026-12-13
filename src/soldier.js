@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
+import { ARENA } from './arena.js';
 import { newStatus, tickStatus } from './combat.js';
 import { propModel, propModelRig } from './props.js';
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _ax = new THREE.Vector3(); // giros de los huesos del modelo
@@ -17,6 +18,10 @@ import { iceShatter } from './skills/magicfx.js';
    ====================================================================== */
 
 const TAU = Math.PI * 2;
+// ZONA DE COMBATE contra el jefe: el golpe se siente igual, pero nunca los saca de la pelea
+const KNOCK_MAX = 14;    // velocidad máxima de un empujón (m/s)
+const KNOCK_LEASH = 3.5; // aterriza como mucho a estos metros de donde recibió el impacto
+const KNOCK_REBOTE = 0.3; // al llegar al límite rebota un poco
 const rnd = (a, b) => a + Math.random() * (b - a);
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -147,7 +152,9 @@ export class Soldier {
     if (this.state === 'getup' && this.stateT > 0.45) { this.setState('move'); this.atkCd = rnd(0.6, 1.2); }
     if (this.state === 'recover' && this.stateT > 0.35) { this.setState('move'); this.atkCd = rnd(1.3, 2.0); }
     // empuje residual
-    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    const arena = this.combat.game.arena;
+    if (arena && arena.active) this.knockInZone(dt);
+    else { this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; }
     this.vel.multiplyScalar(Math.max(0, 1 - 4 * dt));
     this.pos.y = terrainH(this.pos.x, this.pos.z);
     const v = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z) / Math.max(dt, 1e-4);
@@ -182,6 +189,28 @@ export class Soldier {
     this.ring.material.opacity = 0.45 + 0.3 * Math.sin(this.t * 5);
   }
   setState(s) { this.state = s; this.stateT = 0; }
+  // EMPUJÓN LIMITADO POR LA ZONA (solo en la arena del jefe): todo lo que empuja a un soldado pasa por `vel`
+  knockInZone(dt) {
+    let sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp > KNOCK_MAX) { this.vel.x *= KNOCK_MAX / sp; this.vel.z *= KNOCK_MAX / sp; sp = KNOCK_MAX; }
+    if (sp < 0.6) this.kbFrom = null;
+    else if (!this.kbFrom) this.kbFrom = this.pos.clone();
+    // distancia al centro antes del empujón: un golpe nunca lo lleva más allá del círculo de combate
+    const before = Math.hypot(this.pos.x - ARENA.x, this.pos.z - ARENA.z);
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    const stop = (cx, cz, max) => {
+      const dx = this.pos.x - cx, dz = this.pos.z - cz, d = Math.hypot(dx, dz);
+      if (d <= max || d < 1e-4) return;
+      const nx = dx / d, nz = dz / d, vn = this.vel.x * nx + this.vel.z * nz;
+      this.pos.x = cx + nx * max; this.pos.z = cz + nz * max;
+      if (vn > 0) { this.vel.x -= nx * vn * (1 + KNOCK_REBOTE); this.vel.z -= nz * vn * (1 + KNOCK_REBOTE); }
+    };
+    if (this.kbFrom) {
+      stop(this.kbFrom.x, this.kbFrom.z, KNOCK_LEASH);
+      stop(ARENA.x, ARENA.z, Math.max(ARENA.r - this.radius, before));
+    }
+    stop(ARENA.x, ARENA.z, ARENA.wallR - 1.5); // ni andando ni atraído sale de donde puede estar el héroe
+  }
 
   // MODELO 3D PROPIO (el soldado de Tripo que acompaña a Kerberos): sustituye a las piezas del cuerpo y va unido a la
   // columna del esqueleto, así hereda las mismas animaciones (balanceo, inclinación, giro del ataque, caída...).

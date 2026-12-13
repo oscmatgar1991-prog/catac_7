@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { StormDetail } from './haboobfx.js';
 
 /* ======================================================================
    EFECTOS AVANZADOS DE HABILIDADES (3.ª tanda)
@@ -146,6 +147,19 @@ export class SandStorm {
     this.link.frustumCulled = false; this.link.renderOrder = 7;
     this.geos.push(lg); this.mats.push(this.lMat);
     this.t = 0;
+    this.detail = new StormDetail(width, height);
+    this.group.add(this.detail.group);
+    this.fusion = 0;                 // 0 arena dorada · 1 fusionado (azul y dorado)
+    this.base = [...this.layers.map((m) => m.material), this.funnelMat].map((m) => ({ m, d: m.uniforms.uDark.value.clone(), l: m.uniforms.uLight.value.clone() }));
+  }
+  // tiñe el corazón de la tormenta de azul según la fusión (el muro exterior conserva la arena dorada)
+  tint() {
+    this.base.forEach((b, i) => {
+      const k = this.fusion * [0.2, 0.55, 0.8, 0.9][i];
+      b.m.uniforms.uDark.value.copy(b.d).lerp(_blueDark, k);
+      b.m.uniforms.uLight.value.copy(b.l).lerp(_blueLight, k);
+    });
+    this.lMat.color.setHex(0xffd896).lerp(_blueLight, this.fusion);
   }
   // corriente de arena: curva de `from` (orejas) a `to` (cima de la tormenta), intensidad k
   updateLink(dt, from, to, k) {
@@ -167,6 +181,8 @@ export class SandStorm {
     this.t += dt;
     const g = ease(clamp01(grow)), f = clamp01(fade), spread = 1 - f;
     this.group.rotation.y = yaw;
+    this.tint();
+    this.detail.update(dt, g, f, this.fusion);
     const sy = 0.15 + 0.85 * g;
     this.layers.forEach((m, i) => {
       const u = m.material.uniforms;
@@ -196,8 +212,9 @@ export class SandStorm {
     P.needsUpdate = true;
     this.pMat.opacity = 0.9 * g * f;
   }
-  dispose() { for (const g of this.geos) g.dispose(); if (this.arc) this.arc.geometry.dispose(); for (const m of this.mats) m.dispose(); }
+  dispose() { this.detail.dispose(); for (const g of this.geos) g.dispose(); if (this.arc) this.arc.geometry.dispose(); for (const m of this.mats) m.dispose(); }
 }
+const _blueDark = new THREE.Color(0x12358f), _blueLight = new THREE.Color(0x9ad8ff);
 // RESERVA DE PORTALES DE AGUA: el hidroteletransporte reutiliza los mismos (geometrías, texturas y sombreadores ya
 // subidos a la tarjeta gráfica) en lugar de crearlos y destruirlos en cada uso → sin congelones al usarlo seguido
 const GATE_POOL = [];

@@ -74,7 +74,7 @@ export function openSelect(sk) {
 export function closeSelect(sk) {
   if (!sk.selecting) return;
   sk.selecting = false; sk.phase = null; sk.marked = false;
-  if (sk.ward) { sk.ward.sel = null; sk.ward.waiting = false; }
+  if (sk.ward) { sk.ward.sel = null; sk.ward.waiting = false; sk.ward.ready = null; }
   unlisten(sk); hint(null); dropMarker(sk);
   if (sk.g.input && sk.g.input.setPicking) sk.g.input.setPicking(false);
 }
@@ -121,7 +121,7 @@ function mark(sk, m, byHand) {
   audio.click && audio.click();
 }
 export function cycleSelect(sk, dir = 1) {
-  if (!sk.selecting) return false;
+  if (!sk.selecting || sk.phase === 'ready') return false; // con el azul preparado, Tab / LB vuelven a cambiar de habilidad
   const d = dir < 0 ? -1 : 1;
   if (sk.phase === 'clone') {
     const L = sk.ward.alive, i = L.indexOf(sk.ward.sel), n = L.length;
@@ -142,7 +142,7 @@ export function keySelect(sk, n) {
   return true;
 }
 // ¿hay algo señalado que E o el ataque puedan confirmar sin elegir por el jugador?
-export const canConfirm = (sk) => !!sk.selecting && (sk.phase !== 'clone' || (sk.marked && !!sk.ward.sel));
+export const canConfirm = (sk) => !!sk.selecting && sk.phase !== 'ready' && (sk.phase !== 'clone' || (sk.marked && !!sk.ward.sel)); // el azul, solo con su botón
 export function confirmSelect(sk) {
   if (!sk.selecting || !sk.ward || sk.g.state !== 'playing') return false;
   if (sk.selT < SEL_GUARD) return true; // demasiado rápido: no confirma nada por accidente
@@ -151,6 +151,7 @@ export function confirmSelect(sk) {
     if (!m) { ui.banner('find', '🪞', 'Señala primero uno de los tres clones'); return true; }
     return chooseClone(sk, m.role.id);
   }
+  if (sk.phase === 'ready') return fireFusion(sk);
   if (sk.phase === 'spot') return castSand(sk);
   if (sk.phase === 'victim') return goRescue(sk);
   return false;
@@ -160,16 +161,15 @@ export function chooseClone(sk, id) {
   if (!sk.selecting || sk.phase !== 'clone') return false;
   const m = sk.ward.alive.find((q) => q.role && q.role.id === id);
   if (!m) return false;
-  if (id === 'power') {
-    // Bada lanza su Haboob a la vez: no puede estar a mitad de otro poder ni volando
-    const key = heroKeyOf(sk, 'haboob');
-    if (!key || sk.p.fly || sk.p.scripted || sk.hs.cur) { ui.banner('find', '🔵', 'Termina lo que estás haciendo y vuelve a elegir el clon azul'); return true; }
+  if (id === 'power') { // solo queda PREPARADO: el jugador decide cuándo fusionar (botón de Fata Morgana)
     keepOnly(sk, m);
-    m.job = 'power'; m.st = 0; m.jobStarted = false; m.jobT = 0; m.wait = 3; m.face = sk.p.facing;
+    sk.phase = 'ready'; sk.picked = m; sk.selT = 0; sk.readyT = 0; m.job = 'aim'; m.st = 0; m.jobStarted = false;
+    unlisten(sk);
+    if (sk.g.input && sk.g.input.setPicking) sk.g.input.setPicking(false); // cámara y ataque vuelven a la normalidad
     sideSpot(sk, m, true);
-    finish(sk);
-    if (!sk.hs.use(key) || !m.copy) { sk.ward.vanish(m); return true; }
-    sk.p.powerBuffT = Math.max(sk.p.powerBuffT, BUTTON_TIMES.poder.act); // igual que al lanzar el Haboob con su botón
+    audio.sfx && audio.sfx('shimmer');
+    sk.vfx.ring(m.x, null, m.z, { r0: 2.2, r1: 0.4, dur: 0.5, color: 0x52b8ff, opacity: 0.9 });
+    ui.banner('find', '🔵 Clon azul listo', 'Pulsa FATA MORGANA cuando quieras lanzar el Haboob fusionado');
     return true;
   }
   if (id === 'sand') {
@@ -189,6 +189,21 @@ function heroKeyOf(sk, id) { const S = HERO_SKILLS[sk.g.hero.id] || {}; return O
 function keepOnly(sk, m) {
   sk.used = true; sk.ward.sel = null; sk.ward.waiting = false;
   for (const q of sk.ward.alive) if (q !== m) sk.ward.vanish(q);
+}
+// HABOOB FUSIONADO: Bada y el clon lanzan el suyo a la vez (con su carga de energía azul)
+function fireFusion(sk) {
+  const m = sk.picked, key = heroKeyOf(sk, 'haboob');
+  if (!m || !key) return false;
+  if (sk.p.fly || sk.p.scripted || sk.p.locked || sk.hs.cur) { ui.banner('find', '🔵', 'Termina lo que estás haciendo y vuelve a pulsar'); return true; }
+  m.job = 'power'; m.st = 0; m.jobStarted = false; m.jobT = 0; m.wait = 3; m.face = sk.p.facing;
+  sideSpot(sk, m, true);
+  finish(sk);
+  sk.hs.fusionNext = true;
+  let ok = false;
+  try { ok = sk.hs.use(key); } finally { sk.hs.fusionNext = false; }
+  if (!ok || !m.copy) { sk.ward.vanish(m); return true; }
+  sk.p.powerBuffT = Math.max(sk.p.powerBuffT, BUTTON_TIMES.poder.act); // igual que al lanzar el Haboob con su botón
+  return true;
 }
 // terminó la selección: la habilidad pasa a ejecutar
 function finish(sk) { closeSelect(sk); sk.picked = null; sk.decided = true; }
@@ -251,6 +266,21 @@ export function tickSelect(sk, dt) {
   }
   if (!m || !m.alive) { finish(sk); return; }
   sideSpot(sk, m, false);
+  if (sk.phase === 'ready') { // preparado: resplandor azul que late, chispas y un hilo de energía con Bada
+    w.ready = m;
+    m.glow = 0.25 + 0.2 * Math.sin(t * 6);
+    w.tag = { x: m.x, y: m.y, z: m.z, col: 0x2f7bff, txt: '🔵 FUSIÓN LISTA' };
+    sk.readyT -= dt;
+    if (sk.readyT <= 0) {
+      sk.readyT = 0.45;
+      const P = sk.p.pos, H = sk.p.H;
+      sk.vfx.bolt(new THREE.Vector3(m.x, m.y + H * 0.6, m.z), new THREE.Vector3(P.x, P.y + H * 0.6, P.z), { color: 0x7ac8ff, life: 0.16, jag: 0.25, segs: 8 });
+      sk.vfx.ring(m.x, null, m.z, { r0: 0.3, r1: 1.3, dur: 0.45, color: 0x52b8ff, opacity: 0.7 });
+      for (let i = 0; i < 4; i++) sk.g.fx.sparkle(m.x + (Math.random() - 0.5), m.y + Math.random() * H * 1.2, m.z + (Math.random() - 0.5), 0x8ad0ff, 1.6);
+    }
+    hint('🔵 <b>Clon azul listo</b> · pulsa ESCUDO (3) para lanzar el Haboob fusionado', 0x2f7bff);
+    return;
+  }
   if (sk.phase === 'spot') {
     // hasta que se mueva el ratón o se toque, el punto de partida es el enemigo de delante
     if (sk.aim) sk.spot = aimGround(sk, sk.aim.x, sk.aim.y);

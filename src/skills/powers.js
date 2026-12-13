@@ -699,6 +699,7 @@ export class MirageSkill extends Skill {
   recast() { return confirmSelect(this); }
   confirm() { return canConfirm(this) ? confirmSelect(this) : false; } // E o el ataque: solo si hay algo señalado
   cycle(dir) { return cycleSelect(this, dir); }
+  get choosing() { return !!this.selecting && this.phase === 'clone'; }
   pick(n) { return keySelect(this, n); } // teclas 7 · 8 · 9
   // Bada lanza su Haboob al elegir el clon azul: el clon lanza el suyo a la vez
   onHeroSkill(key, def, Cls, role) { if (this.ward) copyPower(this, key, def, Cls, role); }

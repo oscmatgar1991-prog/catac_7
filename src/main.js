@@ -713,7 +713,7 @@ function bindUi() {
   input.on('ability', (i) => { // cada poder, su tecla (con Fata Morgana esperando, 7·8·9 señalan clon)
     if (mode !== 'playing' || game.state !== 'playing') return;
     const mg = game.player.mirageGuard;
-    if (mg && mg.selecting && i >= 6 && i <= 8) mg.pick(i - 6); else game.triggerAbility(i);
+    if (mg && mg.choosing && i >= 6 && i <= 8) mg.pick(i - 6); else game.triggerAbility(i);
   });
   input.on('cloneStep', (d) => { // cruceta del mando: pasar entre los clones de Fata Morgana
     const mg = mode === 'playing' && game.state === 'playing' && game.player.mirageGuard;

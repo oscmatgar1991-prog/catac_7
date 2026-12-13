@@ -336,7 +336,7 @@ export class Game {
   cycleAbility(dir = 1) {
     // SELECCIÓN DE CLON de Bada abierta: Tab / LB cambian de clon en lugar de cambiar de habilidad
     const mg = this.player.mirageGuard;
-    if (mg && mg.selecting) { mg.cycle(dir); return; }
+    if (mg && mg.selecting && mg.cycle(dir)) return;
     if (this.abilities.length < 2) return;
     this.selectAbility((this.abIndex + dir + this.abilities.length) % this.abilities.length);
   }
@@ -1723,7 +1723,7 @@ export class Game {
     if (this.state === 'idle' || this.state === 'done') return;
     const { world, player, chase, input, camera } = this;
     // SELECCIÓN DE CLON de Bada abierta: la rueda del ratón cambia de clon (no acerca la cámara mientras tanto)
-    if (player.mirageGuard && player.mirageGuard.selecting && input.wheel) { player.mirageGuard.cycle(Math.sign(input.wheel)); input.wheel = 0; }
+    if (player.mirageGuard && player.mirageGuard.selecting && player.mirageGuard.phase !== 'ready' && input.wheel) { player.mirageGuard.cycle(Math.sign(input.wheel)); input.wheel = 0; }
     const real = dt;
     this.slowT = Math.max(0, this.slowT - real);
     // DETENCIÓN DEL TIEMPO (visión del Lince): cuenta en tiempo REAL y dura exactamente 5 s.

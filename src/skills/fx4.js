@@ -154,7 +154,7 @@ export class MirageWard {
       const a = this.rot + (i / n) * TAU;
       this.mirrors.push({ i, role, main, trail, ang: a, tAng: a, trailAng: a, alive: true, state: 'spawn', st: 0, r: 0, blinkT: rnd(1.2, 2.2) + i * 0.4, delay: 3 + i * 4, x: p.pos.x, y: p.pos.y, z: p.pos.z, from: null, job: null, face: 0 });
     }
-    this.roles = !!roles; this.shielding = true; this.waiting = false; this.selAge = 0; this.tag = null;
+    this.roles = !!roles; this.shielding = true; this.waiting = false; this.ready = null; this.selAge = 0; this.tag = null;
     this.sel = null;     // copia resaltada durante la selección
     if (roles) for (const m of this.mirrors) { // aro fijo de su color bajo cada clon: se distinguen de un vistazo
       const geo = new THREE.RingGeometry(0.45, 0.6, 32); geo.rotateX(-Math.PI / 2);
@@ -435,12 +435,13 @@ export class MirageWard {
     }
     // resplandor, aro y cartel de la selección
     const S = this.sel;
-    this.halo.visible = !!S && !this.tag && !this.ending;
+    const R = this.ready || (this.tag ? null : S);
+    this.halo.visible = !!R && !this.ending;
     if (this.halo.visible) {
-      const cp = this.g.camera && this.g.camera.position, ax = cp ? S.x - cp.x : 0, az = cp ? S.z - cp.z : 0, al = Math.hypot(ax, az) || 1;
-      this.halo.position.set(S.x + (ax / al) * 0.8, S.y + p.H * 0.55, S.z + (az / al) * 0.8); // por detrás del clon
+      const cp = this.g.camera && this.g.camera.position, ax = cp ? R.x - cp.x : 0, az = cp ? R.z - cp.z : 0, al = Math.hypot(ax, az) || 1;
+      this.halo.position.set(R.x + (ax / al) * 0.8, R.y + p.H * 0.55, R.z + (az / al) * 0.8); // por detrás del clon
       this.halo.scale.setScalar(p.H * (2.1 + 0.15 * Math.sin(t * 8)));
-      this.haloMat.color.setHex(S.role.color);
+      this.haloMat.color.setHex(R.role.color);
     }
     if ((S || this.tag) && !this.ending) {
       const tgt = this.tag || { x: S.x, y: S.y, z: S.z, col: S.role ? S.role.color : this.tint, txt: S.role ? S.role.icon + ' ' + S.role.skill : '' };

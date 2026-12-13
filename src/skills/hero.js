@@ -345,8 +345,11 @@ class HaboobSkill extends Skill {
   // hasta desaparecer (sin encogerse de golpe). Mecánica intacta: avance, empuje, cegado, daño y desvío.
   build() {
     const d = this.def, pose = this.pose;
+    this.special = !!this.hs.fusionNext; // Haboob FUSIONADO (clon azul de Fata Morgana): antes de la tormenta, carga de energía
+    const carga = this.special ? [{ name: 'carga', dur: 0.9, enter: this.enterCharge, tick: this.tickCharge, exit: this.exitCharge }] : [];
     return [
-      { name: 'preparacion', dur: d.prep, enter: () => { this.lock(true); this.makeEars(); this.makeStorm(); audio.whoosh(); }, tick: (dt, k) => {
+      ...carga,
+      { name: 'preparacion', dur: d.prep, enter: () => { this.lock(true); if (!this.special) this.makeEars(); this.makeStorm(); audio.whoosh(); }, tick: (dt, k) => {
         pose.sy = 1 - 0.1 * k; pose.rx = 0.25 * k; // planta las patas y se inclina
         pose.rz = d.earShake * Math.sin(this.t * 30) * k;
         this.flap(this.t, 0.6 * k);
@@ -365,6 +368,61 @@ class HaboobSkill extends Skill {
     ];
   }
   earPos() { const h = boneWorld(this, 'head_end') || this.center(0.95); return h; }
+  /* CARGA DEL HABOOB FUSIONADO: la energía azul converge sobre Bada y sobre el clon (cada uno forma su esfera) y
+     entre los dos salta un arco; dura 0,9 s y todavía no hay tormenta ni daño */
+  enterCharge() {
+    this.lock(true); this.makeEars();
+    const geo = new THREE.SphereGeometry(1, 24, 16);
+    // azul opaco por dentro y halo aditivo por fuera: se lee también sobre la arena clara
+    const mat = new THREE.MeshBasicMaterial({ color: 0x1668ff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+    const halo = new THREE.MeshBasicMaterial({ color: 0x2a80ff, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false, side: THREE.BackSide });
+    this.ball = new THREE.Mesh(geo, mat);
+    const aura = new THREE.Mesh(geo, halo); aura.scale.setScalar(1.8); aura.userData.own = true; this.ball.add(aura);
+    this.ball.userData.own = true;
+    this.prop(this.ball);
+    this.track({ kill: () => { geo.dispose(); mat.dispose(); halo.dispose(); } });
+    this.chargeT = 0;
+    audio.sfx && audio.sfx('shimmer'); audio.noiseBurst(0.9, 900, 0.22, 'bandpass');
+  }
+  tickCharge(dt, k) {
+    const p = this.p.pos, H = this.p.H, f = this.fwd, b = this.ball, pose = this.pose;
+    const at = V(p.x + f.x * 0.7, p.y + H * (1.05 + 0.2 * k), p.z + f.z * 0.7);
+    b.position.copy(at); b.scale.setScalar((0.1 + 0.42 * k * k) * (1 + 0.1 * Math.sin(this.t * 38)));
+    for (let i = 0; i < 4; i++) { // granos de luz azul y oro que caen hacia la esfera
+      const a = rnd(0, TAU), r = rnd(1.4, 2.6), y = rnd(-1, 1.2), v = 3.4;
+      this.g.fx.spark.emit(at.x + Math.cos(a) * r, at.y + y, at.z + Math.sin(a) * r, -Math.cos(a) * r * v / 1.6, -y * v / 1.6, -Math.sin(a) * r * v / 1.6, 0.45, 0.16, 0.03, i % 3 ? 0x7ad4ff : 0xffd890, 0x2a70ff, 1, 0, 0, 1);
+    }
+    this.chargeT -= dt;
+    if (this.chargeT <= 0) {
+      this.chargeT = 0.16;
+      this.vfx.ring(p.x, null, p.z, { r0: 3.4 - 1.4 * k, r1: 0.5, dur: 0.4, color: 0x1668ff, opacity: 0.95, additive: false });
+      this.vfx.bolt(at, V(at.x + rnd(-1.4, 1.4), p.y + rnd(0.05, 0.3), at.z + rnd(-1.4, 1.4)), { color: 0x2a80ff, life: 0.12, jag: 0.45, segs: 8 });
+      const o = this.twin;
+      if (this.leader && o && o.ball) this.vfx.bolt(at, o.ball.position.clone(), { color: k > 0.6 ? 0xffc040 : 0x2a80ff, life: 0.14, jag: 0.5, segs: 11 });
+    }
+    pose.sy = 1 - 0.14 * k; pose.rx = 0.3 * k; pose.rz = 0.04 * Math.sin(this.t * 34) * k;
+    this.flap(this.t, 0.4 + 0.5 * k);
+    this.shake(0.02 + 0.06 * k);
+  }
+  exitCharge() {
+    const b = this.ball; if (!b) return;
+    b.visible = false;
+    this.vfx.ring(this.p.pos.x, null, this.p.pos.z, { r0: 0.4, r1: 5, dur: 0.45, color: 0x8ad8ff, opacity: 0.9 });
+    this.vfx.orb(b.position.clone(), { r: 0.5, color: 0xaae6ff, opacity: 0.95, life: 0.3, grow: 5 });
+    audio.sfx && audio.sfx('boom');
+  }
+  // la tormenta SUCCIONA: aros que se cierran hacia el centro y arena arrancada del suelo alrededor
+  suction(dt, r) {
+    this.suckT = (this.suckT || 0) - dt;
+    if (this.suckT <= 0) {
+      this.suckT = 0.28;
+      this.vfx.ring(this.pos.x, null, this.pos.z, { r0: r * 2.1, r1: r * 0.4, dur: 0.45, color: this.storm.fusion > 0.5 ? 0x5ac0ff : 0xc8903c, opacity: 0.7, additive: false });
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = rnd(0, TAU), rr = r * rnd(1.3, 2.2), x = this.pos.x + Math.cos(a) * rr, z = this.pos.z + Math.sin(a) * rr, blue = this.storm.fusion > 0.5 && i === 0;
+      this.g.fx.spark.emit(x, this.pos.y + rnd(0.1, 0.6), z, -Math.cos(a) * 8 - Math.sin(a) * 5, rnd(0.6, 2.4), -Math.sin(a) * 8 + Math.cos(a) * 5, 0.4, 0.13, 0.03, blue ? 0x8ad8ff : 0xffd890, blue ? 0x2060ff : 0x8a5a28, 0.95, 0, 0, 1);
+    }
+  }
   /* ATAQUE COMBINADO CON EL CLON AZUL: Bada y su clon lanzan cada uno su Haboob a la vez; las dos tormentas avanzan
      hacia el mismo objetivo, se acercan la una a la otra y, antes de llegar, SE FUSIONAN: la del clon se funde dentro
      de la de Bada (se ve cómo entra en ella) y la tormenta resultante crece (×1,55: más ancha, más alta y con más
@@ -373,6 +431,7 @@ class HaboobSkill extends Skill {
     const p = this.p, f = this.fwd, tgt = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, 0.7, 18);
     const goal = tgt ? V(tgt.pos.x, 0, tgt.pos.z) : V(p.pos.x + f.x * 15, 0, p.pos.z + f.z * 15);
     this.twin = o; o.twin = this; this.leader = true; o.leader = false;
+    o.blueStorm = true;
     this.dmgMul = 2; o.dmgMul = 0; // exactamente el doble de un Haboob normal: el daño lo lleva la tormenta de Bada
     this.goal = goal; o.goal = goal; this.big = 1; o.big = 1; this.fused = false; o.fused = false;
     this.travel = 0; o.travel = 0;
@@ -403,6 +462,7 @@ class HaboobSkill extends Skill {
     const o = this.twin, d = this.def;
     this.fused = true; o.fused = true; o.merging = 0;
     this.bigTarget = 1.55;
+    this.fusing = true; // la tormenta de Bada se vuelve azul y dorada poco a poco
     const P = V(this.pos.x, this.pos.y, this.pos.z);
     this.shake(0.4); audio.sfx && audio.sfx('boom'); audio.noiseBurst(1.1, 300, 0.45, 'bandpass');
     this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 9);
@@ -419,6 +479,7 @@ class HaboobSkill extends Skill {
     this.pos = V(p.pos.x + f.x * 2.6, 0, p.pos.z + f.z * 2.6);
     this.pos.y = this.gy(this.pos.x, this.pos.z);
     this.storm = new SandStorm(d.width, 5.2);
+    if (this.blueStorm) this.storm.fusion = 1; // la del clon nace azul
     this.storm.group.position.copy(this.pos);
     this.prop(this.storm.group);
     this.prop(this.storm.link);
@@ -470,6 +531,16 @@ class HaboobSkill extends Skill {
     const d = this.def, pose = this.pose;
     if (this._lock && this.t > d.rootT) this.lock(false);
     this.advance(dt);
+    if (this.fusing && this.merging === undefined) {
+      this.storm.fusion = Math.min(1, this.storm.fusion + dt * 1.8);
+      this.waveT = (this.waveT || 0) - dt;
+      if (this.waveT <= 0 && this.fadeAt > 0.6) { // ondas de energía que acompañan a la tormenta fusionada
+        this.waveT = 0.4;
+        this.vfx.ring(this.pos.x, null, this.pos.z, { r0: 0.8, r1: d.width * 1.7, dur: 0.55, color: 0x1f70ff, opacity: 0.8, additive: false });
+        this.vfx.bolt(V(this.pos.x, this.pos.y + 6.5, this.pos.z), V(this.pos.x + rnd(-4, 4), this.pos.y + 0.1, this.pos.z + rnd(-4, 4)), { color: 0x9ae0ff, life: 0.18, jag: 0.6, segs: 12 });
+      }
+    }
+    if (this.merging === undefined) this.suction(dt, d.width * 0.5 * (this.big || 1));
     // crece del 45 % al 100 % en 0,45 s; en el último 30 % empieza a disiparse
     const grow = 0.45 + 0.55 * Math.min(1, this.t / 0.45);
     this.fadeAt = k > 0.7 ? 1 - ((k - 0.7) / 0.3) * 0.55 : 1;
