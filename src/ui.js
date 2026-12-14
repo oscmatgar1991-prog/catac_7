@@ -808,6 +808,12 @@ export const ui = {
       d.textContent = list[i] ? list[i].info.icon : '';
       row.appendChild(d);
     }
+    if (list.length) {
+      const e = document.createElement('div');
+      e.className = 'escort-pill';
+      e.textContent = `ESCOLTA ${list.length} · CÁPSULAS ${Math.min(3, list.length)}`;
+      row.appendChild(e);
+    }
   },
   setWater(level, maxLevel, victims) {
     const pct = Math.min(1, level / maxLevel);

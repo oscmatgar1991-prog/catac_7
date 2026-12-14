@@ -997,6 +997,15 @@ export class Game {
     return v.state === 'delivered';
   }
 
+  // zona de recepción: delante del portal, en el lado por el que llega el héroe, con tres plazas
+  landingSpot() {
+    const P = this.portal, p = this.player.pos, lane = (this.delivered % 3) - 1;
+    const out = new THREE.Vector3(p.x + lane * 1.2, CFG.SAFE.y + 0.02, p.z + 1.4);
+    if (!P || !P.cur) return out;
+    const c = P.center, d = P.dir, side = (p.x - c.x) * d.x + (p.z - c.z) * d.y >= 0 ? 1 : -1;
+    return out.set(c.x + d.x * 3.1 * side - d.y * lane * 1.15, out.y, c.z + d.y * 3.1 * side + d.x * lane * 1.15);
+  }
+
   deliverOne() {
     const { player } = this;
     const v = player.carrying.shift();
@@ -1007,15 +1016,18 @@ export class Game {
     const { player, fx, scene } = this;
     scene.attach(v.root);
     v.root.scale.set(1, 1, 1);
-    this.bubbles.release(v, CFG.SAFE.y + 0.02); // la burbuja se expande, destella y la suelta en el suelo
+    const land = this.landingSpot();
+    this.bubbles.release(v, land); // la cápsula vuela a la zona de recepción, aterriza, se abre y la persona sale
+    const from = v.root.position.clone(), s = v.root.scale.x;
+    v.root.position.copy(land); // el portal calcula su recorrido desde donde va a salir
     v.root.rotation.set(0, 0, 0);
     const spot = this.safeSpots[this.delivered % this.safeSpots.length];
     v.walkTo = spot;
     v.state = 'delivered';
     v.setMode('walk');
     v.marker.visible = false;
-    v.root.position.y = CFG.SAFE.y + 0.02;
     this.portal.welcome(v); // el portal se abre y la persona lo cruza antes de ir a su sitio
+    v.root.position.copy(from); v.root.scale.setScalar(s); // hasta que aterrice sigue dentro de la cápsula
     this.delivered++;
     if (v.info.animal) { this.stats.animals++; this.stats.eco += 10; } else { this.stats.people++; this.stats.eco += 5; }
     const urgentBonus = v.urgent ? 50 : 0;
@@ -1856,6 +1868,7 @@ export class Game {
 
     // víctimas
     for (const v of this.victims) {
+      if (v.packed) { v.wpos.copy(player.pos); continue; } // de reserva (sin cápsula visible): no se dibuja ni se anima
       v.update(v.state === 'carried' ? dtg : charDt * ff(v.root)); // las que esperan o caminan se detienen con el tiempo (y con la aurora)
       v.root.getWorldPosition(v.wpos);
       v.near = v.state === 'waiting' && Math.hypot(player.pos.x - v.wpos.x, player.pos.z - v.wpos.z) < 7; // reacciona cuando el héroe se acerca
@@ -1883,7 +1896,7 @@ export class Game {
         v.marker.position.y = v.markerBase + k * 0.25;
         v.setMode(v.thirsty ? 'carried' : 'wave');
         if (!v.found && Math.hypot(p.x - v.wpos.x, p.z - v.wpos.z) < 20 && Math.abs(p.y - v.wpos.y) < 12) this.markFound(v);
-      } else if (v.state === 'delivered' && v.walkTo) {
+      } else if (v.state === 'delivered' && v.walkTo && !v.landing) {
         const tgt = v.via && v.via.length ? v.via[0] : v.walkTo; // primero cruza el campo del portal
         const dx = tgt[0] - v.wpos.x, dz = tgt[1] - v.wpos.z;
         const dist = Math.hypot(dx, dz);
