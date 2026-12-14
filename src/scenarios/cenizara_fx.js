@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Batch } from '../kit.js';
 import { makeRng } from '../utils.js';
 import { terrainH } from '../terrain.js';
-import { propInstances } from '../props.js';
+import { propInstances, propModel } from '../props.js';
 import { modelBatch, modelHouse, pieceInfo } from './modelos3d.js';
 
 /* ======================================================================
@@ -531,8 +531,21 @@ export function createCenizaraFX(C) {
 
   /* ================= CONTENEDORES Y CUBOS DE BASURA ================= */
   const dumpster = (x, z, ry, state) => {
-    const g = G(x, z), tipped = state === 'tipped';
-    const F = tipped ? W(x, g + 0.98, z, ry, 0, Math.PI / 2) : W(x, g, z, ry, 0, state === 'dented' ? R.range(-0.08, 0.08) : 0);
+    const g = G(x, z), tipped = state === 'tipped', tilt = state === 'dented' ? R.range(-0.08, 0.08) : 0;
+    const F0 = tipped ? W(x, g + 0.98, z, ry, 0, Math.PI / 2) : W(x, g, z, ry, 0, tilt);
+    // CONTENEDOR_BASURA.glb en el mismo sitio. Las piezas de antes no se dibujan, pero la función se recorre igual
+    // para gastar los mismos números aleatorios (el resto del mapa no se mueve). Sin el modelo, queda el de siempre.
+    const model = propModel('contenedor_basura');
+    const F = model ? { box() {}, put() {}, pt: (a, b, c) => F0.pt(a, b, c) } : F0;
+    const MH = 1.75, MW = 0.62, MD = 0.6; // alto, medio ancho y medio fondo
+    if (model) {
+      const hold = new THREE.Group(), tip = new THREE.Group();
+      hold.position.set(x, g - 0.03, z); hold.rotation.y = ry;
+      if (tipped) { tip.position.set(MH / 2, MW, 0); tip.rotation.z = Math.PI / 2; } else tip.rotation.z = tilt;
+      model.scale.multiplyScalar(MH);
+      if (state === 'fire') model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setScalar(0.55); } }); // chamuscado
+      tip.add(model); hold.add(tip); scene.add(hold);
+    }
     const base = R.pick([0x2e5a3c, 0x2a4a78, 0x55595c, 0x6a3a22, 0x3a6a5a]), col = state === 'fire' ? shade(base, 0.45) : base, dk = shade(col, 0.7);
     F.box(0, 0.76, 0, 1.9, 1.12, 1.2, col);
     F.box(0, 1.33, 0, 2.0, 0.08, 1.3, dk);
@@ -550,12 +563,21 @@ export function createCenizaraFX(C) {
       F.box(0, 1.25, 0, 1.7, 0.12, 1.0, PAL.fire, { key: 'glow' });
       for (let i = 0; i < 5; i++) F.put(gIco, R.range(-0.7, 0.7), 1.3, R.range(-0.4, 0.4), 0.25, 0.18, 0.25, PAL.char);
       for (let i = 0; i < 4; i++) F.box(R.range(-0.8, 0.8), R.range(0.5, 1.2), 0.62, R.range(0.3, 0.6), R.range(0.3, 0.6), 0.02, PAL.soot);
-      flame(F.pt(0, 1.45, 0), 1.3); flame(F.pt(0.45, 1.45, 0.2), 0.9); smoke(F.pt(0, 1.9, 0), 0x2a2420);
-      light(F.pt(0, 2, 0), 0xff6a20, 9, 11);
+      const top = model ? MH - 0.05 : 1.45;
+      flame(F.pt(0, top, 0), 1.3); flame(F.pt(model ? 0.25 : 0.45, top, 0.2), 0.9); smoke(F.pt(0, top + 0.45, 0), 0x2a2420);
+      light(F.pt(0, top + 0.55, 0), 0xff6a20, 9, 11);
     }
     if (tipped || state === 'fire') for (let i = 0; i < 8; i++) Gd.put(gIco, R.range(-1.2, 1.2), 0.15, R.range(0.9, 2.2), R.range(0.18, 0.35), R.range(0.15, 0.3), R.range(0.18, 0.35), R.pick([0x1a1a1a, 0x2a2a2a, 0x6a5a40, 0xd8d0c0]), { ry: R.range(0, 3) });
+    const n0 = clears.length;
     if (tipped) solidRect(Gd, -1.4, -0.1, -0.65, 0.65, -0.5, 1.95, 'dumpster');
     else solidRect(Gd, -1.0, 1.0, -0.65, 0.65, -0.5, 1.45, 'dumpster');
+    if (model) { // la colisión se ajusta al modelo nuevo (nada de paredes invisibles); la huella reservada no cambia
+      K.solids.pop();
+      const keep = clears.splice(n0);
+      if (tipped) solidRect(Gd, -MH / 2, MH / 2, -MD, MD, -0.5, MW * 2, 'dumpster');
+      else solidRect(Gd, -MW, MW, -MD, MD, -0.5, MH - 0.05, 'dumpster');
+      clears.length = n0; clears.push(...keep);
+    }
   };
   const bin = (x, z, ry, down) => {
     const g = G(x, z), F = down ? W(x, g + 0.36, z, ry, Math.PI / 2, 0) : W(x, g, z, ry);

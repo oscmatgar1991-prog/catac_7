@@ -3,6 +3,7 @@ import { fuegoModel } from './fogata.js';
 import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
 import { propModel, propModelRig } from './props.js';
+import { devorador } from './devorador.js';
 
 // MODELOS DE LOS EVENTOS (carpeta MUNDOS: AGUA_SALPICADURA, CARAMBANO, FALLA_TECTONICA). Si aún no han cargado, se usa
 // la geometría de reserva de cada evento. Las copias comparten geometría y materiales (no se liberan al terminar).
@@ -1563,7 +1564,7 @@ class SetasExplosivas extends Base {
 export function createEventos(scenario, ctx) {
   switch (scenario) {
     case 'hurricane': { ctx.storm = new Tormenta(ctx); return juntos([ctx.storm, new RayoPerseguidor(ctx)]); }
-    case 'fire': return juntos([new LlamasVolcanicas(ctx), new FlujoLava(ctx)]);
+    case 'fire': { const Devorador = devorador(Base); return juntos([new LlamasVolcanicas(ctx), new FlujoLava(ctx), new Devorador(ctx)]); }
     case 'flood': return new PequenasOlas(ctx);
     case 'sandstorm': return juntos([new PlantasRodadoras(ctx), new FlorDepredadora(ctx)]);
     case 'campfire': return juntos([new CaidaTroncos(ctx), new SetasExplosivas(ctx)]);

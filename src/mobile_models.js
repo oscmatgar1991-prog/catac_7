@@ -1,5 +1,6 @@
 // Generado por tools/modelos_movil.mjs: modelos que tienen versión para móvil en public/models/m/
 export const MOBILE_MODELS = new Set([
+ "props/eventos/golem_magma.glb",
  "ambar.glb",
  "apocalia/apocalia_mundo.glb",
  "fenix.glb",
