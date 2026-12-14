@@ -5,6 +5,7 @@ import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
 import { SEE, enableSeeThrough } from '../seethrough.js';
 import { FRUIT_BY_LEVEL, FRUIT_INFO, FruitBatch } from '../fruits.js';
+import { BlobFx, blobBob } from '../blobfx.js';
 
 /* ======================================================================
    CAMP FIRE · elementos vivos del nivel
@@ -208,6 +209,17 @@ export class CampFireRuntime {
     // posición inicial de cada fruta (antes del primer fotograma)
     for (const it of this.items) if (it.fi !== undefined) this.batch.set(it.fi, it.x, it.y, it.z, it.rotY, 1, 0, it.ph, this.g.camera.quaternion);
     this.batch.commit();
+    // identidad visual de los Blobs (halo, anillo, motas, contorno): capas aparte, el modelo no se toca
+    const blobs = this.items.filter((it) => it.fi !== undefined);
+    if (blobs.length) {
+      const P = this.g.player, W = this.g.world;
+      this.blobFx = new BlobFx(this.levelId, blobs, this.batch, (it) => {
+        let f = P.floorY(it.x, it.z, it.y - 0.3);
+        if (W.waterY !== undefined && W.waterY > f && W.waterY < it.y) f = W.waterY;
+        return it.y - f > 2.4 || f > it.y ? it.y - 0.8 : f;
+      });
+      this.group.add(this.blobFx.group);
+    }
   }
 
   // TRONO DE ROCA (TRONO_ROCA.glb) como pedestal de cada medalla: el asiento queda centrado bajo ella y por debajo, y el
@@ -366,21 +378,20 @@ export class CampFireRuntime {
     const B = this.batch, camQ = g.camera.quaternion;
     for (const it of this.items) {
       if (it.fi !== undefined) { // fruta (lote instanciado)
-        if (it.taken) {
+        if (it.taken) { // absorción: vuela en arco hasta el personaje mientras encoge
           if (it.pop > 0) {
             it.pop -= dt;
-            const k = 1 - it.pop / 0.35;
-            if (it.pop <= 0) B.hide(it.fi);
-            else B.set(it.fi, it.x, it.y + k * 1.4, it.z, it.rotY, Math.max(0.01, 1 + k * 0.6 - k * k * 1.5), t, it.ph, camQ);
+            const k = Math.min(1, 1 - it.pop / 0.42), e = k * k, arco = Math.sin(k * Math.PI);
+            if (it.pop <= 0) { B.hide(it.fi); for (let j = 0; j < 5; j++) g.fx.sparkle(p.x, p.y + 1.0, p.z, j % 2 ? 0xffffff : this.blobFx.color, 1.6); }
+            else B.set(it.fi, it.x + (p.x - it.x) * e, it.cy + (p.y + 1.0 - it.cy) * e + arco * 0.7, it.z + (p.z - it.z) * e, it.rotY + k * 9, Math.max(0.01, (1 + arco * 0.3) * (1 - e * 0.85)), t, it.ph, camQ);
           }
           continue;
         }
-        it.rotY += dt * 1.4;
+        it.rotY += dt * 0.9;
         const px = p.x - it.x, pz = p.z - it.z, d2 = px * px + pz * pz;
-        // al acercarse el jugador la fruta se agranda un poco y suelta algún destello discreto
+        // al acercarse el jugador el Blob crece un poco y late (halo, anillo y motas reaccionan en la GPU)
         const near = d2 < 49 ? 1 - Math.sqrt(d2) / 7 : 0;
-        B.set(it.fi, it.x, it.y + Math.sin(t * 2.2 + it.ph) * 0.12 + near * 0.08, it.z, it.rotY, 1 + near * 0.12, t, it.ph, camQ);
-        if (near > 0 && Math.random() < dt * 1.2) g.fx.sparkle(it.x + (Math.random() - 0.5) * 0.6, it.y + (Math.random() - 0.2) * 0.6, it.z + (Math.random() - 0.5) * 0.6, this.fInfo.glow, 1);
+        B.set(it.fi, it.x, it.y + blobBob(t, it.ph) + near * 0.08, it.z, it.rotY, 1 + near * (0.1 + 0.05 * Math.sin(t * 7)), t, it.ph, camQ);
         if (!playing) continue;
         const dx = p.x - it.x, dz = p.z - it.z, dy = p.y + 0.9 - it.y;
         if (dx * dx + dz * dz < 1.5 && Math.abs(dy) < 1.7) this.collect(it);
@@ -409,6 +420,7 @@ export class CampFireRuntime {
       if (dx * dx + dz * dz < (it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < 1.7 && !(it.kind === 'medal' && g.guard && g.guard.blocked())) this.collect(it);
     }
     B.commit();
+    if (this.blobFx) this.blobFx.update(dt, t, p, g.camera);
     // troncos flotantes
     for (const L of this.logs) {
       const nx = L.cx + Math.sin(t * L.sp + L.ph) * L.amp;
@@ -471,9 +483,13 @@ export class CampFireRuntime {
   collect(it) {
     const g = this.g;
     it.taken = true;
-    it.pop = 0.35;
+    it.pop = it.fi !== undefined ? 0.42 : 0.35;
     const { x, y, z } = it;
-    for (let i = 0; i < 8; i++) g.fx.sparkle(x, y, z, it.kind === 'medal' ? (it.egg ? it.egg.neon : 0x7ae0ff) : this.fInfo.glow, 3);
+    if (it.fi !== undefined) {
+      it.cy = y + blobBob(this.t, it.ph);
+      this.blobFx.take(it, it.cy);
+    }
+    for (let i = 0; i < 8; i++) g.fx.sparkle(x, y, z, it.kind === 'medal' ? (it.egg ? it.egg.neon : 0x7ae0ff) : this.blobFx.color, 3);
     if (it.kind === 'medal') {
       this.medals++;
       g.addScore(250);
@@ -483,7 +499,7 @@ export class CampFireRuntime {
     } else {
       this.got++;
       g.addScore(10);
-      audio.tone(880 + (this.got % 5) * 90, 0.09, 'triangle', 0.07, 1320);
+      audio.sfx('blob');
       if (this.got === this.totalCones) {
         g.addScore(500);
         ui.banner('good', `✨ ¡Todas las ${this.fInfo.plural}!`, '+500 puntos de bonus');
@@ -498,6 +514,7 @@ export class CampFireRuntime {
     for (const s of [...this.logs.map((L) => L.solid), ...this.solids]) { const i = W.dynSolids.indexOf(s); if (i >= 0) W.dynSolids.splice(i, 1); }
     for (const n of this.neon || []) { n.halo.geometry.dispose(); n.wide.geometry.dispose(); n.floor.geometry.dispose(); }
     for (const m of this.throneMats) m.dispose();
+    if (this.blobFx) this.blobFx.dispose();
     if (this.group.parent) this.group.parent.remove(this.group);
     if (this.seeOn && !this.g.boss) SEE.uSeeOn.value = 0;
     if (this.el) this.el.style.display = 'none';

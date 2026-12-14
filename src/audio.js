@@ -66,10 +66,12 @@ function osc({ f0 = 440, f1 = f0, dur = 0.4, type = 'sine', vol = 0.2, attack = 
   g.gain.exponentialRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
 }
+let blobN = 0;
 const SFX = {
   rumble: () => { noise({ dur: 1.4, f0: 160, f1: 60, vol: 0.55, attack: 0.25 }); osc({ f0: 55, f1: 38, dur: 1.4, vol: 0.25, attack: 0.3 }); },
   // rugido grave de la bestia de magma (Volcán)
   roar: () => { noise({ dur: 1.1, f0: 420, f1: 110, type: 'bandpass', q: 1.4, vol: 0.6, attack: 0.08 }); osc({ f0: 130, f1: 55, dur: 1.1, type: 'sawtooth', vol: 0.22, attack: 0.1 }); osc({ f0: 97, f1: 44, dur: 1.2, type: 'sawtooth', vol: 0.18, attack: 0.15 }); },
+  blob: () => { const f = 880 * [1, 1.122, 1.26, 1.498, 1.682][blobN++ % 5]; osc({ f0: f, dur: 0.16, type: 'triangle', vol: 0.16, attack: 0.004 }); osc({ f0: f * 1.5, f1: f * 2, dur: 0.28, vol: 0.13, attack: 0.004, delay: 0.06 }); noise({ dur: 0.18, f0: 6500, f1: 3500, type: 'highpass', vol: 0.05 }); },
   eruption: () => { noise({ dur: 0.9, f0: 300, f1: 2200, type: 'bandpass', q: 0.7, vol: 0.5, attack: 0.03 }); noise({ dur: 1.2, f0: 120, f1: 50, vol: 0.5 }); },
   hiss: () => noise({ dur: 1.3, f0: 3500, f1: 1200, type: 'highpass', vol: 0.18, attack: 0.08 }),
   lava: () => { noise({ dur: 1.6, f0: 260, f1: 90, q: 3, vol: 0.4, attack: 0.1 }); for (let i = 0; i < 6; i++) noise({ dur: 0.08, f0: 900, f1: 500, type: 'bandpass', q: 4, vol: 0.2, delay: 0.15 + i * 0.2 * Math.random() + i * 0.1 }); },
