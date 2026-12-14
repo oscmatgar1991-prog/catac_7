@@ -548,7 +548,7 @@ class LongAtk extends Attack {
       const px = lerp(from.x, to.x, lk) + nx * wob, pz = lerp(from.z, to.z, lk) + nz * wob;
       b.facing = Math.atan2(px - b.pos.x, pz - b.pos.z);
       b.pos.x = px; b.pos.z = pz;
-      b.anim.dy = (c.cloudH - b.S.fly) * Math.sin(lk * Math.PI) * 0.8;
+      b.anim.dy = (c.cloudH - 1.4) * Math.sin(lk * Math.PI) * 0.8; // metros que sube sobre su vuelo
       b.anim.rx = -0.25 * Math.cos(lk * Math.PI * 2);
       if (lk > 0.82 && !to.visited) this.passCloud(to);
     } else {

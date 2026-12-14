@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LongRig } from './longrig.js';
 import { clamp, damp, TAU } from './utils.js';
 import { loadGLB, cachedGLB, normalizeModel, prepareMeshes, measure } from './glb.js';
 import { bossScale, ALLY_SCALE, modelUrl } from './scale.js';
@@ -449,6 +450,8 @@ export class BossBase {
     this.flyHeight = this.model.flies ? (this.S.fly ?? 5.5) : 0;
     this.pos = new THREE.Vector3(arena.x, this.groundY(arena.x, arena.z) + this.flyHeight, arena.z - arena.r * 0.6);
     this.facing = 0;
+    // LONG: dragón animado en vivo (src/longrig.js) en lugar de clips
+    this.rigVivo = kind === 'long' && this.model.source === 'glb' ? LongRig.crear(this) : null;
     this.hpMax = flavor.hpMax || 100;
     this.hp = this.hpMax;
     this.phase = 1;
@@ -550,6 +553,7 @@ export class BossBase {
   }
 
   updateAnim(dt) {
+    if (this.rigVivo) { this.hitAnimT = Math.max(0, this.hitAnimT - dt); const d = this.facing - (this.prevFacing ?? this.facing); this.prevFacing = this.facing; this.turnRate = dt > 0 ? Math.atan2(Math.sin(d), Math.cos(d)) / dt : 0; this.rigVivo.update(dt); return; }
     if (!this.mx) return;
     this.hitAnimT = Math.max(0, this.hitAnimT - dt);
     const s = this.state, sp = 0.85 + (this.phase - 1) * 0.15;
@@ -735,7 +739,7 @@ export class BossBase {
     this.hitFlash = Math.max(0, this.hitFlash - dt * 3);
     this.poise = Math.max(0, this.poise - dt * 8);
     this.guardCd -= dt; this.blockFxT -= dt;
-    this.phaseGlow = damp(this.phaseGlow, this.phase === 3 ? 0.5 : this.phase === 2 ? 0.25 : 0, 2, dt);
+    this.phaseGlow = damp(this.phaseGlow, this.rigVivo && this.state === 'dead' ? 0 : this.phase === 3 ? 0.5 : this.phase === 2 ? 0.25 : 0, 2, dt);
     if (this.state !== 'dead' && this.phase >= 2 && Math.random() < dt * (this.phase === 3 ? 14 : 5)) { // aura de furia
       const a = Math.random() * TAU, r = this.S.radius * rnd(0.6, 1.1);
       this.ctx.fx.sparkle(this.pos.x + Math.cos(a) * r, this.pos.y + rnd(0.2, this.S.height), this.pos.z + Math.sin(a) * r, this.color, this.phase === 3 ? 2.2 : 1.4);
@@ -745,6 +749,7 @@ export class BossBase {
 
     if (this.state === 'dead') {
       this.deathT += dt;
+      if (this.rigVivo) { this.ringMesh.visible = false; this.arrowMesh.visible = false; this.tintMats(); return; }
       this.model.root.position.y = this.groundY(this.pos.x, this.pos.z) + this.flyHeight * Math.max(0, 1 - this.deathT * 0.8) - Math.min(this.S.height * 0.4, this.deathT * this.S.height * 0.18);
       if (!this.mx) this.model.root.rotation.z = Math.min(1.1, this.deathT * 0.9); // con esqueleto lo hace la animación 'death'
       this.ringMesh.visible = false;
@@ -920,6 +925,7 @@ export class BossBase {
 
   syncTransform() {
     const gy = this.groundY(this.pos.x, this.pos.z) + this.flyHeight - (this.riseY || 0); // riseY: entrada desde abajo (arena de Apocalia)
+    if (this.rigVivo) { this.tintMats(); return; } // la posición y la postura las pone el rig (updateAnim)
     this.model.root.position.set(this.pos.x, gy, this.pos.z);
     this.model.root.rotation.y = this.facing;
     // REACCIÓN AL IMPACTO (skills/impactfx.js): retrocede en la dirección del golpe y se echa hacia atrás un instante
@@ -939,14 +945,7 @@ export class BossBase {
       const raise = this.state === 'tg_slam' || this.state === 'slam' ? -2.2 : this.state === 'charge' ? -0.6 : -0.2;
       limb.sh.rotation.x = damp(limb.sh.rotation.x, raise, 8, 0.016);
     }
-    for (const mesh of this.model.mats || []) {
-      mesh.emissive = mesh.emissive || new THREE.Color(0);
-      // destello rojo al recibir daño + brillo de su color según la fase + blanco al aturdirse / azul al cubrirse
-      const g = this.phaseGlow * (0.75 + 0.25 * Math.sin(this.t * 5)), c = this.glowCol;
-      const st = this.state === 'stagger' ? Math.max(0, 0.6 - this.stateT) : 0, gd = this.state === 'guard' ? 0.12 : 0;
-      mesh.emissive.setRGB(this.hitFlash + c.r * g + st, this.hitFlash * 0.3 + c.g * g + st + gd * 0.6, c.b * g + st + gd);
-      mesh.emissiveIntensity = 1;
-    }
+    this.tintMats();
     if (this.model.wings) { // FÉNIX: aleteo (más rápido al cargar y atacar), cola ondulante y llamas que parpadean
       const fast = this.state === 'charge' || this.state === 'tg_charge' || this.state === 'slam' || this.state === 'tg_slam' || (this.sig && this.sig.flap);
       const rate = this.state === 'dead' ? 0.5 : fast ? 9 : 4.2, amp = fast ? 0.75 : 0.5, ph = this.t * rate;
@@ -969,6 +968,18 @@ export class BossBase {
         sg.position.set(Math.cos(a) * 1.5, 1.8 + Math.sin(this.t + i * 2) * 0.5, Math.sin(a) * 1.5);
         sg.rotation.y += 0.04;
       });
+    }
+  }
+
+  // destellos del cuerpo: daño, furia de la fase, aturdimiento y defensa
+  tintMats() {
+    for (const mesh of this.model.mats || []) {
+      mesh.emissive = mesh.emissive || new THREE.Color(0);
+      // destello rojo al recibir daño + brillo de su color según la fase + blanco al aturdirse / azul al cubrirse
+      const g = this.phaseGlow * (0.75 + 0.25 * Math.sin(this.t * 5)), c = this.glowCol;
+      const st = this.state === 'stagger' ? Math.max(0, 0.6 - this.stateT) : 0, gd = this.state === 'guard' ? 0.12 : 0;
+      mesh.emissive.setRGB(this.hitFlash + c.r * g + st, this.hitFlash * 0.3 + c.g * g + st + gd * 0.6, c.b * g + st + gd);
+      mesh.emissiveIntensity = 1;
     }
   }
 
