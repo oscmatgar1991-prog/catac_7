@@ -109,7 +109,7 @@ const TYPES = {
   zeppelin: {
     kind: 'ship', aligned: true, yawFix: Math.PI / 2,   // la proa del modelo mira a -x: se gira hacia +z
     label: 'zeppelin', icon: '🎈', model: 'zeppelin', len: 12, hideRider: true,
-    maxF: 19, maxR: 6, accel: 5, brake: 9, steer: 0.75, climb: 7, ceil: 72, strafe: 6,
+    maxF: 19, maxR: 6, accel: 5, brake: 9, steer: 0.75, climb: 7, ceil: 72, soft: true, strafe: 6,
     vyDamp: 1.4, tilt: 0.45, lean: 0.35,
     spin: 'helice', bob: 0.14, chimney: [0, 0.33, -0.26], bulk: { w: 0.24, l: 0.64, h: 0.4 },
     seat: [0, 0.2, 0.2],
@@ -441,7 +441,9 @@ export class Vehicle {
     else if (lift < 0.5) vyT = -5 * (1 - lift * 2) + (up ? 1 : 0);
     else vyT = ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb * lift;
     if (!this.onGround && !up && !down && lift >= 0.5) vyT = -0.3;
-    this.vy = damp(this.vy, vyT, this.onGround ? 8 : 2.4, dt);
+    // ATERRIZAJE (Shift): el descenso se frena cerca del suelo para posarse sin golpe; al soltar se corta enseguida
+    if (down && !this.onGround) vyT = Math.max(vyT, -(1 + alt * 0.6));
+    this.vy = damp(this.vy, vyT, this.onGround ? 8 : driving && !down && this.vy < -0.5 ? 6 : 2.4, dt);
     this.vf = s;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), ox = this.pos.x, oz = this.pos.z;
     this.vx = sy * s; this.vz = cy * s;
@@ -493,8 +495,10 @@ export class Vehicle {
     const hl = this.L * 0.4, ref = this.pos.y;
     const g = Math.max(-1, this.groundY(this.pos.x, this.pos.z, ref), this.groundY(this.pos.x + sy * hl, this.pos.z + cy * hl, ref), this.groundY(this.pos.x - sy * hl, this.pos.z - cy * hl, ref));
     const alt = this.pos.y - g;
-    const vyT = driving ? ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb : (alt > 0.15 ? -4 : 0);
-    this.vy = damp(this.vy, vyT, T.vyDamp ?? 3, dt);
+    let vyT = driving ? ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb : (alt > 0.15 ? -4 : 0);
+    // zeppelin (T.soft): se posa sin golpe al acercarse al suelo y deja de bajar en cuanto se suelta Shift
+    if (T.soft && driving && down && !up) vyT = Math.max(vyT, -(1 + alt * 0.5));
+    this.vy = damp(this.vy, vyT, T.soft && driving && !down && this.vy < -0.5 ? 6 : T.vyDamp ?? 3, dt);
     this.pos.y += this.vy * dt;
     if (this.pos.y > g + T.ceil) { this.pos.y = g + T.ceil; this.vy = Math.min(this.vy, 0); }
     if (this.pos.y <= g) {
@@ -789,7 +793,7 @@ export class Vehicles {
   prompt(KEY) {
     if (this.driving) {
       const v = this.driving;
-      return IS_TOUCH ? null : `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : v.T.kind === 'plane' ? ' · Espacio subir · Mayús bajar' : v.T.kind === 'ship' ? ' · Espacio subir · Mayús bajar · Q/F de lado' : ''}`;
+      return IS_TOUCH ? null : `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : v.T.kind === 'plane' ? ' · Espacio subir · Shift bajar y aterrizar' : v.T.kind === 'ship' ? ` · Espacio subir · ${v.T.soft ? 'Shift bajar y aterrizar' : 'Mayús bajar'} · Q/F de lado` : ''}`;
     }
     const v = this.nearest();
     return v && !IS_TOUCH ? `${KEY('E', v.T.icon)} PULSA E PARA CONDUCIR · ${v.T.label}` : null; // en táctil: botón propio
