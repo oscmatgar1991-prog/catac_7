@@ -163,6 +163,7 @@ export function placeNuevos3D(K, sc, scenario, scene) {
 }
 
 /* ---- el plan de cada mundo ---- */
+const ZEPPELIN = { x: -51, z: -19, ry: Math.PI / 2 };   // pradera despejada al oeste del pueblo, sin tapar la escalera
 const PLANS = {
   // APOCALIA: la nave espacial aterrizada en una plataforma llana, bien a la vista desde el camino al refugio
   extreme: {
@@ -179,6 +180,12 @@ const PLANS = {
       apocaliaPad(K, sc, scene, spot, placed, p);
       apocaliaBases(K, sc, scene, spot, placed, p);
     },
+  },
+  // CAMP FIRE: el ZEPPELIN espera posado en una explanada despejada (vehicles.js, tipo 'zeppelin'; se pilota como la nave).
+  // No añade ni mueve nada más del mundo: solo registra el vehículo.
+  campfire: {
+    need: ['zeppelin'],
+    run({ sc }) { sc.vehicles = [...(sc.vehicles || []), { type: 'zeppelin', x: ZEPPELIN.x, z: ZEPPELIN.z, ry: ZEPPELIN.ry }]; },
   },
   // HURRICANE: pista de despegue de la avioneta (franja asfaltada con marcas, sin árboles ni sólidos en su corredor)
   hurricane: {

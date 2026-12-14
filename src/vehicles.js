@@ -104,6 +104,18 @@ const TYPES = {
     recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
     cam: { dist: 16, pitch: 0.3, aim: 1.8 },
   },
+  // ZEPPELIN (ZEPPELIN.glb) en Camp Fire: vuela con el mismo sistema que la nave espacial (kind 'ship'), pero pesado y suave.
+  //   spin: nodo que gira (hélice) · bob: se mece en el aire · bulk: barquilla contra la que choca el jugador a pie
+  zeppelin: {
+    kind: 'ship', aligned: true, yawFix: Math.PI / 2,   // la proa del modelo mira a -x: se gira hacia +z
+    label: 'zeppelin', icon: '🎈', model: 'zeppelin', len: 12, hideRider: true,
+    maxF: 19, maxR: 6, accel: 5, brake: 9, steer: 0.75, climb: 7, ceil: 72, strafe: 6,
+    vyDamp: 1.4, tilt: 0.45, lean: 0.35,
+    spin: 'helice', bob: 0.14, chimney: [0, 0.33, -0.26], bulk: { w: 0.24, l: 0.64, h: 0.4 },
+    seat: [0, 0.2, 0.2],
+    recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
+    cam: { dist: 23, pitch: 0.24, aim: 4.5 },
+  },
   boat: {
     kind: 'boat',
     label: 'lancha', icon: '🚤', model: 'lancha', len: 3.4, aligned: true, flip: true,   // flip: la proa en punta mira hacia donde avanza
@@ -217,6 +229,7 @@ export class Vehicle {
     if (T.wheelset) { this.buildWheels(m, T.wheelset, k); if (this.lift) { inner.position.y += this.lift * k; this.H += this.lift * k; } }
     inner.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.body = new THREE.Group(); this.body.add(inner);
+    this.spinner = T.spin ? inner.getObjectByName(T.spin) : null; this.spinSpeed = 0; this.bob = 0; this.smokeT = 0;
     this.group.add(this.body);
     this.seatLocal = new THREE.Vector3(T.seat[0] * this.W, T.seat[1] * this.H, T.seat[2] * this.L);
     // en los aparatos que vuelan el radio de choque es el del fuselaje, no el de las alas: no se enganchan con todo
@@ -293,7 +306,27 @@ export class Vehicle {
     if (!driving && this.canAnchor()) this.anchor(dt);
     else if (this.T.kind === 'car') this.updateCar(dt, inp, driving); else if (this.T.kind === 'plane') this.updatePlane(dt, inp, driving); else if (this.T.kind === 'ship') this.updateShip(dt, inp, driving); else this.updateBoat(dt, inp, driving);
     if (this.wheels) this.updateWheels(dt, driving, inp);
+    if (this.spinner) this.updateDetails(dt, driving);
     this.applyTransform(dt);
+  }
+
+  // hélice, vaivén en el aire y humo de la chimenea (solo los aparatos que lo definen: zeppelin)
+  updateDetails(dt, driving) {
+    const T = this.T, t = performance.now() / 1000, flying = this.pos.y - this.groundY(this.pos.x, this.pos.z, this.pos.y) > 0.3;
+    if (this.spinner) {
+      this.spinSpeed = damp(this.spinSpeed, driving ? 9 + Math.abs(this.vf || 0) * 0.9 : flying ? 5 : 0.7, 1.6, dt);
+      this.spinner.rotation.x += this.spinSpeed * dt;
+    }
+    if (T.bob) {
+      this.bob = damp(this.bob, flying ? Math.sin(t * 1.15) * T.bob : 0, 2.5, dt);
+      this.body.rotation.z = damp(this.body.rotation.z, flying ? Math.sin(t * 0.73) * 0.018 : 0, 2.5, dt);
+    }
+    if (T.chimney && (driving || flying) && (this.smokeT -= dt) <= 0) {
+      this.smokeT = 0.22;
+      this.group.updateMatrixWorld(true);
+      const p = tmpV.set(T.chimney[0] * this.L, T.chimney[1] * this.L, T.chimney[2] * this.L).applyMatrix4(this.group.matrixWorld);
+      this.sys.game.fx && this.sys.game.fx.dustPuff(p.x, p.y, p.z, 0.45);
+    }
   }
 
   /* ---------------- COCHE ---------------- */
@@ -461,7 +494,7 @@ export class Vehicle {
     const g = Math.max(-1, this.groundY(this.pos.x, this.pos.z, ref), this.groundY(this.pos.x + sy * hl, this.pos.z + cy * hl, ref), this.groundY(this.pos.x - sy * hl, this.pos.z - cy * hl, ref));
     const alt = this.pos.y - g;
     const vyT = driving ? ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb : (alt > 0.15 ? -4 : 0);
-    this.vy = damp(this.vy, vyT, 3, dt);
+    this.vy = damp(this.vy, vyT, T.vyDamp ?? 3, dt);
     this.pos.y += this.vy * dt;
     if (this.pos.y > g + T.ceil) { this.pos.y = g + T.ceil; this.vy = Math.min(this.vy, 0); }
     if (this.pos.y <= g) {
@@ -470,8 +503,8 @@ export class Vehicle {
     }
     this.onGround = this.pos.y - g < 0.12;
     if (this.onGround && !driving) { this.vf = 0; }
-    const tp = -clamp(this.vy / T.climb, -1, 1) * 0.22 + clamp(s / T.maxF, -0.3, 1) * 0.1;
-    const tr = this.onGround ? 0 : clamp(-this.yawVel * 0.55, -0.6, 0.6);
+    const tp = (-clamp(this.vy / T.climb, -1, 1) * 0.22 + clamp(s / T.maxF, -0.3, 1) * 0.1) * (T.tilt ?? 1);
+    const tr = this.onGround ? 0 : clamp(-this.yawVel * 0.55, -0.6, 0.6) * (T.lean ?? 1);
     this.pitch = damp(this.pitch, this.onGround ? 0 : tp, 3.5, dt); this.roll = damp(this.roll, tr, 3.5, dt);
     this.air = !this.onGround;
     // polvo del propulsor al volar bajo
@@ -667,7 +700,7 @@ export class Vehicle {
     const g = this.group;
     g.position.set(this.pos.x, this.pos.y + (this.T.kind === 'car' ? 0.02 : 0), this.pos.z);
     g.rotation.set(this.pitch, this.yaw, this.roll);
-    if (this.body) this.body.position.y = this.T.kind === 'car' ? this.susp : 0;
+    if (this.body) this.body.position.y = this.T.kind === 'car' ? this.susp : this.bob || 0;
   }
   // posición del asiento en el mundo
   seatWorld(out) {
@@ -867,10 +900,22 @@ export class Vehicles {
       v.group.visible = !hide; if (v.wake) v.wake.visible = !hide;
       if (hide) { if (v.beacon) v.beacon.visible = false; v.shield.visible = false; continue; }
       v.update(dt, inp, v === this.driving);
+      if (v.T.bulk && !this.driving) this.blockPlayer(v);
       v.updateShield(dt, t);
       v.updateBeacon(v === this.driving, t, g.camera);
     }
     if (this.driving) this.seatRider(dt);
+  }
+  // el héroe a pie no atraviesa la barquilla de un aparato grande aparcado (caja girada con él)
+  blockPlayer(v) {
+    const p = this.game.player, B = v.T.bulk;
+    if (!v.ready || p.locked || p.scripted || p.fly || p.pos.y > v.pos.y + v.L * B.h * 0.6 || p.pos.y + p.H < v.pos.y) return;
+    const s = Math.sin(v.yaw), c = Math.cos(v.yaw), dx = p.pos.x - v.pos.x, dz = p.pos.z - v.pos.z;
+    const lz = dx * s + dz * c, lx = dx * c - dz * s, hw = v.L * B.w * 0.5 + 0.35, hl = v.L * B.l * 0.5 + 0.35;
+    if (Math.abs(lx) >= hw || Math.abs(lz) >= hl) return;
+    const ox = hw - Math.abs(lx), oz = hl - Math.abs(lz);
+    const nx = ox < oz ? Math.sign(lx || 1) * hw : lx, nz = ox < oz ? lz : Math.sign(lz || 1) * hl;
+    p.pos.x = v.pos.x + nx * c + nz * s; p.pos.z = v.pos.z - nx * s + nz * c;
   }
   // el héroe en el asiento, sentado y con las manos al manillar / volante
   seatRider(dt) {

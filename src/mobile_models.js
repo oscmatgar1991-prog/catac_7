@@ -20,6 +20,7 @@ export const MOBILE_MODELS = new Set([
  "props/arbol_otono.glb",
  "props/casa_nieve.glb",
  "props/jeti_rig.glb",
+ "props/mundos/zeppelin.glb",
  "props/mundos/casa_tierra.glb",
  "props/mundos/catedral.glb",
  "props/mundos/coral_agua.glb",
