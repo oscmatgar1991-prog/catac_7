@@ -4,6 +4,7 @@ import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
 import { propModel, propModelRig } from './props.js';
 import { devorador } from './devorador.js';
+import { terraGolem } from './terragolem.js';
 
 // MODELOS DE LOS EVENTOS (carpeta MUNDOS: AGUA_SALPICADURA, CARAMBANO, FALLA_TECTONICA). Si aún no han cargado, se usa
 // la geometría de reserva de cada evento. Las copias comparten geometría y materiales (no se liberan al terminar).
@@ -1569,7 +1570,7 @@ export function createEventos(scenario, ctx) {
     case 'sandstorm': return juntos([new PlantasRodadoras(ctx), new FlorDepredadora(ctx)]);
     case 'campfire': return juntos([new CaidaTroncos(ctx), new SetasExplosivas(ctx)]);
     case 'ice': return juntos([new BolaNieve(ctx), new Carambanos(ctx)]);
-    case 'quake': return new GrietaSismica(ctx);
+    case 'quake': { const Golem = terraGolem(Base), grieta = new GrietaSismica(ctx); return juntos([grieta, new Golem(ctx, grieta)]); }
     case 'extreme': return juntos([new CometaFuego(ctx), new LlamasApocalipsis(ctx)]);
     default: return null;
   }

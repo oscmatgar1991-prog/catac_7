@@ -221,7 +221,7 @@ export class Soldier {
   useModel(name, h = 1.4, opts = {}) {
     this.mbDown = opts.down ?? 1.2;
     this.mbArma = opts.arma; // 'L': lleva el arma en la izquierda (soldado orco): ese brazo hace el golpe
-    this.mbK = ['jefe_fuego', 'jefe_roca', 'jefe_hurricane', 'tortuga_arena'].includes(name) ? 0.5 : 1; // golems de brazos enormes: levantan menos para no deformarse
+    this.mbK = ['soldado_camp', 'jefe_fuego', 'jefe_roca', 'jefe_hurricane', 'tortuga_arena'].includes(name) ? 0.5 : 1; // golems de brazos enormes: levantan menos para no deformarse
     const rigM = propModelRig(name);
     let hasRig = false;
     if (rigM) rigM.traverse((o) => { if (o.isSkinnedMesh) hasRig = true; });
@@ -242,7 +242,8 @@ export class Soldier {
     this.glbM = m;
     if (hasRig) {
       const MB = {};
-      m.traverse((o) => { if (o.isBone) { MB[o.name] = o; o.userData.q0 = o.quaternion.clone(); } });
+      // (algunos esqueletos de Tripo no marcan como hueso los nodos de brazo y muslo: se animan igual, mueven a sus hijos)
+      m.traverse((o) => { if (o.isBone || /^[LR]_(Upperarm|Forearm|Thigh|Calf)$/.test(o.name)) { MB[o.name] = o; o.userData.q0 = o.quaternion.clone(); } });
       // dos convenciones de nombres: la de Tripo (L_Upperarm…) y la del auto-rig del proyecto (upper_arm_L…)
       const pick = (a, b) => MB[a] || MB[b];
       const map = { uaL: pick('L_Upperarm', 'upper_arm_L'), uaR: pick('R_Upperarm', 'upper_arm_R'), faL: pick('L_Forearm', 'forearm_L'), faR: pick('R_Forearm', 'forearm_R'),

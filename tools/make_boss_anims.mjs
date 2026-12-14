@@ -59,7 +59,8 @@ function makeClip(name, duration, pose) {
     const p = pose(t);
     for (const [b, e] of Object.entries(p.bones)) {
       if (!bones[b]) continue;
-      const lk = (isHind(b) ? HIND : isFore(b) ? FORE : isLimb(b) ? LIMB : 1) * (isHoldArm(b) ? HOLDL : 1);
+      const lk = (isHind(b) ? HIND : isFore(b) ? FORE : isLimb(b) ? LIMB : 1) * (isHoldArm(b) ? HOLDL : 1)
+        * (SERP && /^(upper_arm|forearm)/.test(b) ? 0.38 : SERP && b === 'root' ? 0.1 : SERP && /^(spine|chest|neck|head)$/.test(b) ? 0.6 : 1);   // sierpe: brazos con los orbes y torso contenidos
       (rot[b] = rot[b] || new Float32Array((frames + 1) * 4)).set(quat((e[0] || 0) * lk, (e[1] || 0) * lk, (e[2] || 0) * lk), f * 4);
     }
     rootPos.set([base[0] + (p.dx || 0), base[1] + (p.dy || 0), base[2] + (p.dz || 0)], f * 3);
@@ -133,9 +134,24 @@ const move = (name, dur, k, charge = 0) => makeClip(name, dur, (t) => {
     TENT ? tail(t, 0.35 * k, 2, 0.2 * k) : tail(t, 0.25 * (0.6 + k * 0.5), 2, 0.1 * k),
   ) };
 });
-move('walk', 1.3, 1);
-move('run', 0.75, 1.7);
-move('charge', 0.6, 1.9, 1);
+// SIERPE: se desliza con una onda que sube desde la punta de la cola hasta las caderas; el torso va erguido y estable
+const serpMove = (name, dur, k, charge = 0) => makeClip(name, dur, (t) => {
+  const a = t * TAU, o = {};
+  TG.forEach((names) => names.forEach((b, i) => {
+    const u = i / (names.length - 1), ph = a + i * 0.75;   // fase creciente hacia la punta: la onda viaja hacia el torso
+    o[b] = [0, S(ph) * (0.035 + 0.14 * u) * k, 0];
+  }));
+  return { dy: 0.004 * S(a * 2) * k, bones: merge(o, {
+    spine: [0.03 * k + 0.16 * charge, S(a) * 0.035, 0], chest: [0.02 * charge, -S(a) * 0.03, 0], head: [-0.03 * k + 0.06 * charge, -S(a) * 0.01, 0],
+    upper_arm_L: [S(a) * 0.07 - 0.25 * charge, 0, -0.04], upper_arm_R: [-S(a) * 0.07 - 0.25 * charge, 0, 0.04], forearm_L: [-0.08 * k, 0, 0], forearm_R: [-0.08 * k, 0, 0],
+  }) };
+});
+if (SERP) { serpMove('walk', 1.6, 1); serpMove('run', 1.0, 1.35); serpMove('charge', 0.7, 1.5, 1); }
+else {
+  move('walk', 1.3, 1);
+  move('run', 0.75, 1.7);
+  move('charge', 0.6, 1.9, 1);
+}
 
 
 // GIRO EN EL SITIO (bucle, uno por lado): solo cuadrúpedos. Cabeza y cuello guían, la columna se retuerce y las patas dan pasos pequeños.

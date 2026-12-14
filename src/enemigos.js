@@ -5,7 +5,7 @@
 const ORCO = { soldier: ['soldado', 1.4, { down: 0, arma: 'L' }], boss: ['jefe_orco', 1.4, {}], names: ['Orco', 'Orco jefe'] };
 const CANGREJO = ['cangrejo', 1.2, {}];
 export const EJERCITO = {
-  campfire: { soldier: ['jefe_fuego', 1.4, { down: 0 }], boss: ['jefe_lava', 1.4, {}], names: ['Guerrero de fuego', 'Jefe de lava'] },
+  campfire: { soldier: ['soldado_camp', 1.4, { down: 0 }], boss: ['jefe_lava', 1.4, {}], names: ['Guerrero de fuego', 'Jefe de lava'] },
   quake: ORCO,
   flood: { soldier: CANGREJO, boss: ['jefe_agua', 1.2, {}], names: ['Cangrejo del Kraken', 'Jefe de las aguas'] },
   hurricane: { soldier: CANGREJO, boss: ['jefe_hurricane', 1.2, { down: 0 }], names: ['Cangrejo del Kraken', 'Jefe del huracán'] },

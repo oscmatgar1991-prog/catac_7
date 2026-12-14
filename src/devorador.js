@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { propModel } from './props.js';
+import { propModelRig } from './props.js';
+import { golemBones, poseGolem } from './golemrig.js';
 
 /* ======================================================================
    VOLCÁN · FURIA DEL DEVORADOR DE MAGMA (GOLEM_MAGMA.glb)
    Una bestia que vive en el río de lava de Cenizara. Dura 6 s: el río despierta (0-1), emerge (1-2), carga y
    escupe magma en línea recta (2-4) y se sumerge (4-6). La dirección del aliento se fija al empezar (no persigue):
    se esquiva saliendo de la franja. Un solo golpe, leve, que nunca mata.
-   El modelo no trae esqueleto: se mueve entero (sin deformarlo); la mandíbula es la del propio modelo.
+   Esqueleto propio (tools/rig_golem.mjs): abre y cierra la mandíbula, mueve la cabeza y las patas.
    ====================================================================== */
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -31,7 +32,7 @@ const mat = (fs, extra = {}) => new THREE.ShaderMaterial({
 
 // gólem: copia con material propio; los ojos y las grietas (lo claro de su textura) brillan sin cambiar sus colores
 function makeGolem() {
-  const m = propModel('ev_golem');
+  const m = propModelRig('ev_golem');
   if (!m) return null;
   const mats = [];
   m.traverse((o) => {
@@ -48,7 +49,7 @@ function makeGolem() {
     }
     o.material = c; o.frustumCulled = false; mats.push(c);
   });
-  return { m, mats };
+  return { m, mats, B: golemBones(m) };
 }
 
 export const devorador = (Base) => class DevoradorMagma extends Base {
@@ -193,6 +194,12 @@ export const devorador = (Base) => class DevoradorMagma extends Base {
     e.body.visible = t > 0.9 && t < 5.65;
     const hot = 0.25 + 0.9 * roar + 1.5 * smooth((t - 2) / 0.5) * (1 - smooth((t - 4) / 0.6));
     for (const m of e.golem.mats) m.emissiveIntensity = hot;
+
+    // huesos: la mandíbula se cierra al salir, se abre al rugir, se cierra al cargar y se abre del todo al escupir
+    const jaw = -0.22 * (1 - roar) * (1 - spit) + 0.34 * roar + 0.42 * spit - 0.12 * charge + (spit ? 0.04 * Math.sin(t * 26) * spit : 0);
+    poseGolem(e.golem.B, { t, jaw, head: -0.28 * roar - 0.14 * charge + 0.1 * spit + 0.3 * sink, headY: Math.sin(t * 2.4) * 0.1 * (1 - spit) * (1 - sink),
+      spine: -0.08 * roar + 0.05 * spit, front: -0.45 * (1 - rise) - 0.25 * charge + 0.3 * sink, rear: 0.3 * (1 - rise), curl: 0.1 * spit,
+      walk: (1 - smooth((t - 1.7) / 0.3)) * rise * 0.35 });
 
     // boca en el mundo
     e.root.updateMatrixWorld(true);
