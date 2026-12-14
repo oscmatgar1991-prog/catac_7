@@ -71,7 +71,9 @@ const Q = mul(joints[0].getWorldMatrix(), oldIbm.getElement(0, []));
 const prims = root.listMeshes().flatMap((m) => m.listPrimitives());
 const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
 const world = prims.map((p) => { const a = p.getAttribute('POSITION'); return Array.from({ length: a.getCount() }, (_, i) => { const w = ap(Q, a.getElement(i, [])); for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], w[k]); max[k] = Math.max(max[k], w[k]); } return w; }); });
-const H = max[1] - min[1], C = [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2];
+// CAJA="alto,cx,cy,cz" (opcional): fija la caja de referencia cuando el modelo la cambió (Medusa H4.2: la cola estirada)
+const caja = process.env.CAJA?.split(',').map(Number);
+const H = caja ? caja[0] : max[1] - min[1], C = caja ? caja.slice(1) : [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2];
 
 const byName = Object.fromEntries(joints.map((j) => [j.getName(), j]));
 const ibm = [...Array(joints.length)].map((_, i) => oldIbm.getElement(i, []));

@@ -373,6 +373,7 @@ function glbModel(gltf, S) {
   // SkeletonUtils.clone: copia también el esqueleto (un clone() normal dejaría la malla atada a los huesos del original)
   const model = cloneSkinned(gltf.scene);
   const { root: nroot, naturalH } = normalizeModel(model); // pies en y=0, centrado, altura 1
+  if (S.ejeZ !== undefined) model.position.z = -S.ejeZ; // colas muy largas (Medusa): se centra por el cuerpo, no por la caja
   const root = new THREE.Group();
   const body = new THREE.Group();
   const yawHolder = new THREE.Group();
@@ -928,6 +929,8 @@ export class BossBase {
     this.model.body.position.y = (bob + (this.model.flies ? Math.sin(this.t * 1.4) * 0.3 : 0) + this.anim.dy) * this.dyK + (this.airY || 0) / this.baseScale;
     this.model.body.rotation.x = this.anim.rx - 0.16 * pk;
     this.model.body.rotation.y = this.anim.spin;
+    // los jefes voladores se inclinan hacia el lado al que giran
+    if (this.model.flies) { this.bank = (this.bank || 0) + (-clamp((this.turnRate || 0) * 0.16, -0.3, 0.3) - (this.bank || 0)) * 0.08; this.model.body.rotation.z = this.bank; }
     const windup = this.state === 'tg_charge' || this.state === 'tg_slam';
     const kScale = 1 + (windup ? Math.sin(this.stateT * 14) * 0.04 : 0) + (this.state === 'charge' ? 0.06 : 0);
     const sq = this.punch > 0 ? this.punch * this.punch : 0; // se encoge con el golpe
