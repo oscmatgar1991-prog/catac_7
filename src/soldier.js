@@ -253,7 +253,7 @@ export class Soldier {
         for (const k in MB) MB[k].userData.r0 = MB[k].rotation.clone();
         this.rig.B.hips.add(m); m.position.set(0, -0.62, 0); // va unido a la cadera: sin el balanceo de un cuerpo humano
         this.barH = 1.2 * this.scale;
-      } else if (name === 'ninfa' || name === 'jefe_agua') { // SIN PIERNAS: la ninfa flota; el jefe de las aguas avanza sobre sus tentáculos
+      } else if (name === 'ninfa' || name === 'pulpo') { // SIN PIERNAS: la ninfa flota; el pulpo avanza sobre sus tentáculos
         this.floatB = Object.values(MB).slice(2);
         this.floatY = name === 'ninfa' ? 0.3 : 0;
         this.floatYaw = name === 'ninfa' ? 0 : -Math.PI / 2; // su modelo mira hacia +X
@@ -328,7 +328,7 @@ export class Soldier {
     if (this.mb) this.animateModelRig();
     if (this.floatB) this.animateFloat(k);
   }
-  // sin piernas (ninfa y jefe de las aguas): flotan o se deslizan, embiste al atacar y sus mechones ondean
+  // sin piernas (ninfa y pulpo): flotan o se deslizan, embiste al atacar y sus mechones ondean
   animateFloat(k) {
     const t = this.t, lunge = this.state === 'windup' ? -0.15 * Math.min(1, this.stateT / 0.42) : this.state === 'strike' ? 0.45 * Math.min(1, this.stateT / 0.18) : this.state === 'recover' ? 0.45 * (1 - Math.min(1, this.stateT / 0.35)) : 0;
     this.glbM.position.set(0, -0.74 + this.floatY + Math.sin(t * 2.4) * (this.floatY ? 0.08 : 0.02 + 0.04 * k), lunge);

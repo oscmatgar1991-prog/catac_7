@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fuegoModel } from './fogata.js';
+import { mkGemelas, animaGemelas } from './gemelas.js';
 import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
 import { propModel, propModelRig } from './props.js';
@@ -447,14 +448,6 @@ class RayoPerseguidor extends Base {
 const FLAME_PROFILE = [[0, 0], [0.55, 0.05], [0.8, 0.28], [0.78, 0.55], [0.55, 0.95], [0.3, 1.35], [0.1, 1.75], [0, 2.0]].map(([r, y]) => new THREE.Vector2(r, y));
 const FLAME_GEO = new THREE.LatheGeometry(FLAME_PROFILE, 10); FLAME_GEO.userData.shared = true;
 function mkFlame(h, r) {
-  // LLAMA.glb, el mismo fuego animado que usa Apocalia. La envoltura mide 2 de alto, así que la escala del evento no cambia.
-  const mdl = fuegoModel('ev_llama', 0.1, 0.09);
-  if (mdl) {
-    const g = new THREE.Group();
-    mdl.scale.setScalar(2);
-    g.add(mdl); g.userData.h = h; g.userData.r = r; g.scale.set(r, h / 2, r); g.userData.model = true;
-    return g;
-  }
   const g = new THREE.Group();
   [[0xe8321a, 1, 1], [0xff8f1a, 0.72, 0.8], [0xffe14a, 0.42, 0.55]].forEach(([c, s, hh], i) => {
     const m = new THREE.Mesh(FLAME_GEO, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.96 - i * 0.04 }));
@@ -463,8 +456,17 @@ function mkFlame(h, r) {
   g.userData.h = h; g.userData.r = r; g.scale.set(r, h / 2, r);
   return g;
 }
+// con las gemelas en escena, la llama central es fuego translúcido que se suma a la luz (no las tapa)
+function mkNucleo(h, r) {
+  const g = mkFlame(h, r);
+  g.children.forEach((m, i) => { m.material.blending = THREE.AdditiveBlending; m.material.depthWrite = false; m.material.opacity = [0.16, 0.18, 0.24][i]; });
+  return g;
+}
 class LlamasVolcanicas extends Base {
-  constructor(ctx) { super(ctx, { first: [14, 22], gap: [20, 32] }); }
+  constructor(ctx) {
+    super(ctx, { first: [14, 22], gap: [20, 32] });
+    this.luz = new THREE.PointLight(0xff7a20, 0, 16, 1.6); this.group.add(this.luz); // una sola luz para todo el evento
+  }
   spot(dist, side = 0) { const H = this.hdg, P = this.P; return [P.x + H.x * dist - H.z * side, P.z + H.z * dist + H.x * side]; }
   launch() {
     const p = this.prog, H = this.hdg, P = this.P;
@@ -485,8 +487,12 @@ class LlamasVolcanicas extends Base {
     return { v, t: 0, F };
   }
   tick(e, dt) {
-    e.t += dt; const ctx = this.ctx, P = this.P; let live = false;
+    e.t += dt; const ctx = this.ctx, P = this.P; let live = false, foco = null, brillo = 0;
     for (const f of e.F) {
+      if (f.onda) { // onda de choque de la erupción
+        f.ot += dt; const k = f.ot / 0.5;
+        if (k >= 1) { freeObj(f.onda); f.onda = null; } else { const s = f.hr * (0.6 + 2 * (1 - Math.pow(1 - k, 3))); f.onda.scale.set(s, 1, s); f.onda.userData.setOp(1 - k); live = true; }
+      }
       if (f.ph === 'done') continue;
       live = true;
       if (f.ph === 'wait') {
@@ -505,7 +511,9 @@ class LlamasVolcanicas extends Base {
         f.ringM.userData.setOp(pulse);
         if (Math.random() < 0.4) ctx.fx.ember(f.x + rnd(-0.6, 0.6), gy + 0.1, f.z + rnd(-0.6, 0.6), 0.8);
         if (f.t >= f.warn) {
-          f.fl = mkFlame(f.h, f.r); f.fl.position.set(f.x, gy - 0.1, f.z); this.group.add(f.fl); f.ph = 'live'; f.t = 0; f.hit = false;
+          f.gem = mkGemelas(f.h, f.r); if (f.gem) this.group.add(f.gem.group);
+          f.fl = f.gem ? mkNucleo(f.h, f.r) : mkFlame(f.h, f.r); f.fl.position.set(f.x, gy - 0.1, f.z); this.group.add(f.fl); f.ph = 'live'; f.t = 0; f.hit = false;
+          f.onda = mkShock(0xffa024); f.onda.position.set(f.x, gy + 0.16, f.z); this.group.add(f.onda); f.ot = 0;
           f.glow = mkRing(0xff7a1a, 1); this.group.add(f.glow);
           for (let q = 0; q < 12; q++) ctx.fx.ember(f.x + rnd(-1, 1), gy + 0.2, f.z + rnd(-1, 1), 1.3);
           for (let q = 0; q < 4; q++) ctx.fx.dustPuff(f.x + rnd(-1, 1), gy + 0.2, f.z + rnd(-1, 1), 1.1);
@@ -517,10 +525,13 @@ class LlamasVolcanicas extends Base {
         const grow = Math.min(1, f.t / 0.22), fade = f.t > f.live - 0.35 ? Math.max(0, (f.live - f.t) / 0.35) : 1, fl = 1 + 0.12 * Math.sin(f.t * 22 + f.x);
         f.fl.scale.set(f.r * (1 + 0.08 * Math.sin(f.t * 17)) * fade, f.h / 2 * grow * fl * fade + 0.01, f.r * (1 + 0.08 * Math.cos(f.t * 19)) * fade);
         f.fl.position.set(f.x, gy2 - 0.1, f.z); f.fl.rotation.y += dt * 2;
+        if (f.gem) animaGemelas(f.gem, { x: f.x, z: f.z, t: f.t, live: f.live, ground: (x, z) => this.ground(x, z), P, fx: ctx.fx });
+        const luz = Math.min(1, f.t / 0.2) * fade * (0.85 + 0.15 * Math.sin(f.t * 19));
+        if (luz > brillo) { brillo = luz; foco = [f.x, gy2 + 1.8, f.z]; }
         f.crack.position.set(f.x, gy2 + 0.1, f.z);
         // volumen: la malla da la forma definida y las partículas en capas dan profundidad (base densa, punta suelta, humo, brasas)
         const live2 = fade > 0.3 ? Math.min(1, f.t / 0.3) : 0;
-        for (let q = 0; q < 2; q++) if (Math.random() < 0.8 * live2) ctx.fx.flame(f.x + rnd(-f.r, f.r) * 0.5, gy2 + rnd(0, f.h * 0.75), f.z + rnd(-f.r, f.r) * 0.5, 0.8 * (f.h / 3.4 + 0.5) * fade, f.r * 0.5);
+        for (let q = 0; q < (f.gem ? 1 : 2); q++) if (Math.random() < (f.gem ? 0.25 : 0.8) * live2) ctx.fx.flame(f.x + rnd(-f.r, f.r) * 0.5, gy2 + rnd(0, f.h * 0.75), f.z + rnd(-f.r, f.r) * 0.5, 0.8 * (f.h / 3.4 + 0.5) * fade, f.r * 0.5);
         if (Math.random() < 0.5) ctx.fx.ember(f.x, gy2 + rnd(0.5, f.h * 0.8), f.z, 0.9);
         if (Math.random() < 0.22) ctx.fx.smokePuff(f.x, gy2 + f.h * 0.9, f.z, 0.9, 0x3a2a22);
         if (f.glow) { f.glow.position.set(f.x, gy2 + 0.15, f.z); const gk = (0.8 + 0.2 * Math.sin(f.t * 17 + f.x)) * fade; f.glow.userData.setOp(gk); f.glow.scale.set(f.hr * 1.5, 1, f.hr * 1.5); }
@@ -531,9 +542,11 @@ class LlamasVolcanicas extends Base {
           const r = this.strikeAt(f.x, f.z, f.hr, 9, '🔥 ¡Te quemas!', 'Salta, aléjate o usa el escudo cuando brillen las grietas');
           if (r === 'hit') e.burn = 2.2;
         }
-        if (f.t >= f.live) { freeObj(f.fl); freeObj(f.crack); if (f.glow) freeObj(f.glow); f.glow = null; f.ph = 'done'; for (let q = 0; q < 3; q++) ctx.fx.smokePuff(f.x, this.ground(f.x, f.z) + 1 + q * 0.8, f.z, 1.2, 0x2a2420); }
+        if (f.t >= f.live) { freeObj(f.fl); if (f.gem) freeObj(f.gem.group); f.gem = null; freeObj(f.crack); if (f.glow) freeObj(f.glow); f.glow = null; f.ph = 'done'; for (let q = 0; q < 3; q++) ctx.fx.smokePuff(f.x, this.ground(f.x, f.z) + 1 + q * 0.8, f.z, 1.2, 0x2a2420); }
       }
     }
+    if (foco) this.luz.position.set(...foco);
+    this.luz.intensity = brillo * 9;
     // animación de quemadura: el héroe humea y prende unos segundos (el escudo la apaga)
     if (e.burn > 0) {
       e.burn -= dt;
@@ -542,7 +555,10 @@ class LlamasVolcanicas extends Base {
     }
     return !live && !(e.burn > 0);
   }
-  kill(e) { for (const f of e.F) { if (f.fl) freeObj(f.fl); if (f.crack) freeObj(f.crack); if (f.glow) freeObj(f.glow); f.fl = f.crack = f.glow = null; f.ph = 'done'; } }
+  kill(e) {
+    if (this.luz) this.luz.intensity = 0;
+    for (const f of e.F) { for (const o of [f.fl, f.crack, f.glow, f.onda, f.gem && f.gem.group]) if (o) freeObj(o); f.fl = f.crack = f.glow = f.onda = f.gem = null; f.ph = 'done'; }
+  }
 }
 
 /* ---------------------------------------------------------------------- */
