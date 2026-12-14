@@ -180,6 +180,8 @@ export function build(K, { scene }) {
     if (rng.chance(0.12) && Math.hypot(jx - PLAZA.x, jz - PLAZA.z) > 17) K.site('road', jx, jz, rng.chance(0.5) ? 0 : Math.PI / 2);
   }
   // árboles del entorno
+  // acceso al puente del este: sin árboles (se gastan los mismos números aleatorios, el resto no se mueve)
+  K.keepOut = (x, z) => Math.abs(x - 36) < 4.2 && z > 6 && z < 52;
   for (const p of K.scatter(46, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 9, accept: (x, z) => walkable(x, z, 3.5) && Math.hypot(x - PLAZA.x, z - PLAZA.z) > 24 && Math.hypot(x - SW.x, z - SW.z) > 20 })) K.tree('broad', p.x, p.z, rr(0.9, 1.3));
   placeSigns(K, [[5, 50], [6, 42], [-8, 6], [-6, -26], [-4, -58], [-6, -80]]);
 

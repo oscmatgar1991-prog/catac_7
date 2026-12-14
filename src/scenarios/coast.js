@@ -69,6 +69,22 @@ export function build(K, { scene }) {
   const onRunway = (x, z, m = 0) => x > RUNWAY.x0 - m && x < RUNWAY.x1 + m && z > RUNWAY.z0 - m && z < RUNWAY.z1 + m;
   K.noTree = (x, z) => onRunway(x, z);
   blocked.push({ x: (RUNWAY.x0 + RUNWAY.x1) / 2, z: (RUNWAY.z0 + RUNWAY.z1) / 2, hw: (RUNWAY.x1 - RUNWAY.x0) / 2, hd: (RUNWAY.z1 - RUNWAY.z0) / 2 });
+  // PASOS OBLIGADOS (sendero principal, puentes y sus accesos): ningún edificio ni árbol puede invadirlos
+  const PASOS = [];                                     // rectángulos { x0, x1, z0, z1 }
+  for (let z = -94; z < 70; z += 4) { const x = 2 + 2.5 * Math.sin((z + 2) * 0.06); PASOS.push({ x0: x - 2.8, x1: x + 2.8, z0: z, z1: z + 4 }); }
+  for (const bx of [0, -30, 42]) PASOS.push({ x0: bx - 3.6, x1: bx + 3.6, z0: creekC(bx) - 14, z1: creekC(bx) + 14 });
+  for (const bz of [-30, 30]) PASOS.push({ x0: 53, x1: 97, z0: bz - 4.5, z1: bz + 4.5 });
+  const enPaso = (x0, x1, z0, z1) => PASOS.some((p) => x0 < p.x1 && x1 > p.x0 && z0 < p.z1 && z1 > p.z0);
+  // si una construcción cae sobre un paso, se aparta lo mínimo (sin gastar números aleatorios: el resto del mapa no cambia)
+  const apartar = (x, z, huella, libre) => {
+    if (!enPaso(...huella(x, z))) return { x, z };
+    for (let r = 1; r <= 24; r++) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const nx = x + a * r, nz = z + b * r;
+      if (!enPaso(...huella(nx, nz)) && libre(nx, nz)) return { x: nx, z: nz };
+    }
+    return null;
+  };
+  K.keepOut = (x, z) => enPaso(x - 0.8, x + 0.8, z - 0.8, z + 0.8);
 
   /* ---- CABAÑAS DE MADERA SOBRE PILOTES (CASA TIERRA) ----
      Plataforma de tablones sobre pilotes con escalera; la cabaña encima, con su caja de colisión. La persona a
@@ -83,6 +99,11 @@ export function build(K, { scene }) {
     const hw = (rot ? cdp : cw) / 2, hd = (rot ? cw : cdp) / 2;
     const pw = hw + 1.6, pd = hd + 1.6;                    // plataforma con pasarela alrededor
     if (isBlocked(x, z, Math.max(pw, pd) + 1.5) || nearRoute(x, z, Math.max(pw, pd))) return false;
+    const sx = Math.round(Math.sin(facing)), sz = Math.round(Math.cos(facing)), esc = 5.5; // la escalera sale por la puerta
+    const sitio = apartar(x, z, (a, b) => [a - pw + Math.min(0, sx * esc), a + pw + Math.max(0, sx * esc), b - pd + Math.min(0, sz * esc), b + pd + Math.max(0, sz * esc)],
+      (a, b) => !isBlocked(a, b, Math.max(pw, pd) + 1.5) && !nearRoute(a, b, Math.max(pw, pd)));
+    if (!sitio) return false;
+    ({ x, z } = sitio);
     let lo = 1e9, hi = -1e9;
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) { const y = terrainH(x + a * pw, z + b * pd); lo = Math.min(lo, y); hi = Math.max(hi, y); }
     const deck = Math.max(hi, 0.1) + 2.2;
@@ -131,7 +152,9 @@ export function build(K, { scene }) {
     if (isBlocked(x, z, 9) || nearRoute(x, z, 6) || Math.abs(x - 2) < 12 || swamp.some((q) => Math.hypot(q.x - x, q.z - z) < 22)) continue;
     let lo = 1e9, hi = -1e9; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) { const y = terrainH(x + a * 5, z + b * 5); lo = Math.min(lo, y); hi = Math.max(hi, y); }
     if (hi - lo > 2.2 || lo < 0.3) continue;
-    swamp.push({ x, z, side }); blocked.push({ x, z, hw: 6, hd: 6 });
+    const sitio = apartar(x, z, (a, b) => [a - 5, a + 5, b - 5, b + 5], (a, b) => !isBlocked(a, b, 6) && !nearRoute(a, b, 6) && terrainH(a, b) > 0.3);
+    if (!sitio) continue;
+    swamp.push({ x: sitio.x, z: sitio.z, side }); blocked.push({ x: sitio.x, z: sitio.z, hw: 6, hd: 6 });
   }
   // 2) orillas del caño del manglar
   const nCreek = mob ? 3 : 7;
@@ -191,7 +214,7 @@ export function build(K, { scene }) {
   const bluePalm = (x, z, s) => {
     for (let i = 0; i < 55; i++) rng.next();       // mismas tiradas que gastaba cada manglar: el resto del mapa no se mueve
     const g = terrainH(x, z), file = nBlue++ % 2 ? 'palmera_azul2' : 'palmera_azul', h = br(3.8, 8.2) * s;
-    if (g > 0.05 && !portalFront(x, z) && !onRunway(x, z, 3) && placeModel(K, BM, file, '*', { x, z, h, ry: br(0, Math.PI * 2), sink: 0.15, solid: false }))
+    if (g > 0.05 && !portalFront(x, z) && !onRunway(x, z, 3) && !enPaso(x - 0.8, x + 0.8, z - 0.8, z + 0.8) && placeModel(K, BM, file, '*', { x, z, h, ry: br(0, Math.PI * 2), sink: 0.15, solid: false }))
       K.solid(x - 0.4, x + 0.4, g - 1, g + h * 0.6, z - 0.4, z + 0.4, 'tree');
     blocked.push({ x, z, hw: 2.6 * s, hd: 2.6 * s });
   };
@@ -236,7 +259,7 @@ export function build(K, { scene }) {
     const plant = (piece, n, h0, h1, rad, solid) => {
       for (let i = 0, k = 0; i < 900 && k < n; i++) {
         const x = r2(-96, 102), z = r2(-98, 98), h = r2(h0, h1);
-        if (inWater(x, z) || onRunway(x, z, rad + 1) || isBlocked(x, z, rad) || nearRoute(x, z, rad + 1.5) || Math.abs(x) < 7 || terrainH(x, z) > 6 || terrainH(x, z) < 0.7 || portalFront(x, z) || !clearSpot(K, x, z, rad)) continue;
+        if (inWater(x, z) || onRunway(x, z, rad + 1) || enPaso(x - 0.8, x + 0.8, z - 0.8, z + 0.8) || isBlocked(x, z, rad) || nearRoute(x, z, rad + 1.5) || Math.abs(x) < 7 || terrainH(x, z) > 6 || terrainH(x, z) < 0.7 || portalFront(x, z) || !clearSpot(K, x, z, rad)) continue;
         if (Math.hypot(x - CFG.START.x, z - CFG.START.z) < 14) continue;
         placeModel(K, M, 'palmeras_fantasia', piece, { x, z, h, ry: r2(0, Math.PI * 2), sink: 0.15, solid: false });
         const g = terrainH(x, z);

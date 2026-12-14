@@ -78,14 +78,36 @@ export const devorador = (Base) => class DevoradorMagma extends Base {
     const plat = (W.sc.cenizara.platforms || []);
     return !plat.some((p) => Math.abs(p.z - z) < 9 && Math.abs(p.x - x) < p.w / 2 + (p.axis === 'x' ? p.amp : 0) + 4.4);
   }
+  // ¿Se ve el gólem en (x, z) desde la cámara? Cabeza y pecho sin terreno ni construcciones por medio
+  // (desde las terrazas altas el acantilado tapa el río: allí no asoma)
+  visible(x, z) {
+    const P = this.P, W = this.ctx.game.world, y = this.lava.riverY;
+    const dx = x - P.x, dz = z - P.z, l = Math.hypot(dx, dz) || 1;
+    const ojo = { x: P.x - (dx / l) * 8, y: P.y + 4.5, z: P.z - (dz / l) * 8 }; // cámara de juego mirando hacia él
+    const near = [];
+    return [0.4, 0.75].every((k) => {
+      const tx = x, ty = y + H * k, tz = z, n = Math.ceil(Math.hypot(tx - ojo.x, ty - ojo.y, tz - ojo.z) / 0.6);
+      for (let i = 1; i < n; i++) {
+        const u = i / n, px = ojo.x + (tx - ojo.x) * u, py = ojo.y + (ty - ojo.y) * u, pz = ojo.z + (tz - ojo.z) * u;
+        if (Math.hypot(px - x, pz - z) < 2.5) break; // ya es su propio hueco en la lava
+        if (W.groundY(px, pz) > py) return false;
+        W.solidsNear(px - 0.05, px + 0.05, pz - 0.05, pz + 0.05, near);
+        if (near.some((o) => o.y0 < py && o.y1 > py)) return false;
+      }
+      return true;
+    });
+  }
   // sitio para asomar cerca del héroe, sin elegir nunca uno imposible
   sitio() {
     const P = this.P, L = this.lava;
     if (!L || Math.abs(P.z - this.riverZ(P.x)) > 24 || this.inSafe(P.x, P.z, 2)) return null;
-    const off = [-7, 7, -11, 11, -4, 4, -15, 15, 0].sort(() => Math.random() - 0.5);
+    // solo delante de la cámara (±60°), para que el jugador lo vea asomar
+    const mira = this.ctx.game.camera.getWorldDirection(new THREE.Vector3()), ml = Math.hypot(mira.x, mira.z) || 1;
+    const delante = (x, z) => ((x - P.x) * mira.x + (z - P.z) * mira.z) / (ml * (Math.hypot(x - P.x, z - P.z) || 1)) > 0.5;
+    const off = [-7, 7, -11, 11, -4, 4, -15, 15, -19, 19, 0].sort(() => Math.random() - 0.5);
     for (const d of off) {
       const x = P.x + d, z = this.riverZ(x), dist = Math.hypot(P.x - x, P.z - z);
-      if (Math.abs(x) > 125 || dist < 8 || dist > 24 || this.inSafe(x, z, 8) || !this.libre(x, z)) continue;
+      if (Math.abs(x) > 125 || dist < 8 || dist > 24 || this.inSafe(x, z, 8) || !this.libre(x, z) || !delante(x, z) || !this.visible(x, z)) continue;
       return { x, z, dist };
     }
     return null;
