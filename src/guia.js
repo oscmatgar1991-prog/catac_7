@@ -365,7 +365,7 @@ export class Guia {
     if (!this.cur) { if (ya) { this.x.desaparecer(); this.ocultar(true); } return; }
     this.cur = null; this.finT = this.t; this.senalar(null);
     this.ocultar(false); this.x.alegre(false);
-    if (ya) { this.x.desmontar(); } else if (!this.off) { this.x.gesto('asentir'); }   // sigue acompañando flotando a su lado; solo se va si se apagan las ayudas
+    if (ya) { this.x.desmontar(); } else { audio.voz('adios'); this.x.desaparecer(); }   // al terminar de hablar se desvanece con su magia; vuelve cuando haya algo que decir
   }
 
   /* ---------- bucle ---------- */
@@ -381,8 +381,7 @@ export class Guia {
     if (!this.off) {
       if (this.pend && !cu) { const q = this.pend; this.pend = null; if (this.t - q.t < 7) this.alerta(q.id, q.textos, q.opts); }
       this.cent.update(dt);
-      // acompaña toda la partida: si no está, aparece a su lado (sin hablar); se oculta en escenas, mochila o pausas
-      if (g.state === 'playing' && this.x.model && !this.x.visible && this.t > 2 && this.puede()) { this.x.montar(g.scene); this.x.modo = 'flota'; this.x.aparecer(this.heroe(), g.camera); this.x.gesto('saludo'); }
+      // aparece solo cuando hay algo que decir (lecciones y avisos); se oculta durante escenas, mochila o pausas
       if (this.x.estado === 'presente') this.x.root.visible = !!cu || this.puede();
     }
     if (this.off && !cu) return;
