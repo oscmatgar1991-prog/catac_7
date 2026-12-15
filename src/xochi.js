@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { crearXochi } from './xochi_modelo.js';
 import { IS_TOUCH } from './platform.js';
+import { XochiAura } from './xochi_aura.js';
 
 /* ======================================================================
    XOCHI · la ajolote guía  (modelo AXO.GLB del usuario, aligerado, con esqueleto y animaciones creados en src/xochi_modelo.js)
@@ -74,6 +75,7 @@ export class Xochi {
     const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }));
     g.scale.setScalar(1.5); g.renderOrder = 8;
     this.halo = g; this.body.add(g);
+    this.aura = new XochiAura();      // aura mágica: efecto aparte que solo sigue su posición
   }
 
   // carga AXO.GLB (copia aligerada), le crea el esqueleto y las animaciones (una sola vez; se reutiliza entre mundos)
@@ -105,9 +107,11 @@ export class Xochi {
 
   montar(scene) {
     if (this.root.parent !== scene) { if (this.root.parent) this.root.parent.remove(this.root); scene.add(this.root); }
+    if (this.aura.group.parent !== scene) scene.add(this.aura.group);
   }
   desmontar() {
     if (this.root.parent) this.root.parent.remove(this.root);
+    if (this.aura.group.parent) this.aura.group.parent.remove(this.aura.group);
     this.estado = 'ausente'; this.root.visible = false; this.gestos.length = 0; this.posada = false;
   }
   get visible() { return this.estado !== 'ausente'; }
@@ -330,7 +334,7 @@ export class Xochi {
     this.root.position.copy(this.pos);
     // aparición / desaparición
     if (this.estado === 'entrando') { this.k = Math.min(1, this.t / 0.6); if (this.k >= 1) this.estado = 'presente'; }
-    else if (this.estado === 'saliendo') { this.k = Math.max(0, 1 - this.t / 1.1); if (this.k <= 0) { this.estado = 'ausente'; this.root.visible = false; return; } }
+    else if (this.estado === 'saliendo') { this.k = Math.max(0, 1 - this.t / 1.1); if (this.k <= 0) { this.estado = 'ausente'; this.root.visible = false; this.aura.group.visible = false; return; } }
     const kk = this.estado === 'saliendo' ? ease(this.k) : back(this.k);
     // pose: balanceo de flotación e inclinación según se mueve
     let y = Math.sin(this.t * 2.2) * 0.035;
@@ -360,6 +364,7 @@ export class Xochi {
     const E = this.escala * kk;
     this.body.scale.set(E * sx, E * sy, E * sx);
     this.halo.material.opacity = (0.22 + 0.1 * Math.sin(this.t * 2.5)) * Math.min(1, this.k);
+    { const w = this.g.world, sy = w && w.groundY ? w.groundY(this.pos.x, this.pos.z) : this.pos.y - 2; this.aura.update(dt, this.t, cam, this.pos, E, this.k, sy, !this.root.visible); }
     // estela mágica discreta
     this.fxT -= dt;
     if (this.fxT <= 0 && this.estado !== 'saliendo' && this.g.fx) {
