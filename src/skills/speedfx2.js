@@ -189,6 +189,18 @@ export const SPEED2 = {
       if (this.heatT <= 0 && this.vfx.ring) { this.heatT = 0.22 - 0.08 * k; this.vfx.ring(bkX, gy0 + 0.06, bkZ, { r0: 0.4, r1: 2.4 + 1.2 * k, dur: 0.4, color: 0xff9a40, opacity: 0.3 }); }
     }
     { const L = this._kLight || (this._kLight = new THREE.PointLight(0xff7a20, 0, 9, 1.8)); if (!L.parent) { this.prop(L); } L.position.set(p.pos.x + bx * 0.8, gy0 + 0.6, p.pos.z + bz * 0.8); L.intensity = on ? (2.2 + 2 * k + 3 * this.burstGlow) : 0; }
+    // RASTRO DE LAVA CONTINUO: además de la huella de cada pisada, una marca incandescente cada ~0,8 m recorridos (y una grieta de
+    // magma cada ~2,5 m) durante TODA la propulsión, para que el rastro se vea siempre aunque no se detecte la pisada
+    if (on && sp > 1.5 && p.grounded !== false) {
+      const L = this._lavaLast || (this._lavaLast = { x: p.pos.x, z: p.pos.z, d: 0, side: 1 });
+      const dd = Math.hypot(p.pos.x - L.x, p.pos.z - L.z); L.x = p.pos.x; L.z = p.pos.z; L.d += dd; L.c = (L.c || 0) + dd;
+      const H = this.kHeat || 0, ang = Math.atan2(-bx, -bz);
+      if (L.d > 0.8) {
+        L.d = 0; L.side = -L.side;
+        lavaMark(this, p.pos.x + bz * 0.22 * L.side + bx * 0.3, gy0, p.pos.z - bx * 0.22 * L.side + bz * 0.3, ang, { kind: 0, size: 1.1 + 0.6 * H, life: 2.4 + 1.6 * H, heat: 0.7 + 0.3 * H });
+      }
+      if (L.c > 2.5) { L.c = 0; lavaMark(this, p.pos.x + bx * 0.5, gy0 - 0.005, p.pos.z + bz * 0.5, rnd(0, TAU), { kind: 1, size: 1.2 + 1.4 * H, life: 2 + 1.4 * H, heat: 0.7 + 0.3 * H }); }
+    } else if (this._lavaLast) { this._lavaLast.d = 0; this._lavaLast.x = p.pos.x; this._lavaLast.z = p.pos.z; }
     feet.forEach((f, i) => {
       const c = C[i];
       c.k = damp(c.k, on && sp > 1 ? Math.min(1, 0.5 + 0.6 * k) : 0, 10, dt);

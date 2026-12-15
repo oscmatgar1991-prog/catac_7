@@ -201,6 +201,7 @@ export function attachDrill(skill, st) {
 /*   · sin nada a la vista → puñetazo de goma hacia delante                  */
 /*  Los brazos reales se recogen (como la cola de Jaglion) y salen dos brazos elásticos desde los hombros. */
 /* ---------------------------------------------------------------------- */
+const UPY = new THREE.Vector3(0, 1, 0), SEG_N = 16;
 export class TelescopicFistsSkill extends Skill {
   begin() {
     const p = this.p, d = this.def;
@@ -209,7 +210,11 @@ export class TelescopicFistsSkill extends Skill {
     this.arms = ['L', 'R'].map((S) => ({ S, up: b[`upper_arm_${S}`] })).filter((a) => a.up);
     if (!this.arms.length) return false;
     this.target = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, d.coneDeg * DEG, d.range);
-    if (this.target) this.mode = this.target.heavy ? 'hit' : 'pull';
+    // RÁFAGA: cada tercer uso seguido (en menos de 20 s) en vez del puño único lanza la ráfaga de puños alternos con remate
+    { const now = performance.now() / 1000, c = p._fistCombo || (p._fistCombo = { t: -99, n: 0 }); c.n = now - c.t < 20 ? c.n + 1 : 1; c.t = now; this.burst = c.n >= 3; if (this.burst) c.n = 0; }
+    if (this.burst && !this.target) { /* ráfaga hacia delante */ }
+    if (this.burst) this.mode = 'burst';
+    else if (this.target) this.mode = this.target.heavy ? 'hit' : 'pull';
     else {
       const web = findSwingAnchor(this, d.swingRange, d.swingCone);
       if (web) { this.anchor = web; this.mode = 'web'; this.cdFactor = 0.3; this.swingColor = 0xbfd4ff; } // recarga corta: se encadena
@@ -218,9 +223,20 @@ export class TelescopicFistsSkill extends Skill {
     // dos brazos de goma (piel clara de Voya, puño más grueso al final)
     this.ropes = this.arms.map(() => makeElastic(this, { n: 26, r0: 0.105, r1: 0.082, color: 0xe6e2f4, rough: 0.85, tipR: 0.24, tipColor: 0xbcd0ff }));
     const ropes = this.ropes, self = this;
+    // SEGMENTOS TELESCÓPICOS: collares articulados de goma y energía que se despliegan uno tras otro a lo largo del brazo al estirarse
+    // (la firma visual de Voya). Cada collar aparece con un pequeño rebote cuando el brazo supera su distancia y se pliega al recogerse.
+    { const geo = new THREE.CylinderGeometry(1, 1.25, 1, 14, 1), mat = new THREE.MeshStandardMaterial({ color: 0xd9d4f2, roughness: 0.5, metalness: 0.15, emissive: 0x5a7aff, emissiveIntensity: 0.55 });
+      const band = new THREE.MeshBasicMaterial({ color: 0xbfd8ff, toneMapped: false, transparent: true, opacity: 0.9 });
+      mat.userData.own = true; band.userData.own = true;
+      this.segs = this.arms.map(() => Array.from({ length: SEG_N }, () => {
+        const g = new THREE.Group(); const m = new THREE.Mesh(geo, mat); const b = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.12, 6, 14), band); b.rotation.x = Math.PI / 2; b.position.y = 0.52;
+        g.add(m, b); g.visible = false; g.scale.setScalar(0.001); this.prop(g); return { g, age: 0, on: false };
+      }));
+      this.track({ kill: () => { geo.dispose(); mat.dispose(); band.dispose(); this.segs.forEach((a) => a.forEach((q) => q.g.children[1].geometry.dispose())); } });
+    }
     this.rope = {
       set(a, bb, o = {}) { self.setArms(bb, o); },
-      kill() { ropes.forEach((r) => r.kill()); },
+      kill() { ropes.forEach((r) => r.kill()); self.segs && self.segs.forEach((a) => a.forEach((q) => { q.g.visible = false; })); },
       get dead() { return ropes.every((r) => r.dead); },
     };
     this.setBones((B, dt, t, fx) => {
@@ -241,6 +257,25 @@ export class TelescopicFistsSkill extends Skill {
     const p = this.p; return V(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z);
   }
   // los dos brazos salen de los hombros y se juntan en el destino (b), con ondulación elástica
+  // coloca los collares de un brazo entre el hombro (a) y la punta (b); ext = longitud actual
+  armSegs(i, a, b, dt) {
+    const list = this.segs && this.segs[i]; if (!list) return;
+    const dir = V().subVectors(b, a), len = dir.length(); if (len < 0.01) { for (const q of list) { q.g.visible = false; q.on = false; } return; }
+    dir.divideScalar(len);
+    const step = 1.15, q4 = new THREE.Quaternion().setFromUnitVectors(UPY, dir);
+    list.forEach((q, j) => {
+      const dj = (j + 1) * step, vis = dj < len - 0.3;
+      if (vis && !q.on) { q.on = true; q.age = 0; }
+      if (!vis) { q.on = false; q.age = Math.max(0, q.age - 6 * (dt || 0.016)); } else q.age += dt || 0.016;
+      const e = Math.min(1, q.age / 0.16), pop = e < 1 ? 1 + 0.35 * Math.sin(e * Math.PI) : 1, sc = (vis ? e : q.age / 0.16) * pop;
+      q.g.visible = sc > 0.02;
+      if (!q.g.visible) return;
+      const r = 0.2 + 0.05 * (j / SEG_N);                       // el diámetro crece hacia el puño: el brazo parece formado por secciones que se encajan
+      q.g.position.copy(a).addScaledVector(dir, dj);
+      q.g.quaternion.copy(q4);
+      q.g.scale.set(r * sc, 0.34 * sc, r * sc);
+    });
+  }
   setArms(b, { wobble = 0, phase = 0, sag = 0, waves = 2 } = {}) {
     const mid = this.origin(), dir = b.clone().sub(mid); dir.y = 0;
     if (dir.lengthSq() < 1e-4) dir.set(this.fwd.x, 0, this.fwd.z);
@@ -250,6 +285,7 @@ export class TelescopicFistsSkill extends Skill {
       const sh = this.shoulder(a.S) || mid, sg = a.S === 'L' ? 1 : -1;
       const end = b.clone().addScaledVector(side, sg * 0.22);
       this.ropes[i].set(sh, end, { wobble: wobble * (i ? -1 : 1), phase: phase + i * 1.3, sag, waves });
+      this.armSegs(i, sh, end, this._dt);
     });
   }
   hookPoint() {
@@ -258,6 +294,7 @@ export class TelescopicFistsSkill extends Skill {
     if (this.target) return V(this.target.pos.x, this.target.pos.y + (this.target.heavy ? this.target.S.height * 0.45 : 0.6), this.target.pos.z);
     return V(p.pos.x + f.x * d.punchReach, p.pos.y + p.H * 0.62, p.pos.z + f.z * d.punchReach);
   }
+  update(dt) { this._dt = dt; return super.update(dt); }
   build() {
     const d = this.def, p = this.p, pose = this.pose;
     const st = [{ name: 'preparacion', dur: d.prepT, enter: () => { this.sfx('shimmer'); if (this.target) this.face(this.target.pos.x, this.target.pos.z); }, tick: (dt, k) => {
@@ -266,6 +303,12 @@ export class TelescopicFistsSkill extends Skill {
     if (this.mode === 'web') {
       st.push(...swingStages(this, { color: 0xbfd4ff, shoot: d.hookSpeed }));
       st.push({ name: 'recuperacion', dur: d.recover, enter: () => { this.rope.kill(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } });
+      return st;
+    }
+    if (this.mode === 'burst') {
+      const N = 9, DUR = 1.7; this.bIdx = -1;
+      st.push({ name: 'rafaga', dur: DUR, enter: () => { this.sfx('blast'); }, tick: (dt, k) => this.tickBurst(dt, k, N) });
+      st.push({ name: 'recuperacion', dur: d.recover + 0.15, enter: () => { this.rope.kill(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); pose.spin = lerp(pose.spin, 0, k); } });
       return st;
     }
     const dist = this.origin().distanceTo(this.hookPoint());
@@ -323,6 +366,55 @@ export class TelescopicFistsSkill extends Skill {
     this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.6, r1: 4.2, dur: 0.45, color: 0xbfd4ff });
     this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.2, r1: 2.4, dur: 0.3, color: 0xffffff, opacity: 0.8 });
     this.vfx.orb(V(t.pos.x, t.pos.y + t.S.height * 0.45, t.pos.z), { r: 0.5, color: 0xeaf2ff, opacity: 0.7, life: 0.16, grow: 2.2 });
+  }
+  // RÁFAGA DE PUÑOS: los dos brazos alternan puñetazos veloces desde ángulos distintos; imágenes residuales en cada puño,
+  // pequeñas ondas de choque por golpe y un último puñetazo mucho más largo y potente con gran explosión
+  tickBurst(dt, k, N) {
+    const d = this.def, p = this.p, pose = this.pose, f = this.fwd, fx = this.g.fx;
+    const x = k * N, idx = Math.min(N - 1, Math.floor(x)), q = x - idx, last = idx === N - 1;
+    const arm = idx % 2, side = V(f.z, 0, -f.x);
+    if (idx !== this.bIdx) { // nuevo puñetazo: ángulo propio
+      this.bIdx = idx; this.bHit = false;
+      const a = (idx % 3 - 1) * 0.5 + rnd(-0.15, 0.15), up = rnd(-0.25, 0.45);
+      this.bAng = a; this.bUp = up;
+      this.face(this.target ? this.target.pos.x : p.pos.x + f.x, this.target ? this.target.pos.z : p.pos.z + f.z);
+    }
+    const reach = (last ? d.punchReach * 2.2 : d.punchReach * 1.15), o = this.origin();
+    const base = this.target ? V(this.target.pos.x - p.pos.x, 0, this.target.pos.z - p.pos.z) : V(f.x, 0, f.z);
+    const bl = Math.hypot(base.x, base.z) || 1, bd = V(base.x / bl, 0, base.z / bl);
+    const ca = Math.cos(this.bAng), sa = Math.sin(this.bAng), dx = bd.x * ca - bd.z * sa, dz = bd.x * sa + bd.z * ca;
+    const dist = this.target ? Math.min(reach + (last ? 2 : 0), Math.max(2.5, bl)) : reach;
+    const target = V(p.pos.x + dx * dist, p.pos.y + p.H * (0.55 + this.bUp * 0.3), p.pos.z + dz * dist);
+    // extensión: sale disparado (cubica) y vuelve elástico; el último puñetazo se queda un instante extendido
+    const e = last ? (q < 0.55 ? 1 - Math.pow(1 - q / 0.55, 3) : 1 - ease((q - 0.55) / 0.45) * 0.0) : Math.sin(Math.min(1, q) * Math.PI) ** 0.7;
+    this.arms.forEach((a, i) => {
+      const sh = this.shoulder(a.S) || o;
+      let end;
+      if (i === arm) end = sh.clone().lerp(target, Math.max(0.05, e));
+      else end = sh.clone().addScaledVector(f, 0.5).add(V(0, -0.25, 0)).addScaledVector(side, (a.S === 'L' ? 1 : -1) * 0.15); // el otro brazo recogido (guardia)
+      this.ropes[i].set(sh, end, { wobble: i === arm ? 0.25 * (1 - e) : 0, phase: this.t * 40, waves: 3 });
+      this.armSegs(i, sh, end, this._dt);
+      if (i === arm && e > 0.25) { // imagen residual del puño y estela de aire
+        const tipP = end;
+        this.vfx.orb(tipP, { r: last ? 0.38 : 0.2, color: i ? 0xcfe0ff : 0xffffff, opacity: 0.45, life: 0.12, grow: 1.5 });
+        for (let j = 0; j < 2; j++) { const w = sh.clone().lerp(tipP, rnd(0.2, 1)); fx.spark.emit(w.x, w.y, w.z, -dx * rnd(1, 3), rnd(-0.3, 0.5), -dz * rnd(1, 3), rnd(0.15, 0.25), 0.06, 0.01, 0x9fc0ff, 0x4a6aff, 0.9, 0, 0, 1); }
+      }
+    });
+    // el cuerpo acompaña cada golpe (torso gira hacia el lado del puño)
+    pose.rx = 0.22 + 0.12 * Math.sin(q * Math.PI); pose.sy = 1.04; pose.spin = (arm ? -1 : 1) * 0.5 * Math.sin(q * Math.PI) * (last ? 1.6 : 1);
+    // impacto en el punto máximo
+    if (!this.bHit && ((!last && q > 0.45) || (last && q > 0.5))) {
+      this.bHit = true;
+      const hitR = last ? 3.4 : d.hitRadius;
+      this.vfx.ring(target.x, target.y, target.z, { r0: 0.15, r1: last ? 3.6 : 1.3, dur: last ? 0.5 : 0.22, color: 0xcfe0ff, opacity: 0.8 });
+      for (let j = 0; j < (last ? 22 : 6); j++) fx.sparkle(target.x, target.y, target.z, j % 2 ? 0xffffff : 0xbfd4ff, last ? 4 : 2.4);
+      for (const t of this.combat.inCircle(target.x, target.z, hitR)) { this.hit(t, last ? d.damage * 2.2 : Math.max(1, Math.round(d.damage * 0.4))); this.combat.push(t, dx, dz, last ? d.force * 1.6 : d.force * 0.5); }
+      if (last) {
+        this.vfx.ring(target.x, null, target.z, { r0: 0.5, r1: 6, dur: 0.6, color: 0x8fb0ff, opacity: 0.8 });
+        this.vfx.orb(target, { r: 1.2, color: 0xeaf2ff, opacity: 0.7, life: 0.22, grow: 2.6 });
+        this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 9); this.shake(0.5); this.sfx('boom');
+      } else this.shake(0.1);
+    }
   }
   // sin nada que agarrar: puñetazo de goma hacia delante (golpea lo que haya en el punto final)
   enterPunch() {

@@ -552,7 +552,7 @@ export class Player {
       m.root.rotation.y = this.facing;
       const runRef = st.speed;
       m.update(dt, {
-        speed: this.swimming ? clamp(hs / st.swim, 0, 1.2) : (hs / runRef) * (this.animMul || 1),
+        speed: this.swimming ? clamp(hs / st.swim, 0, 1.2) : Math.max((hs / runRef) * (this.animMul || 1), this.introWalk || 0),
         grounded: this.grounded,
         swimming: this.swimming,
         wading: this.wading, depth: this.depth,

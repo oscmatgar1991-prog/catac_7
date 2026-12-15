@@ -784,6 +784,13 @@ function kyraLeafArms(sk) {
     }
     if (B.chest) fx.rot(B.chest, 1, 0, 0, -0.18 * st.up + 0.25 * st.thr + Math.sin(st.t * 17) * 0.025 * st.up);
     if (B.head) fx.rot(B.head, 1, 0, 0, -0.1 * st.up);
+    // LA COLA acompaña el ataque: se arquea hacia arriba al cargar, ondula con el vórtice y azota al lanzar
+    const act = Math.max(st.up, st.thr);
+    for (let i = 1; i <= 8; i++) {
+      for (const sfx of ['', 'a', 'b', 'c']) { const tb = B[`tail_${i}${sfx}`] || (sfx === '' ? B[`tail_${i}`] : null); if (!tb) continue;
+        fx.rot(tb, 1, 0, 0, (-0.12 * st.up + 0.3 * st.thr) * act + Math.sin(st.t * 7 - i * 0.7) * 0.16 * act);
+        fx.rot(tb, 0, 1, 0, Math.sin(st.t * 5 - i * 0.9) * 0.22 * act); }
+    }
   });
   sk.track({ kill: () => { off(); sk.__arms = null; } });
 }
@@ -852,6 +859,11 @@ class WheelSkill extends Skill {
     this.track({ kill: () => { this.storm = null; } });
     this.hitOnce = new Set();
     this.orbs = [];
+    // CÍRCULO MÁGICO DE HOJAS bajo Kyra: anillos dorado y rojizo que se abren en el suelo y hojas que giran a ras de suelo mientras carga
+    { const p = this.p, gy = this.gy(p.pos.x, p.pos.z) + 0.08;
+      this.vfx.ring(p.pos.x, gy, p.pos.z, { r0: 0.4, r1: 2.8, dur: 0.7, color: 0xffb040, opacity: 0.85 });
+      this.vfx.ring(p.pos.x, gy + 0.02, p.pos.z, { r0: 0.2, r1: 1.9, dur: 0.9, color: 0xd8401a, opacity: 0.7 });
+      this.circT = 0; }
     kyraLeafArms(this);
     audio.whoosh();
   }
@@ -859,6 +871,12 @@ class WheelSkill extends Skill {
   orbit(r, a0, k, at = null) {
     const S = this.storm;
     if (!S) return;
+    // círculo de hojas a ras de suelo bajo la zorra (solo mientras carga)
+    if (!at) { this.circT = (this.circT || 0) - (this._dt || 1 / 60); const p = this.p;
+      if (this.circT <= 0) { this.circT = 0.05; const gy = this.gy(p.pos.x, p.pos.z) + 0.12;
+        for (let i = 0; i < 2; i++) { const a = this.t * 4 + i * Math.PI, rr = 1.7 + 0.25 * Math.sin(this.t * 3 + i);
+          this.g.fx.spark.emit(p.pos.x + Math.cos(a) * rr, gy, p.pos.z + Math.sin(a) * rr, -Math.sin(a) * 3, 0.5, Math.cos(a) * 3, 0.55, 0.11, 0.01, i ? 0xff8a1a : 0xffd04a, 0xa02a0a, 0.95, 0, 0, 1); }
+        if (Math.random() < 0.3) this.vfx.ring(p.pos.x, gy, p.pos.z, { r0: 1.2, r1: 2.6, dur: 0.5, color: 0xffa030, opacity: 0.35 }); } }
     const c = at || this.p.pos, gy = at ? this.gy(c.x, c.z) : this.p.pos.y;
     S.update(this._dt || 1 / 60, V(c.x, gy, c.z), { r: Math.max(0.3, r * 0.95), k, h: 1.2 + r * 0.75 });
     if (Math.random() < 0.45 * k) { // destellos dorados y partículas mágicas dentro del remolino

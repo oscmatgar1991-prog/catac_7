@@ -81,9 +81,12 @@ function aegisArc(halfRad) {
   const U = { uT: { value: 0 }, uK: { value: 0 }, uGrow: { value: 0 }, uBreak: { value: 0 }, uHit: { value: 0 }, uHitT: { value: 0 }, uHitP: { value: new THREE.Vector2(0.5, 0.5) }, uFlash: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
-    vertexShader: `uniform float uT; uniform float uBreak; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    vertexShader: `uniform float uT; uniform float uBreak; uniform float uHit; uniform float uHitT; uniform vec2 uHitP; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
       void main(){
         vUv = uv; vec3 p = position;
+        // DEFORMACIÓN LOCALIZADA: el golpe hunde la superficie en el punto de impacto y una ondulación circular se expande y se recupera
+        { float dh = distance(vec2(uv.x * 2.6, uv.y), vec2(uHitP.x * 2.6, uHitP.y)); float life = 1.0 - uHitT;
+          p -= normal * uHit * life * (0.16 * exp(-dh * dh * 9.0) * (1.0 - uHitT * 0.6) + 0.05 * sin(dh * 22.0 - uHitT * 26.0) * exp(-dh * 2.2)); }
         // distorsión muy sutil: el aire cargado hace temblar la superficie
         p += normal * (sin(uv.x * 40.0 + uT * 9.0) * sin(uv.y * 23.0 - uT * 7.0) * 0.012 + uBreak * 0.25 * uv.y);
         vec4 mv = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
@@ -115,16 +118,26 @@ function aegisArc(halfRad) {
         vec2 cf = fract(q) - 0.5; float pl = smoothstep(0.5, 0.18, length(vec2(cf.x * 0.85, cf.y * 0.62 - 0.12)));
         float edge = smoothstep(0.08, 0.0, abs(length(vec2(cf.x * 0.85, cf.y * 0.62 - 0.12)) - 0.42));
         float run = 0.5 + 0.5 * sin(vUv.x * 9.0 - uT * 3.2 + y * 6.0);               // pulso de energía que sube y recorre el arco
+        // PATRÓN HEXAGONAL luminoso que recorre la superficie (la luz viaja por las celdas)
+        vec2 hp = vec2(vUv.x * 30.0, y * 9.0 * 1.1547); vec2 hr = vec2(1.0, 1.7320508), hh = hr * 0.5;
+        vec2 ga = mod(hp, hr) - hh, gb = mod(hp - hh, hr) - hh; vec2 gv = dot(ga, ga) < dot(gb, gb) ? ga : gb;
+        vec2 ag = abs(gv); float hd = max(dot(ag, normalize(vec2(1.0, 1.7320508))), ag.x);
+        float hexE = smoothstep(0.06, 0.0, abs(0.5 - hd)); vec2 hid = hp - gv;
+        float hexP = pow(0.5 + 0.5 * sin(hid.x * 0.55 + hid.y * 0.8 - uT * 3.0), 4.0);
+        // RUNAS giratorias en el borde superior: glifos que desfilan por la corona
+        float rc = floor(vUv.x * 34.0 + uT * 1.4), rf = fract(vUv.x * 34.0 + uT * 1.4); float rh = h(vec2(rc, 3.0));
+        float glyph = step(0.45, rh) * smoothstep(0.18, 0.3, rf) * smoothstep(0.82, 0.7, rf) * (step(0.5, h(vec2(rc, floor(y * 14.0)))) ) * smoothstep(0.7, 0.8, y) * smoothstep(0.97, 0.9, y);
         float gold = edge * (0.35 + 0.65 * run * run) * (0.5 + 0.5 * y);
         // azul eléctrico profundo, celeste en los filamentos, oro y blanco celestial en plumas y bordes
         vec3 deep = vec3(0.02, 0.16, 0.95), sky = vec3(0.16, 0.62, 1.0), white = vec3(0.92, 0.97, 1.0), aur = vec3(1.0, 0.7, 0.18);
-        float hot = clamp(fil * 0.5 + rim * 0.55 + wave * 1.2 + uFlash, 0.0, 1.0);
+        float hot = clamp(fil * 0.5 + rim * 0.55 + wave * 1.2 + uFlash + hexE * hexP * 0.45, 0.0, 1.0);
         vec3 col = mix(mix(deep, sky, clamp(fil * 0.8 + pl * 0.35, 0.0, 1.0)), white, hot * 0.5);
         // vigas verticales como plumas de ala (estructura de la barrera) y borde superior dorado grueso
         float rib = smoothstep(0.06, 0.0, abs(fract(vUv.x * 12.0) - 0.5) - 0.42) * (0.4 + 0.6 * run);
         float crown = smoothstep(0.9, 0.985, y) * (0.7 + 0.3 * sin(uT * 4.0 + vUv.x * 30.0));
-        col = mix(col, aur, clamp(gold * 1.2 + crown * 0.9 + rib * 0.5 + rim * 0.2, 0.0, 0.92)) * (1.05 + uFlash * 0.8);
-        float a = (0.3 + fr * 0.34 + fil * 0.6 + rim * 0.5 + wave + pl * 0.14 + gold * 0.7 + crown * 0.8 + rib * 0.4 + uFlash * 0.4) * flick * grow * uK;
+        col = mix(col, aur, clamp(gold * 1.2 + crown * 0.9 + rib * 0.5 + rim * 0.2 + glyph * 0.9, 0.0, 0.92)) * (1.05 + uFlash * 0.8);
+        col = mix(col, vec3(0.7, 0.95, 1.0), clamp(hexE * (0.3 + 0.7 * hexP), 0.0, 0.8));
+        float a = (0.3 + fr * 0.34 + fil * 0.6 + rim * 0.5 + wave + pl * 0.14 + gold * 0.7 + crown * 0.8 + rib * 0.4 + hexE * (0.25 + 0.6 * hexP) + glyph * 0.7 + uFlash * 0.4) * flick * grow * uK;
         gl_FragColor = vec4(pow(col, vec3(2.0)), clamp(a, 0.0, 0.96) * (uBreak > 0.0 ? brk : 1.0));   // la salida pasa por sRGB: se oscurece antes para que los azules y dorados no salgan lechosos
       }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
@@ -208,6 +221,21 @@ export class OverloadShieldSkill extends Skill {
     this.zapT = 0; this.arcT = 0; this.hitK = 0; this.wingK = 0; this.formed = false;
     this.sfx('crack');
     this.p.elecGuard = { hit: (from) => this.burst(from, 1) };
+    // ALAS DE ENERGÍA detrás del escudo: dos alas translúcidas y sutiles con plumas de luz que se abren con la activación
+    { const wm = (sg) => new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 1), new THREE.ShaderMaterial({
+        uniforms: { uT: { value: 0 }, uA: { value: 0 }, uS: { value: sg } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `uniform float uT; uniform float uA; varying vec2 vUv;
+          void main(){ vec2 q = vec2(vUv.x, vUv.y * 2.0 - 1.0);                       // x: 0 en el hombro → 1 en la punta
+            float env = (1.0 - q.x) * 0.55 + 0.08 + q.x * 0.1; float inW = smoothstep(env, env - 0.05, abs(q.y - q.x * 0.35));
+            float feather = pow(0.5 + 0.5 * sin((q.y - q.x * 0.35) * 26.0 + q.x * 3.0), 3.0);
+            float spine = smoothstep(0.03, 0.0, abs(q.y - q.x * 0.35));
+            float run = pow(0.5 + 0.5 * sin(q.x * 9.0 - uT * 4.0), 3.0);
+            vec3 col = mix(vec3(0.15, 0.55, 1.0), vec3(1.0, 0.85, 0.5), q.x * 0.7 + feather * 0.2);
+            float a = inW * (0.1 + feather * 0.35 + spine * 0.5 + run * 0.15) * (1.0 - q.x * 0.5) * uA;
+            gl_FragColor = vec4(pow(col, vec3(2.0)), a); }` }));
+      this.wingL = wm(1); this.wingR = wm(-1); this.wingL.renderOrder = this.wingR.renderOrder = 4;
+      this.wingL.frustumCulled = this.wingR.frustumCulled = false; this.prop(this.wingL); this.prop(this.wingR); }
     // ONDA DE ACTIVACIÓN: dos anillos (azul y dorado) salen del suelo y una lluvia de chispas celestiales sube con la barrera
     { const gy = terrainH(this.p.pos.x, this.p.pos.z) + 0.1;
       this.vfx.ring(this.p.pos.x, gy, this.p.pos.z, { r0: 0.6, r1: this.arcR * 1.9, dur: 0.55, color: 0x7ab8ff, opacity: 0.85 });
@@ -223,8 +251,24 @@ export class OverloadShieldSkill extends Skill {
       if (B.chest) fx.rot(B.chest, 1, 0, 0, -0.1 * k); // pecho abierto: postura de guardia
     });
   }
+  // coloca las alas de energía detrás de Ámbar (abren con wingK; a = opacidad)
+  placeWings(a) {
+    if (!this.wingL) return;
+    const p = this.p, f = this.yaw, fx = Math.sin(f), fz = Math.cos(f), sx = fz, sz = -fx;      // adelante y lado izquierdo
+    const open = this.wingK || 0, len = p.H * (0.9 + 0.7 * open), flap = Math.sin(this.t * 3.2) * 0.06;
+    for (const [m, sg] of [[this.wingL, 1], [this.wingR, -1]]) {
+      m.material.uniforms.uA.value = a; m.material.uniforms.uT.value = this.t;
+      const sp = 0.55 + 0.45 * open + flap;                               // cuánto se abre hacia el lado (el resto va hacia atrás)
+      const dx = sx * sg * sp - fx * (1 - sp * 0.6), dz = sz * sg * sp - fz * (1 - sp * 0.6), dl = Math.hypot(dx, dz) || 1;
+      const ux = dx / dl, uz = dz / dl;
+      m.position.set(p.pos.x + sx * sg * 0.12 - fx * 0.1 + ux * len * 0.5, p.pos.y + p.H * 0.72 + 0.08 * open, p.pos.z + sz * sg * 0.12 - fz * 0.1 + uz * len * 0.5);
+      m.rotation.set(0, Math.atan2(-uz, ux), sg * 0.18);
+      m.scale.set(len, len * 0.7, 1);
+    }
+  }
   tickCharge(dt, k) {
     const p = this.p, pose = this.pose;
+    this.placeWings(0.9 * ease(k));
     // alas que se abren con un movimiento potente (sobrepasa un poco y se asienta) + pequeño impulso del cuerpo
     this.wingK = k < 0.55 ? ease(k / 0.55) * 1.15 : lerp(1.15, 1, ease((k - 0.55) / 0.45));
     pose.sy = 1 + 0.06 * Math.sin(Math.min(1, k * 1.6) * Math.PI); pose.rx = -0.12 * Math.sin(k * Math.PI);
@@ -244,15 +288,18 @@ export class OverloadShieldSkill extends Skill {
     this.sfx('crack');
     if (this.p.elecGuard) this.p.elecGuard = null;
     this.vfx.ring(this.p.pos.x, terrainH(this.p.pos.x, this.p.pos.z) + 0.1, this.p.pos.z, { r0: this.arcR * 0.9, r1: this.arcR * 2.2, dur: 0.6, color: 0xbfe0ff, opacity: 0.55 });
+    // anillo final que se encoge y se apaga bajo sus patas
+    this.vfx.ring(this.p.pos.x, terrainH(this.p.pos.x, this.p.pos.z) + 0.12, this.p.pos.z, { r0: this.arcR * 1.1, r1: 0.25, dur: Math.max(0.5, this.def.recover), color: 0xffe2a0, opacity: 0.8 });
   }
   tickFade(dt, k) {
     // los arcos se separan y se deshacen en partículas azules y blancas; la energía vuelve a las alas
     this.sh.U.uBreak.value = ease(k);
     this.place(1 - k * k, dt);
+    this.placeWings(0.9 * (1 - ease(k)));
     this.wingK = 1 - ease(k);
     const W = this.wingTips(), fx = this.g.fx;
-    for (let i = 0; i < 3; i++) {
-      const q = this.arcPoint(rnd(-1, 1), rnd(0.1, 1)), w = W[i % W.length], s = 2.2;
+    for (let i = 0; i < 7; i++) {
+      const q = this.arcPoint(rnd(-1, 1), rnd(0.1, 1)), w = i % 3 ? W[i % W.length] : this.center(0.6), s = 2.2;
       fx.spark.emit(q.x, q.y, q.z, (w.x - q.x) * s, (w.y - q.y) * s, (w.z - q.z) * s, rnd(0.3, 0.45), 0.06, 0.02, Math.random() < 0.5 ? 0xffffff : 0x9fd0ff, 0x3a8cff, 0.9, 0, 0, 1);
     }
     if (Math.random() < 0.5 * (1 - k)) { const w = W[Math.random() < 0.5 ? 0 : 1]; this.vfx.bolt(this.arcPoint(rnd(-1, 1), rnd(0.3, 1)), w, { color: 0x9fd0ff, life: 0.06, jag: 0.2, segs: 6 }); }
@@ -280,6 +327,7 @@ export class OverloadShieldSkill extends Skill {
     const p = this.p, d = this.def, pose = this.pose;
     this.wingK = 1;
     this.place(1, dt);
+    this.placeWings(0.8);
     this.sh.U.uGrow.value = 1;
     pose.sy = 1.02 + 0.01 * Math.sin(this.t * 9); // respiración de guardia (sin quedarse rígida)
     // DESCARGAS ENTRE SEGMENTOS del arco y en los extremos (pocas: no tapan a los enemigos)

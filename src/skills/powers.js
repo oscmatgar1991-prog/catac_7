@@ -1987,7 +1987,7 @@ export class ObsidianSkill extends Skill {
     return [
       { name: 'invocar', dur: d.prep, enter: this.enterCall, tick: this.tickCall },
       { name: 'avalancha', dur: d.exec, enter: this.enterRun, tick: this.tickRun },
-      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.shatter(); this.crumbleArmor(); }, tick: (dt, k) => { pose.rx = lerp(0.3, 0, k); pose.sy = lerp(0.92, 1, k); this.stanceK = 1 - k; this.punchK = 1 - k; } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.finale(); this.shatter(); this.crumbleArmor(); }, tick: (dt, k) => { const e = ease(k); pose.rx = lerp(0.3, 0, e); pose.sy = lerp(0.92, 1.0, e) + 0.03 * Math.sin(Math.min(1, k * 1.5) * Math.PI); pose.dy = 0; this.stanceK = 1 - e; this.punchK = (1 - e) * 0.6; } },
     ];
   }
   // 1) POSTURA DE COMBATE: se agacha, adelanta el cuerpo y sube los puños en guardia
@@ -2009,6 +2009,17 @@ export class ObsidianSkill extends Skill {
     pose.rx = 0.16 * this.stanceK; pose.sy = 1 - 0.08 * this.stanceK; pose.dy = -0.05 * this.stanceK; // postura firme, agachada y adelantada
     this.strip.setProgress(k);
     this.shake(0.03 + 0.06 * k);
+    // GRIETAS LUMINOSAS violetas y negras que se abren por el terreno ANTES de la erupción, avanzando por el recorrido, con polvo y piedrecillas que tiemblan
+    { const d2 = this.def, ux = this.dir.x, uz = this.dir.z, reach = d2.length * 0.8 * k; this.crackAt = this.crackAt ?? 0;
+      while (this.crackAt < reach) {
+        const r = this.crackAt, s = rnd(-0.4, 0.4) * d2.width, x = this.o.x + ux * r - uz * s, z = this.o.z + uz * r + ux * s;
+        this.track(this.v2.crack(x, z, rnd(1.4, 2.6), Math.atan2(ux, uz) + rnd(-0.6, 0.6), { life: d2.prep + d2.exec + d2.recover + 0.3, width: 0.12, color: Math.random() < 0.7 ? 0x9a5aff : 0x2a0a50 }));
+        this.g.fx.spark.emit(x, terrainH(x, z) + 0.1, z, rnd(-0.3, 0.3), rnd(1, 2.4), rnd(-0.3, 0.3), rnd(0.5, 0.9), 0.05, 0.01, 0xc8a0ff, 0x4a1a9a, 0.9, 0, -2, 1);
+        this.crackAt += rnd(0.8, 1.4);
+      }
+      if (Math.random() < 0.5) { const r = rnd(0, reach + 1), s = rnd(-0.5, 0.5) * d2.width, x = this.o.x + ux * r - uz * s, z = this.o.z + uz * r + ux * s; this.g.fx.rock(x, terrainH(x, z) + 0.1, z); }
+      if (this.p.model) this.pose.dy = -0.05 * this.stanceK + 0.012 * Math.sin(this.t * 38) * k;   // concentra energía: el cuerpo vibra con la fuerza acumulada
+    }
     // las placas de roca van cubriendo los brazos, del hombro al puño
     const fx = this.g.fx, a = clamp((k - 0.2) / 0.7, 0, 1);
     for (const q of this.armor) {
@@ -2074,6 +2085,27 @@ export class ObsidianSkill extends Skill {
     for (const q of out) this.track({ kill: () => { if (q.m.parent) q.m.parent.remove(q.m); } });
     this.track({ kill: () => { mats.forEach((m) => m.dispose()); geo.dispose(); geo2.dispose(); } });
     return out;
+  }
+  // REMATE: un gran cristal de obsidiana emerge bajo el objetivo principal (o al final del recorrido si no hay enemigos) con onda y esquirlas
+  finale() {
+    const d = this.def, ux = this.dir.x, uz = this.dir.z, fx = this.g.fx;
+    let tx = this.o.x + ux * d.length * 0.85, tz = this.o.z + uz * d.length * 0.85, best = 1e9;
+    for (const t of this.combat.inCircle(this.o.x + ux * d.length * 0.5, this.o.z + uz * d.length * 0.5, d.length * 0.6)) {
+      const along = (t.pos.x - this.o.x) * ux + (t.pos.z - this.o.z) * uz, lat = Math.abs((t.pos.x - this.o.x) * -uz + (t.pos.z - this.o.z) * ux);
+      if (along < 2 || lat > d.width * 0.7) continue;
+      const sc = lat - (t.heavy ? 3 : 0) - along * 0.05; if (sc < best) { best = sc; tx = t.pos.x; tz = t.pos.z; }
+    }
+    const ty = terrainH(tx, tz);
+    this.spikes.add(tx, tz, { h: 4.6, w: 1.15, tiltX: 0, tiltZ: 0 });
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + rnd(0, 1); this.spikes.add(tx + Math.cos(a) * 1.1, tz + Math.sin(a) * 1.1, { h: rnd(1.6, 2.6), w: rnd(0.4, 0.6), tiltX: Math.sin(a) * 0.35, tiltZ: -Math.cos(a) * 0.35 }); }
+    this.debris.burst(tx, ty + 0.3, tz, 18, 1.6, 0.2);
+    this.vfx.ring(tx, null, tz, { r0: 0.4, r1: 6.5, dur: 0.6, color: 0x8a4aff, opacity: 0.85 });
+    this.vfx.ring(tx, null, tz, { r0: 0.2, r1: 3.5, dur: 0.4, color: 0xf0e0ff, opacity: 0.8 });
+    this.vfx.orb(V(tx, ty + 1.2, tz), { r: 1.2, color: 0xc8a0ff, opacity: 0.6, life: 0.25, grow: 2.4 });
+    for (let i = 0; i < 30; i++) { const a = rnd(0, TAU), v = rnd(3, 9); fx.spark.emit(tx, ty + 0.6, tz, Math.cos(a) * v, rnd(3, 9), Math.sin(a) * v, rnd(0.5, 1.0), 0.1, 0.015, i % 3 ? 0xc8a0ff : 0xffffff, 0x2a0a5a, 0.95, 0, -9, 1); }
+    for (let i = 0; i < 8; i++) fx.dustPuff(tx + rnd(-1.2, 1.2), ty, tz + rnd(-1.2, 1.2), 2.2);
+    for (const t of this.combat.inCircle(tx, tz, 3.2)) { this.hit(t, d.damage * 0.5); const { dx, dz } = this.awayFrom(t, tx, tz); this.combat.push(t, dx, dz, d.force * 0.6); }
+    this.shake(0.55); this.sfx('boom');
   }
   // al terminar, las placas se resquebrajan y caen en pedazos
   crumbleArmor() {
@@ -2154,6 +2186,7 @@ export class ObsidianSkill extends Skill {
     if (this.waveT <= 0) { this.waveT = 0.14; this.vfx.ring(fx, null, fz, { r0: 0.8, r1: d.width * 0.62, dur: 0.32, color: 0x7a3aff, opacity: 0.5 }); }
     if (Math.random() < 0.7) { const a = rnd(-0.5, 0.5) * d.width, b = rnd(-0.5, 0.5) * d.width, back = rnd(0.5, 4); this.vfx.bolt(V(fx - uz * a, fy + rnd(0.2, 1.4), fz + ux * a), V(fx - ux * back - uz * b, fy + rnd(0.1, 1), fz - uz * back + ux * b), { color: Math.random() < 0.5 ? 0xa070ff : 0xf0e0ff, life: 0.09, jag: 0.5, segs: 7 }); }
     if (this.obsLight) { this.obsLight.position.set(fx - ux * 1.2, fy + 1.4, fz - uz * 1.2); this.obsLight.intensity = (4 + 3 * Math.sin(this.t * 31)) * (1 - 0.5 * k); }
+    if (Math.random() < 0.6) { const a = rnd(-0.5, 0.5) * d.width; this.g.fx.spark.emit(fx - uz * a - ux * rnd(0, 3), fy + 0.2, fz + ux * a - uz * rnd(0, 3), rnd(-0.4, 0.4), rnd(2.2, 4), rnd(-0.4, 0.4), rnd(1.0, 1.6), rnd(0.05, 0.1), 0.01, 0x2a2238, 0x0a0614, 1, 0, -1.2, 0); }  // piedrecillas que levitan sobre las grietas
     for (let i = 0; i < 3; i++) { const a = rnd(-0.5, 0.5) * d.width; this.g.fx.spark.emit(fx - uz * a, fy + 0.3, fz + ux * a, ux * rnd(2, 6) + rnd(-1, 1), rnd(2, 6), uz * rnd(2, 6) + rnd(-1, 1), rnd(0.4, 0.8), 0.07, 0.01, Math.random() < 0.5 ? 0xb890ff : 0x2a1a4a, 0x1a0a30, 0.9, 0, -8, 1); }
     // la avalancha de estalactitas aplasta y apaga los focos de incendio que encuentra a su paso
     this.doused = (this.doused || 0) + smotherFires(this.g, fx, fz, d.width * 0.6, 'rock');

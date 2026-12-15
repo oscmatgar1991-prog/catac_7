@@ -744,6 +744,9 @@ export class Game {
     const lk = world.sc.startLook;
     const face = lk ? Math.atan2(lk.x - this.spawn.x, lk.z - this.spawn.z) : this.spawn.yaw + Math.PI;
     player.facing = face;
+    // PRESENTACIÓN DE INICIO (INTRO_MAPA → ENFOQUE_HEROE → HEROE_DE_ESPALDAS → GIRO_HEROE → JUGABILIDAD): el héroe empieza de cara al portal
+    // (de espaldas a la cámara) y, tras el sobrevuelo, se gira 180° hacia el recorrido del mapa: el primer paso hacia delante nunca es hacia el domo
+    this.introFace = face; this.introFaceEnd = face + Math.PI; this.introFly = null; this.introPhase = 'INTRO_MAPA'; this.introTurnYaw0 = face + Math.PI;
     const sy = face + Math.PI;
     chase.yaw = sy;
     chase.pitch = world.sc.startPitch ?? 0.14;
@@ -772,7 +775,7 @@ export class Game {
       chase.snap(player.pos, best);
     }
     this.state = 'intro';
-    this.flyHud = !!world.sc.flyover;
+    this.flyHud = true; // presentación cinematográfica: sin marcadores hasta entregar el control
     if (this.flyHud) ui.hud(false); // sobrevuelo cinematográfico: sin marcadores en pantalla
     this.input.enabled = true;
     const amb = AMBIENCE[level.scenario] || [0.3, 0.3];
@@ -1765,18 +1768,40 @@ export class Game {
     const introLocked = this.state === 'intro';
     if (introLocked) {
       this.introT += real;
-      const fly = world.sc.flyover, introDur = fly ? fly.dur : 3.2;
-      // el sobrevuelo se puede saltar moviéndose o saltando (va directo al final, detrás del héroe)
-      if (fly && this.introT > 1 && this.introT < introDur - (fly.blend || 3)) {
+      const fly = this.introFlyData(), introDur = fly.dur, HOLD = 1.1, TURN = 1.8;
+      // el sobrevuelo se puede saltar moviéndose o saltando (va directo al final, detrás del héroe); el giro NO se salta
+      if (this.introT > 1 && this.introT < introDur - (fly.blend || 3)) {
         const mv = input.peekSkip ? input.peekSkip() : false;
         if (mv) this.introT = introDur - (fly.blend || 3) * 0.6;
       }
-      if (this.introT > introDur) {
+      player.locked = true;
+      const tt = this.introT - introDur; // tiempo desde que la cámara llegó detrás del héroe
+      if (tt < 0) this.introPhase = this.introT > introDur - (fly.blend || 3) ? 'ENFOQUE_HEROE' : 'INTRO_MAPA';
+      else if (tt < HOLD) this.introPhase = 'HEROE_DE_ESPALDAS';
+      else if (tt < HOLD + TURN) {
+        this.introPhase = 'GIRO_HEROE';
+        // giro natural de 180°: contragiro breve (preparación), giro con ligero sobrepaso, y la cámara rodea al héroe hasta quedar detrás de su nueva orientación
+        const u = clamp((tt - HOLD) / TURN, 0, 1), e = u < 0.12 ? -0.06 * Math.sin(u / 0.12 * Math.PI * 0.5) : (() => { const v = (u - 0.12) / 0.88, ee = v * v * (3 - 2 * v); return ee * 1.0 + 0.045 * Math.sin(v * Math.PI) * v; })();
+        player.facing = this.introFace + e * Math.PI;
+        player.introWalk = u > 0.1 && u < 0.85 ? 0.32 : 0;      // los pies dan pasos al girar (no es un cambio de golpe)
+        const ce = u < 0.15 ? 0 : (() => { const v = clamp((u - 0.15) / 0.85, 0, 1); return v * v * (3 - 2 * v); })();
+        chase.yaw = this.introTurnYaw0 + ce * Math.PI;
+        // al rodear al héroe la cámara se acerca para quedar delante del portal (no dentro de su arco): empuje suave de cámara
+        const nd = player.cam.dist, dd = nd + (Math.min(nd, 2.4) - nd) * ce; chase.dist = dd; chase.distTarget = dd; this.introOut = 12;
+        if (player.pose) player.pose.rz = 0.05 * Math.sin(u * Math.PI);
+      } else {
+        this.introPhase = 'JUGABILIDAD';
         this.state = 'playing';
-        player.locked = false;
+        player.locked = false; player.introWalk = 0;
+        player.facing = this.introFaceEnd; chase.yaw = this.introFaceEnd + Math.PI;
         if (this.flyHud) { this.flyHud = false; ui.hud(true); }
         this.tip('start');
       }
+    }
+    if (this.introOut > 0 && this.state === 'playing') { // tras la presentación la cámara solo se aleja a medida que el héroe se aleja del portal (nunca queda dentro de su arco)
+      this.introOut -= real; const nd = player.cam.dist, sp0 = this.spawn || { x: 0, z: 0 }, hd = Math.hypot(player.pos.x - sp0.x, player.pos.z - sp0.z);
+      chase.distTarget = Math.min(nd, 2.4 + hd * 0.9);
+      if (this.introOut <= 0 || hd > 9) { this.introOut = 0; chase.distTarget = nd; }
     }
     if (this.state === 'playing' && !this.ended && !this.boss && !clockStopped) this.t += dtg; // el reloj se detiene durante el jefe y con la visión del Lince
     const missionT = this.t;
@@ -2033,18 +2058,34 @@ export class Game {
     }
   }
 
+  // datos del sobrevuelo del mundo actual: el propio del escenario (Cenizara) o uno generado a partir de su terreno
+  introFlyData() {
+    if (this.introFly) return this.introFly;
+    const sc = this.world.sc;
+    if (sc.flyover) { this.introFly = sc.flyover; return this.introFly; }
+    const sp = this.spawn || { x: CFG.START.x, z: CFG.START.z, yaw: Math.PI };
+    const ox = Math.sin(sp.yaw), oz = Math.cos(sp.yaw), sx = oz, sz = -ox;
+    // recorrido: hacia fuera del portal, por el camino jugable, hasta donde llega el mapa (con margen)
+    let L = 92;
+    for (const [o, p] of [[ox, sp.x], [oz, sp.z]]) if (Math.abs(o) > 1e-3) L = Math.min(L, Math.max(30, ((o > 0 ? 112 - p : 112 + p)) / Math.abs(o)));
+    const at = (t, side, h) => { const x = clamp(sp.x + ox * t + sx * side, -116, 116), z = clamp(sp.z + oz * t + sz * side, -116, 116); return [x, terrainH(x, z) + h, z]; };
+    const lk = (t, side, h) => { const x = clamp(sp.x + ox * t + sx * side, -116, 116), z = clamp(sp.z + oz * t + sz * side, -116, 116); return [x, terrainH(x, z) + h, z]; };
+    const H = sc.flyH || 1;
+    this.introFly = { dur: 11.5, blend: 3, keys: [
+      [at(L, 26, 40 * H), lk(L * 0.55, 0, 2)],
+      [at(L * 0.78, -24, 26 * H), lk(L * 0.45, 0, 2)],
+      [at(L * 0.55, 22, 19 * H), lk(L * 0.25, 0, 2)],
+      [at(L * 0.34, -16, 13 * H), lk(L * 0.1, 0, 3)],
+      [at(L * 0.18, 8, 9 * H), lk(0, 0, 5)],
+      [at(14, 0, 6 * H), lk(0, 0, 3.5)],
+    ] };
+    return this.introFly;
+  }
+
   introCamera() {
-    if (this.world.sc.flyover) return this.flyoverCamera(this.world.sc.flyover);
-    const k = clamp(this.introT / 3.2, 0, 1);
-    const e = k * k * (3 - 2 * k);
-    const cam = this.camera;
-    const S = CFG.SAFE, T = CFG.START;
-    const s = new THREE.Vector3(T.x + 38, 56, T.z + 12);
-    const sl = new THREE.Vector3(S.x, S.y - 2, S.z + 30);
-    const pos = s.lerp(this.chase.pos.clone(), e);
-    const look = sl.lerp(this.chase.look.clone(), e);
-    cam.position.copy(pos);
-    cam.lookAt(look);
+    const F = this.introFlyData();
+    if (this.introT >= F.dur) return;   // ya detrás del héroe: la cámara de seguimiento hace de cámara de presentación (sin salto)
+    return this.flyoverCamera(F);
   }
 
   // Sobrevuelo cinematográfico del escenario: la cámara sigue una curva suave por los puntos del escenario y, al

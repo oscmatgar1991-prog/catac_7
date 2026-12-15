@@ -1126,7 +1126,7 @@ function rockSpikeGeo() {
   return g;
 }
 const rockSpikeMat = () => {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25, emissive: 0x140a20, emissiveIntensity: 0.25, envMapIntensity: 1.6, flatShading: true });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.6, emissive: 0x3a1470, emissiveIntensity: 0.55, envMapIntensity: 2.6, flatShading: true });  // obsidiana pulida: reflejos cristalinos y vetas violetas
   m.userData.own = true;
   return m;
 };
