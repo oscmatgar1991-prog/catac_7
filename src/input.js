@@ -62,6 +62,8 @@ export class Input {
         case 'Escape': if (this.picking) this.emit('pause'); break; // sin captura del ratón, Esc pausa igual
         default:
           if (/^Digit[0-9]$/.test(e.code)) this.emit('ability', (Number(e.code.slice(5)) + 9) % 10); // 1-9 → huecos 1-9, 0 → hueco 10
+          // teclado numérico: cada número hace lo mismo que el de arriba. Con Bloq Num apagado la tecla manda «End», «Inicio»…: no es un dígito y se ignora.
+          else if (/^Numpad[0-9]$/.test(e.code) && /^[0-9]$/.test(e.key)) this.emit('ability', (Number(e.code.slice(6)) + 9) % 10);
           break;
       }
     });

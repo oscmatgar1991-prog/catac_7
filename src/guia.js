@@ -6,6 +6,7 @@ import { ui } from './ui.js';
 import { ITEMS } from './items.js';
 import { Xochi, NOMBRE } from './xochi.js';
 import { expandir, elementoDe } from './guia_controles.js';
+import { Centinela } from './guia_alertas.js';
 import { LECCIONES, ATASCOS, CELEBRA, ENTREGA, HERIDO, ANIMO, CHISTES } from './guia_lecciones.js';
 
 /* ======================================================================
@@ -47,6 +48,8 @@ export class Guia {
     this.v3 = new THREE.Vector3(); this.v4 = new THREE.Vector3(); this.ax = null; this.ay = 0; this.cw = 300; this.ch = 80; this.cT = 0; this.vel = 0;
     this.hp = 1; this.hpT = 0; this.herT = -99;
     this.crearTarjeta(); this.crearFoco();
+    this.alT = {}; this.alN = {}; this.alLast = -99;
+    this.cent = new Centinela(this);   // vigila peligros, enemigos, huevos y pistas (solo observa)
     // H: omitir lo que está diciendo (ordenador). Tecla libre: no la usa ninguna otra acción del juego.
     this.onKey = (e) => { if (e.code === 'KeyH' && !e.repeat && this.cur) this.omitir(); };
     window.addEventListener('keydown', this.onKey);
@@ -57,6 +60,7 @@ export class Guia {
     game.useAbility = (...a) => {
       const ab = game.abilities[game.abIndex]; // la habilidad seleccionada (la 1 es la velocidad)
       const r = usar(...a);
+      if (r) this.cent.notaHabilidad(ab);
       if (r && ab) { this.n.habilidades++; if (ab.role === 'velocidad') this.n.velocidad++; else if (!ab.tool) { this.n.poderes++; if (ab.role === 'escudo') this.n.escudos++; else if (ab.role === 'especial') this.n.especiales++; } }
       return r;
     };
@@ -64,6 +68,7 @@ export class Guia {
 
   dispose() {
     window.removeEventListener('keydown', this.onKey);
+    if (this.cent) this.cent.dispose();
     this.x.desmontar();
     if (this.el && this.el.parentNode) this.el.parentNode.removeChild(this.el);
     if (this.foco && this.foco.parentNode) this.foco.parentNode.removeChild(this.foco);
@@ -84,6 +89,7 @@ export class Guia {
     this.n = this.contadores();
     this.t = 0; this.eval = 0; this.finT = -99; this.apareT = 0; this.reacT = -99; this.chisteT = 0;
     this.ofertas = {}; this.fallos = {}; this.sesion = new Set();
+    this.alT = {}; this.alN = {}; this.alLast = -99; this.cent.vistos.clear(); this.cent.golpes = []; this.cent.t = 0; this.cent.progT = 0; this.cent.pistaT = 0;
     this.last = null; this.hp = 1;
     if (this.save.plays === 0) for (const id of Save.items) if (ITEMS[id] && !ITEMS[id].passive && !this.save.tools.includes(id)) this.save.tools.push(id); // las herramientas que ya tenía no se anuncian como nuevas
     this.save.plays++; Save.saveGuide();
@@ -221,12 +227,38 @@ export class Guia {
     return true;
   }
 
+  // AVISO CON PRIORIDAD (peligros, enemigos, huevos, pistas). Lo manda el Centinela. Los urgentes (prio 3) interrumpen lo que esté diciendo
+  // y salen sin esperar; cada aviso tiene su propio enfriamiento para no repetirse. `textos`: versiones de la frase, de más a menos completa.
+  alerta(id, textos, { gesto = 'sorpresa', voz = 'sorpresa', prio = 2, cd = 30, max = 99, senala = null, donde = null } = {}) {
+    const g = this.g;
+    if (this.off || !this.x.model || !this.puede()) return false;
+    if (this.t - (this.alT[id] ?? -999) < cd || (this.alN[id] || 0) >= max) return false;
+    if (prio < 3 && this.t - this.alLast < 8) return false;
+    let html = null;
+    for (const tx of textos) { html = expandir(g, tx); if (html !== null) break; }
+    if (html === null) return false;
+    if (this.cur) {
+      if ((this.cur.prio || 0) >= prio) { if (prio >= 3 && (!this.pend || this.pend.opts.prio < prio)) this.pend = { id, textos, opts: { gesto, voz, prio, cd, max, senala, donde }, t: this.t }; return false; }   // un peligro que llega mientras habla otro se dice justo después
+      this.interrumpir();
+    }
+    if (donde && donde.d < 40 && prio >= 3) html += ` Mira ${donde.txt}.`;
+    this.alT[id] = this.t; this.alN[id] = (this.alN[id] || 0) + 1; this.alLast = this.t;
+    const L = { id: 'a:' + id, info: true, gesto, voz, senala, texto: () => html };
+    this.x.montar(g.scene);
+    this.cur = { L, html, piezas: piezas(html), i: 0, tt: 0, fase: 'entra', ft: 0, base: { ...this.n }, espera: 3, carga: 0, reaccion: true, prio, urgente: prio >= 3 };
+    this.reacT = this.t;
+    this.llegar(voz, gesto); this.x.alegre(false);
+    return true;
+  }
+  interrumpir() { this.cur = null; this.senalar(null); this.ocultar(false); this.x.alegre(false); }
+
   // Xochi vuela hasta la cara del héroe (llama su atención) y después se posa en su hombro o su mano
   heroe() {
     const p = this.g.player;
     return { pos: p.pos, H: p.H || 1.7, model: p.model, speed: this.vel };
   }
   llegar(voz, gesto) {
+    if (this.x.estado === 'presente' || this.x.estado === 'entrando') { this.x.visita(2.2, gesto); audio.voz(voz); return; }  // ya acompaña: solo se acerca un momento
     this.x.modo = 'cara'; this.x.lado = -1;
     this.x.aparecer(this.heroe(), this.g.camera);
     audio.voz(voz); this.x.gesto(gesto);
@@ -333,7 +365,7 @@ export class Guia {
     if (!this.cur) { if (ya) { this.x.desaparecer(); this.ocultar(true); } return; }
     this.cur = null; this.finT = this.t; this.senalar(null);
     this.ocultar(false); this.x.alegre(false);
-    if (ya) { this.x.desmontar(); } else { audio.voz('adios'); this.x.desaparecer(); }
+    if (ya) { this.x.desmontar(); } else if (!this.off) { this.x.gesto('asentir'); }   // sigue acompañando flotando a su lado; solo se va si se apagan las ayudas
   }
 
   /* ---------- bucle ---------- */
@@ -346,6 +378,13 @@ export class Guia {
     // Xochi (modelo) se anima siempre mientras exista
     this.x.dialogo = !!cu;
     if (this.x.visible) { this.x.update(dt, g.camera, this.heroe()); if (this.el.classList.contains('show')) this.colocar(dt); this.colocarFoco(); }
+    if (!this.off) {
+      if (this.pend && !cu) { const q = this.pend; this.pend = null; if (this.t - q.t < 7) this.alerta(q.id, q.textos, q.opts); }
+      this.cent.update(dt);
+      // acompaña toda la partida: si no está, aparece a su lado (sin hablar); se oculta en escenas, mochila o pausas
+      if (g.state === 'playing' && this.x.model && !this.x.visible && this.t > 2 && this.puede()) { this.x.montar(g.scene); this.x.modo = 'flota'; this.x.aparecer(this.heroe(), g.camera); this.x.gesto('saludo'); }
+      if (this.x.estado === 'presente') this.x.root.visible = !!cu || this.puede();
+    }
     if (this.off && !cu) return;
     if (g.state !== 'playing' && !(cu && cu.L.id === 'r:silencio')) { if (cu && g.state !== 'prep') { this.cerrar(true); } return; }
     if (!this.x.model) return;                 // el modelo aún no se ha cargado
@@ -377,8 +416,8 @@ export class Guia {
     const L = cu.L, g = this.g;
     cu.ft += dt;
     if (cu.fase === 'entra') {                 // primero llama la atención junto a su cara, luego se posa y empieza a hablar
-      if (cu.ft > 1.0) this.x.ir(L.perch || 'hombro');
-      if (!(this.x.posada && cu.ft > 1.2) && cu.ft < 3.5) return;
+      if (cu.ft > (cu.urgente ? 0.2 : 1.0)) this.x.ir(L.perch || 'hombro');
+      if (cu.urgente ? cu.ft < 0.3 : (!(this.x.posada && cu.ft > 1.2) && cu.ft < 3.5)) return;
       cu.fase = 'escribe'; cu.ft = 0;
       const el = L.senala ? elementoDe(g, L.senala) : null;   // lección sobre un control: tras llamar la atención, se coloca junto a él y lo señala
       if (el) this.senalar(el);
@@ -386,6 +425,7 @@ export class Guia {
       this.emocion(L.voz === 'sorpresa' ? '❗' : L.voz === 'duda' ? '❓' : L.voz === 'alegria' ? '💖' : '✨');
     }
     if (cu.fase === 'escribe') {
+      if (cu.urgente && cu.i < cu.piezas.length) { cu.i = cu.piezas.length; this.x.habla(); }   // un peligro se lee de golpe
       cu.tt -= dt;
       let guard = 0;
       while (cu.tt <= 0 && cu.i < cu.piezas.length && guard++ < 6) {
