@@ -1,22 +1,22 @@
 import * as THREE from 'three';
-import { loadGLB } from './glb.js';
-import { modelUrl } from './scale.js';
+import { crearXochi } from './xochi_modelo.js';
 import { IS_TOUCH } from './platform.js';
 
 /* ======================================================================
-   XOCHI · la ajolote guía  (modelo ajolote.glb, aligerado de 65 MB a 0,5 MB; el original no se toca)
-   El modelo no trae esqueleto ni animaciones, así que todo el movimiento es procedural:
+   XOCHI · la ajolote guía  (modelo propio con esqueleto y animaciones: src/xochi_modelo.js, diseño de la imagen de referencia)
+   El modelo tiene esqueleto y AnimationClips reales (idle, fly, hover, perch, sit, talk, celebrate, react, wave, takeoff, land…), que se mezclan
+   con AnimationMixer; encima, el desplazamiento por el mundo es procedural:
    · es una criatura diminuta (≈ 28 % de la altura del héroe): vuela hasta él, se POSA en su hombro, se SIENTA en su mano o
      se acerca a su cara, siguiendo los huesos del héroe (clavícula, mano, cabeza), así que se adapta a cada héroe y a sus
      animaciones sin atravesarlo; el vuelo usa un muelle amortiguado, y despega y aterriza con su propio gesto;
    · flota con un vaivén suave y se inclina como si nadara en el aire;
-   · las branquias, las aletas y la cola ondean con un pequeño desplazamiento en el shader (sin huesos);
+   · las branquias, la aleta y la cola ondean con sus propios huesos; la mandíbula y los parpadeos se mueven por código al hablar;
    · gestos (saludo, saltito, giro, asentir, negar, señalar, temblor…) que el guía combina con cada frase;
    · aparece y desaparece con un remolino de burbujas mágicas.
-   No cuenta con luces propias ni sombras: un solo modelo de ~21 000 triángulos y un destello aditivo.
+   No cuenta con luces propias ni sombras: un solo modelo ligero (~27 000 triángulos, ~25 dibujos) y un destello aditivo.
    ====================================================================== */
 export const NOMBRE = 'Xochi';
-const K_ALTURA = IS_TOUCH ? 0.46 : 0.4;          // ancho de Xochi respecto a la altura del héroe (1,8 m → 0,72 m con las branquias abiertas: cabe en una mano, pero se ven sus gestos)
+const K_ALTURA = IS_TOUCH ? 0.58 : 0.5;          // ancho de Xochi respecto a la altura del héroe (1,8 m → 0,72 m con las branquias abiertas: cabe en una mano, pero se ven sus gestos)
 const ROSA = 0xff9ad5, CIAN = 0x7ee8ff;
 
 const ease = (u) => u * u * (3 - 2 * u);
@@ -59,7 +59,6 @@ export class Xochi {
     this.root.visible = false;
     this.model = null;
     this.loading = null;
-    this.U = { uSwT: { value: 0 }, uSwK: { value: 1 } };
     this.estado = 'ausente';         // ausente · entrando · presente · saliendo
     this.modo = 'hombro';            // dónde quiere estar: hombro · mano · cara · flota · fuera
     this.lado = -1;                  // hombro izquierdo (-1) o derecho (1) del héroe
@@ -74,38 +73,30 @@ export class Xochi {
     this.halo = g; this.body.add(g);
   }
 
-  // carga el modelo una sola vez (se reutiliza entre mundos)
+  // construye el modelo con su esqueleto y sus animaciones (una sola vez; se reutiliza entre mundos)
   cargar() {
     if (this.model) return Promise.resolve(true);
-    if (this.loading) return this.loading;
-    this.loading = loadGLB(modelUrl('ajolote.glb')).then((gltf) => {
-      const m = gltf.scene.clone(true);
-      m.position.set(0, -0.3, 0);   // el centro del cuerpo en el origen del grupo
-      const U = this.U;
-      m.traverse((o) => {
-        if (!o.isMesh) return;
-        o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false;
-        const mat = o.material.clone();
-        mat.onBeforeCompile = (sh) => {
-          sh.uniforms.uSwT = U.uSwT; sh.uniforms.uSwK = U.uSwK;
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uSwT; uniform float uSwK;')
-            .replace('#include <begin_vertex>', `#include <begin_vertex>
-              float swL = smoothstep(0.16, 0.46, abs(position.x));            // branquias y aletas laterales
-              float swT = smoothstep(-0.05, -0.38, position.z);               // cola
-              float swP = uSwT * 3.1 + position.x * 7.0 + position.y * 5.0;
-              transformed.y += sin(swP) * 0.022 * swL * uSwK;
-              transformed.z += cos(swP * 0.9) * 0.014 * swL * uSwK;
-              transformed.x += sin(uSwT * 2.3 + position.z * 8.0) * 0.035 * swT * uSwK;
-              transformed.y += sin(uSwT * 2.6 + position.z * 6.0) * 0.015 * swT * uSwK;`);
-        };
-        mat.customProgramCacheKey = () => 'xochi-sway';
-        o.material = mat;
-      });
-      this.model = m;
-      this.body.add(m);
-      return true;
-    }).catch((e) => { console.warn('[Xochi]', e); this.loading = null; return false; });
-    return this.loading;
+    try {
+      const m = crearXochi();
+      this.model = m; this.body.add(m.root);
+      this.mixer = new THREE.AnimationMixer(m.root);
+      this.acc = {};
+      for (const [n, c] of Object.entries(m.clips)) { const a = this.mixer.clipAction(c); a.setLoop(c.userData.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !c.userData.loop; this.acc[n] = a; }
+      this.base = null; this.unica = null; this.unicaHasta = 0; this.hablaT = 0; this.parpT = 2 + Math.random() * 2; this.parp = 0;
+      this.aroOp = m.aros.map((o) => o.material.opacity);
+      this.jugar('hover', 0);
+      return Promise.resolve(true);
+    } catch (e) { console.warn('[Xochi]', e); return Promise.resolve(false); }
+  }
+  // mezcla suave entre animaciones (fundido); las de una sola vez vuelven solas a la base
+  jugar(n, fade = 0.25) {
+    const a = this.acc && this.acc[n]; if (!a || this.base === n) return;
+    const prev = this.base && this.acc[this.base];
+    a.reset().setEffectiveWeight(1).play(); if (prev) prev.crossFadeTo(a, fade, false); this.base = n;
+  }
+  una(n, dur) { // animación puntual (saludo, sorpresa, salto, aterrizaje, despegue…)
+    if (!this.acc || !this.acc[n]) return;
+    this.unica = n; this.unicaHasta = this.t + dur; this.base = null; this.jugar(n, 0.12);
   }
 
   montar(scene) {
@@ -167,8 +158,8 @@ export class Xochi {
   // aparece con un remolino de burbujas, junto al héroe
   aparecer(hero, cam) {
     if (this.estado === 'presente' || this.estado === 'entrando') return;
-    this.ejes(cam); this.escala = THREE.MathUtils.clamp(hero.H * K_ALTURA, 0.5, 0.82);
-    this.estado = 'entrando'; this.t = 0; this.k = 0; this.posada = false; this.vuelo = 1;
+    this.ejes(cam); this.escala = THREE.MathUtils.clamp(hero.H * K_ALTURA, 0.55, 1.0);
+    this.estado = 'entrando'; this.t = 0; this.k = 0; this.posada = false; this.vuelo = 1; this.unica = null; this.base = null; this.hablaT = 0;
     this.root.visible = true;
     const p = hero.pos;     // nace en el aire, a un lado, un poco por delante de la cámara
     this.pos.set(p.x, p.y + hero.H * 1.15, p.z).addScaledVector(this.cr, this.lado * hero.H * 0.9).addScaledVector(this.cf, -hero.H * 0.25);
@@ -193,21 +184,56 @@ export class Xochi {
     const d = GESTOS[nombre]; if (!d) return;
     if (this.gestos.length > 3) this.gestos.shift();
     this.gestos.push({ d, t: 0 });
+    const C = { saludo: ['wave', 1.2], sorpresa: ['react', 0.8], alegria: ['celebrate', 1.6], salto: ['jump', 0.8], aterrizar: ['land', 0.5], despegar: ['takeoff', 0.6], duda: ['react', 0.8] }[nombre];
+    if (C) this.una(C[0], C[1]);
   }
-  habla() { this.pulso = 1; }          // una «sílaba»: el cuerpo late un poco
+  habla() { this.pulso = 1; this.hablaT = 0.45; }          // una «sílaba»: el cuerpo late un poco
   alegre(on) { this.energia = on ? 2.2 : 1; }
+
+  // elige la animación según lo que hace (posada, volando, celebrando…), la mezcla y mueve boca y ojos
+  animar(dt, hero) {
+    if (!this.mixer) return;
+    const vel = this.vel.length();
+    if (this.unica && this.t >= this.unicaHasta) { this.unica = null; this.base = null; }
+    if (!this.unica) {
+      let n = 'hover';
+      if (this.estado === 'saliendo') n = 'fly';
+      else if (this.energia > 1.5) n = 'celebrate';
+      else if (this.posada) n = this.modo === 'mano' ? 'sit' : 'perch';
+      else if (vel > 1.1 || this.estado === 'entrando') n = 'fly';
+      this.jugar(n, this.posada ? 0.2 : 0.3);
+    }
+    // charla: la animación 'talk' (cabeza, gesto del brazo) se superpone mientras habla
+    this.hablaT = Math.max(0, this.hablaT - dt);
+    const hw = this.acc.talk; const objetivo = this.hablaT > 0 ? 0.75 : 0;
+    if (!hw.isRunning()) hw.reset().play();
+    hw.setEffectiveWeight(hw.getEffectiveWeight() + (objetivo - hw.getEffectiveWeight()) * Math.min(1, dt * 10));
+    this.mixer.update(dt);
+    const m = this.model;
+    // boca: sonrisa suave; al hablar se abre y se cierra con cada sílaba
+    const abre = this.hablaT > 0 ? 0.5 + 0.5 * Math.sin(this.t * 32) : 0;
+    m.jaw.scale.y += ((0.62 + abre * 0.95 + this.pulso * 0.4) - m.jaw.scale.y) * Math.min(1, dt * 24);
+    // parpadeo
+    this.parpT -= dt; if (this.parpT <= 0) { this.parp = 0.14; this.parpT = 2.5 + Math.random() * 3; }
+    this.parp = Math.max(0, this.parp - dt); const cierra = this.parp > 0 ? Math.sin((this.parp / 0.14) * Math.PI) : 0;
+    m.eyeL.scale.y *= 1 - cierra * 0.9; m.eyeR.scale.y *= 1 - cierra * 0.9;
+    // el anillo mágico se encoge y se atenúa cuando está posada (para no atravesar al héroe)
+    const k = this.posada ? 0.5 : 1; this.aroK = (this.aroK ?? 1) + (k - (this.aroK ?? 1)) * Math.min(1, dt * 6);
+    m.aros.forEach((o, i) => { o.material.opacity = this.aroOp[i] * (0.4 + 0.6 * this.aroK); });
+    m.bones.ring.scale.setScalar(this.aroK);
+  }
 
   // hero = { pos, H, model, speed, facing }
   update(dt, cam, hero) {
     if (this.estado === 'ausente') return;
     this.t += dt;
     dt = Math.min(dt, 0.05);
-    this.U.uSwT.value = this.t;
     this.ejes(cam);
     // aceleración del héroe (para el equilibrio sobre el hombro)
     this.tmp.copy(hero.pos).sub(this.hPrev).divideScalar(Math.max(dt, 1e-3)); this.hPrev.copy(hero.pos);
     this.aceleracion.copy(this.tmp).sub(this.hVel).divideScalar(Math.max(dt, 1e-3)); this.hVel.copy(this.tmp);
-    this.escala += (THREE.MathUtils.clamp(hero.H * K_ALTURA, 0.5, 0.82) - this.escala) * Math.min(1, dt * 4);
+    this.animar(dt, hero);
+    this.escala += (THREE.MathUtils.clamp(hero.H * K_ALTURA, 0.55, 1.0) - this.escala) * Math.min(1, dt * 4);
     // a la mano solo se baja si el héroe está quieto (si corre, se va al hombro)
     const modo = this.modo === 'mano' && hero.speed > 1.2 ? 'hombro' : this.modo;
     const antes = this.modo; this.modo = modo;
@@ -236,7 +262,6 @@ export class Xochi {
     else if (this.estado === 'saliendo') { this.k = Math.max(0, 1 - this.t / 1.1); if (this.k <= 0) { this.estado = 'ausente'; this.root.visible = false; return; } }
     const kk = this.estado === 'saliendo' ? ease(this.k) : back(this.k);
     // pose: balanceo sobre el hombro, o inclinación de vuelo
-    this.energia += 0; this.U.uSwK.value += ((this.vuelo > 0.3 ? 3.2 : this.energia) - this.U.uSwK.value) * Math.min(1, dt * 5);
     let y = this.posada ? Math.sin(this.t * 2.2) * 0.008 : Math.sin(this.t * 4.5) * 0.04 * this.vuelo + Math.sin(this.t * 2.2) * 0.03;
     const ax = THREE.MathUtils.clamp(this.aceleracion.dot(this.cr) * 0.012, -0.25, 0.25), af = THREE.MathUtils.clamp(this.aceleracion.dot(this.cf) * 0.01, -0.2, 0.2);
     let roll = Math.sin(this.t * 1.4) * (this.posada ? 0.04 : 0.07) - (this.posada ? ax : 0);

@@ -54,7 +54,12 @@ export class Guia {
     audio.onBlob = () => this.evento('blob');
     // cada vez que el jugador usa una habilidad se anota (solo observa; no altera el uso)
     const usar = game.useAbility.bind(game);
-    game.useAbility = (...a) => { const r = usar(...a); if (r) this.n.habilidades++; return r; };
+    game.useAbility = (...a) => {
+      const ab = game.abilities[game.abIndex]; // la habilidad seleccionada (la 1 es la velocidad)
+      const r = usar(...a);
+      if (r && ab) { this.n.habilidades++; if (ab.role === 'velocidad') this.n.velocidad++; else if (!ab.tool) this.n.poderes++; }
+      return r;
+    };
   }
 
   dispose() {
@@ -67,7 +72,7 @@ export class Guia {
   get off() { return !!this.save.off; }
   get modo() { return Object.keys(this.save.taught).length < 5 ? 'intensivo' : 'discreto'; }
 
-  contadores() { return { dist: 0, yaw: 0, saltos: 0, corre: 0, rescates: 0, entregas: 0, escombros: 0, habilidades: 0, conduce: 0 }; }
+  contadores() { return { dist: 0, yaw: 0, saltos: 0, corre: 0, rescates: 0, entregas: 0, escombros: 0, habilidades: 0, velocidad: 0, poderes: 0, conduce: 0 }; }
 
   /* ---------- ciclo de vida ---------- */
   // nueva misión: se limpia el estado de la partida (lo aprendido se conserva)
@@ -127,7 +132,6 @@ export class Guia {
       n.yaw += Math.abs(Math.atan2(Math.sin(g.chase.yaw - L.yaw), Math.cos(g.chase.yaw - L.yaw)));
       if (L.grounded && !p.grounded && p.vy > 2.5) n.saltos++;
       const k = g.input.keys, tc = g.input.touch;
-      if ((k.has('ShiftLeft') || k.has('ShiftRight') || tc.sprint || tc.run) && Math.hypot(p.pos.x - L.x, p.pos.z - L.z) / Math.max(dt, 0.001) > 1) n.corre += dt;
       if (g.vehicles.driving) n.conduce += dt;
     }
     this.last = { x: p.pos.x, z: p.pos.z, yaw: g.chase.yaw, grounded: p.grounded };
@@ -248,7 +252,7 @@ export class Guia {
     if (this.cT <= 0) { this.cT = 0.2; const r = this.el.getBoundingClientRect(); if (r.width) { this.cw = r.width; this.ch = r.height; } }
     this.v3.copy(this.x.pos).project(cam);
     const sx = (this.v3.x + 1) / 2 * W, sy = (1 - this.v3.y) / 2 * H, lado = this.x.lado;
-    const gap = IS_TOUCH ? 30 : 40, safe = IS_TOUCH ? 138 : 142;
+    const gap = IS_TOUCH ? 78 : 70, safe = IS_TOUCH ? 138 : 142;
     const left = Math.min(W - this.cw - 8, Math.max(8, lado < 0 ? sx - gap - this.cw : sx + gap));
     const top = Math.min(H - this.ch - 12, Math.max(safe, sy - this.ch * 0.62));
     this.el.style.left = left + 'px'; this.el.style.top = top + 'px';
