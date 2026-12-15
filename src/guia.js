@@ -5,7 +5,7 @@ import { Audio3D as audio } from './audio.js';
 import { ui } from './ui.js';
 import { ITEMS } from './items.js';
 import { Xochi, NOMBRE } from './xochi.js';
-import { expandir } from './guia_controles.js';
+import { expandir, elementoDe } from './guia_controles.js';
 import { LECCIONES, ATASCOS, CELEBRA, ENTREGA, HERIDO, ANIMO, CHISTES } from './guia_lecciones.js';
 
 /* ======================================================================
@@ -44,9 +44,9 @@ export class Guia {
     this.t = 0; this.eval = 0; this.finT = -99; this.apareT = 0; this.reacT = -99; this.chisteT = 0;
     this.ofertas = {}; this.fallos = {}; this.cola = [];
     this.sesion = new Set();
-    this.v3 = new THREE.Vector3(); this.cw = 300; this.ch = 80; this.cT = 0; this.vel = 0;
+    this.v3 = new THREE.Vector3(); this.v4 = new THREE.Vector3(); this.ax = null; this.ay = 0; this.cw = 300; this.ch = 80; this.cT = 0; this.vel = 0;
     this.hp = 1; this.hpT = 0; this.herT = -99;
-    this.crearTarjeta();
+    this.crearTarjeta(); this.crearFoco();
     // H: omitir lo que está diciendo (ordenador). Tecla libre: no la usa ninguna otra acción del juego.
     this.onKey = (e) => { if (e.code === 'KeyH' && !e.repeat && this.cur) this.omitir(); };
     window.addEventListener('keydown', this.onKey);
@@ -57,7 +57,7 @@ export class Guia {
     game.useAbility = (...a) => {
       const ab = game.abilities[game.abIndex]; // la habilidad seleccionada (la 1 es la velocidad)
       const r = usar(...a);
-      if (r && ab) { this.n.habilidades++; if (ab.role === 'velocidad') this.n.velocidad++; else if (!ab.tool) this.n.poderes++; }
+      if (r && ab) { this.n.habilidades++; if (ab.role === 'velocidad') this.n.velocidad++; else if (!ab.tool) { this.n.poderes++; if (ab.role === 'escudo') this.n.escudos++; else if (ab.role === 'especial') this.n.especiales++; } }
       return r;
     };
   }
@@ -66,18 +66,19 @@ export class Guia {
     window.removeEventListener('keydown', this.onKey);
     this.x.desmontar();
     if (this.el && this.el.parentNode) this.el.parentNode.removeChild(this.el);
+    if (this.foco && this.foco.parentNode) this.foco.parentNode.removeChild(this.foco);
   }
 
   get save() { return Save.guide; }
   get off() { return !!this.save.off; }
   get modo() { return Object.keys(this.save.taught).length < 5 ? 'intensivo' : 'discreto'; }
 
-  contadores() { return { dist: 0, yaw: 0, saltos: 0, corre: 0, rescates: 0, entregas: 0, escombros: 0, habilidades: 0, velocidad: 0, poderes: 0, conduce: 0 }; }
+  contadores() { return { dist: 0, yaw: 0, saltos: 0, corre: 0, rescates: 0, entregas: 0, escombros: 0, habilidades: 0, velocidad: 0, poderes: 0, escudos: 0, especiales: 0, conduce: 0 }; }
 
   /* ---------- ciclo de vida ---------- */
   // nueva misión: se limpia el estado de la partida (lo aprendido se conserva)
   reset() {
-    this.x.desmontar();
+    this.x.desmontar(); this.senalar(null);
     this.ocultar(true);
     this.cur = null; this.cola = [];
     this.n = this.contadores();
@@ -243,6 +244,29 @@ export class Guia {
     for (const ev of ['pointerdown', 'touchstart', 'mousedown']) skip.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
     skip.addEventListener('click', (e) => { e.stopPropagation(); this.omitir(); });
   }
+  // anillo + flecha sobre el control real de la pantalla que Xochi está señalando (se coloca cada fotograma sobre el propio elemento)
+  crearFoco() {
+    const d = document.createElement('div'); d.id = 'guia-foco'; d.className = 'guia-foco';
+    d.innerHTML = '<i class="gf-ring"></i><i class="gf-arrow">➤</i>';
+    (document.getElementById('hud') || document.body).appendChild(d);
+    this.foco = d; this.focoEl = null;
+  }
+  senalar(el) {
+    this.focoEl = el || null; this.x.senalar(el);
+    this.foco.classList.toggle('on', !!el);
+  }
+  colocarFoco() {
+    const el = this.focoEl; if (!el) return;
+    if (!el.isConnected) return this.senalar(null);
+    const r = el.getBoundingClientRect(); if (!r.width) return;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = Math.max(r.width, r.height) / 2 + 8;
+    this.v3.copy(this.x.pos).project(this.g.camera);
+    const xs = (this.v3.x + 1) / 2 * innerWidth, ys = (1 - this.v3.y) / 2 * innerHeight;
+    const ang = Math.atan2(cy - ys, cx - xs);             // de Xochi hacia el botón
+    const s = this.foco.style;
+    s.setProperty('--cx', cx + 'px'); s.setProperty('--cy', cy + 'px'); s.setProperty('--r', rad * 2 + 'px');
+    s.setProperty('--ax', (cx - Math.cos(ang) * (rad + 14)) + 'px'); s.setProperty('--ay', (cy - Math.sin(ang) * (rad + 14)) + 'px'); s.setProperty('--ang', ang + 'rad');
+  }
   mostrar() { this.el.classList.add('show'); }
   ocultar(ya = false) { this.el.classList.remove('show'); if (ya) this.txt.innerHTML = ''; }
   // la tarjeta se coloca junto a Xochi (por fuera, hacia el borde de la pantalla), sin pasar por los menús de arriba
@@ -251,13 +275,38 @@ export class Guia {
     this.cT -= dt;
     if (this.cT <= 0) { this.cT = 0.2; const r = this.el.getBoundingClientRect(); if (r.width) { this.cw = r.width; this.ch = r.height; } }
     this.v3.copy(this.x.pos).project(cam);
-    const sx = (this.v3.x + 1) / 2 * W, sy = (1 - this.v3.y) / 2 * H, lado = this.x.lado;
+    let sx = (this.v3.x + 1) / 2 * W, sy = (1 - this.v3.y) / 2 * H; const lado = this.x.lado;
+    // la tarjeta sigue a Xochi con calma (así sus visitas y su deriva no la sacuden)
+    if (this.ax === null || dt >= 0.29) { this.ax = sx; this.ay = sy; } else { const k = Math.min(1, dt * 5); this.ax += (sx - this.ax) * k; this.ay += (sy - this.ay) * k; sx = this.ax; sy = this.ay; }
     const gap = IS_TOUCH ? 78 : 70, safe = IS_TOUCH ? 138 : 142;
-    const left = Math.min(W - this.cw - 8, Math.max(8, lado < 0 ? sx - gap - this.cw : sx + gap));
-    const top = Math.min(H - this.ch - 12, Math.max(safe, sy - this.ch * 0.62));
+    const dentro = (l) => Math.min(W - this.cw - 8, Math.max(8, l));
+    const fuera = (t) => Math.min(H - this.ch - 12, Math.max(safe, t));
+    // la tarjeta nunca debe tapar al héroe ni a Xochi: se prueban varios sitios (a cada lado, centrada, arriba o abajo) y se elige el mejor
+    this.cardT = (this.cardT || 0) - dt;
+    if (this.cardT <= 0 || !this.cardSel) {
+      this.cardT = 0.3;
+      const p = this.g.player, Hp = p.H || 1.7, a = this.v3.set(p.pos.x, p.pos.y + Hp, p.pos.z).project(cam), b = this.v4.set(p.pos.x, p.pos.y, p.pos.z).project(cam);
+      const hy0 = (1 - a.y) / 2 * H, hy1 = (1 - b.y) / 2 * H, alto = Math.abs(hy1 - hy0), hx = (a.x + b.x + 2) / 4 * W;
+      const hero = { l: hx - alto * 0.3, r: hx + alto * 0.3, t: Math.min(hy0, hy1) - alto * 0.04, b: Math.max(hy0, hy1) };
+      const solape = (l, t, r2, b2, q) => Math.max(0, Math.min(r2, q.r) - Math.max(l, q.l)) * Math.max(0, Math.min(b2, q.b) - Math.max(t, q.t));
+      const xo = { l: sx - 46, r: sx + 46, t: sy - 46, b: sy + 46 };
+      let mejor = null, mejorC = 1e12;
+      for (const [si, L] of [[0, lado < 0 ? sx - gap - this.cw : sx + gap], [1, lado < 0 ? sx + gap : sx - gap - this.cw]]) {
+        for (const [ti, T] of [[0, sy - this.ch * 0.62], [1, safe], [2, sy - this.ch - 14], [3, sy + 30]]) {
+          const l = dentro(L), t = fuera(T);
+          const c = solape(l, t, l + this.cw, t + this.ch, hero) * 4 + solape(l, t, l + this.cw, t + this.ch, xo) * 12 + si * 2500 + ti * 1500 + Math.abs(t - fuera(sy - this.ch * 0.62)) * 6;
+          if (c < mejorC) { mejorC = c; mejor = [si, ti]; }
+        }
+      }
+      this.cardSel = mejor;
+    }
+    const [si, ti] = this.cardSel;
+    const left = dentro(si === 0 ? (lado < 0 ? sx - gap - this.cw : sx + gap) : (lado < 0 ? sx + gap : sx - gap - this.cw));
+    const top = fuera([sy - this.ch * 0.62, safe, sy - this.ch - 14, sy + 30][ti]);
+    const izq = left + this.cw / 2 < sx;
     this.el.style.left = left + 'px'; this.el.style.top = top + 'px';
     this.el.style.setProperty('--ty', Math.min(this.ch - 18, Math.max(18, sy - top)) + 'px');
-    this.el.classList.toggle('izq', lado < 0); this.el.classList.toggle('der', lado >= 0);
+    this.el.classList.toggle('izq', izq); this.el.classList.toggle('der', !izq);
   }
   emocion(e) { this.emo.textContent = e || ''; }
 
@@ -282,7 +331,7 @@ export class Guia {
   // se retira con un gesto de despedida (inmediato si `ya`)
   cerrar(ya) {
     if (!this.cur) { if (ya) { this.x.desaparecer(); this.ocultar(true); } return; }
-    this.cur = null; this.finT = this.t;
+    this.cur = null; this.finT = this.t; this.senalar(null);
     this.ocultar(false); this.x.alegre(false);
     if (ya) { this.x.desmontar(); } else { audio.voz('adios'); this.x.desaparecer(); }
   }
@@ -295,7 +344,8 @@ export class Guia {
     this.sentir(dt);
     const cu = this.cur;
     // Xochi (modelo) se anima siempre mientras exista
-    if (this.x.visible) { this.x.update(dt, g.camera, this.heroe()); if (this.el.classList.contains('show')) this.colocar(dt); }
+    this.x.dialogo = !!cu;
+    if (this.x.visible) { this.x.update(dt, g.camera, this.heroe()); if (this.el.classList.contains('show')) this.colocar(dt); this.colocarFoco(); }
     if (this.off && !cu) return;
     if (g.state !== 'playing' && !(cu && cu.L.id === 'r:silencio')) { if (cu && g.state !== 'prep') { this.cerrar(true); } return; }
     if (!this.x.model) return;                 // el modelo aún no se ha cargado
@@ -329,7 +379,10 @@ export class Guia {
     if (cu.fase === 'entra') {                 // primero llama la atención junto a su cara, luego se posa y empieza a hablar
       if (cu.ft > 1.0) this.x.ir(L.perch || 'hombro');
       if (!(this.x.posada && cu.ft > 1.2) && cu.ft < 3.5) return;
-      cu.fase = 'escribe'; cu.ft = 0; this.colocar(0.3); this.mostrar();
+      cu.fase = 'escribe'; cu.ft = 0;
+      const el = L.senala ? elementoDe(g, L.senala) : null;   // lección sobre un control: tras llamar la atención, se coloca junto a él y lo señala
+      if (el) this.senalar(el);
+      this.ax = null; this.cardSel = null; this.colocar(0.3); this.mostrar();
       this.emocion(L.voz === 'sorpresa' ? '❗' : L.voz === 'duda' ? '❓' : L.voz === 'alegria' ? '💖' : '✨');
     }
     if (cu.fase === 'escribe') {
@@ -352,6 +405,8 @@ export class Guia {
       const lim = sinHecho ? Math.max(3.2, cu.html.length * 0.04) : cu.espera;
       this.bar.style.transform = `scaleX(${Math.max(0, 1 - cu.ft / lim)})`;
       // el que mira hacia lo importante: Xochi señala de vez en cuando
+      // espera larga sin señalar nada: de vez en cuando se acerca un momento a llamar la atención y vuelve
+      if (!this.focoEl && cu.ft > 9 && Math.floor(cu.ft / 9) !== cu.visitas) { cu.visitas = Math.floor(cu.ft / 9); this.x.visita(2, 'senalar'); }
       if (cu.apunta && cu.ft > 2 && Math.floor(cu.ft) % 4 === 2 && !cu.seNalo) { cu.seNalo = true; this.x.gesto('senalar'); } else if (Math.floor(cu.ft) % 4 !== 2) cu.seNalo = false;
       let hecho = false;
       if (L.hecho) { try { hecho = L.hecho(this.n, cu.base, this.contexto()); } catch (e) { hecho = false; } }
@@ -363,7 +418,7 @@ export class Guia {
       }
       return;
     }
-    if (cu.fase === 'celebra') { if (cu.ft > 1.6) this.x.ir('hombro'); if (cu.ft > 2.6) this.cerrar(false); }
+    if (cu.fase === 'celebra') { if (cu.ft > 2.6) this.cerrar(false); }
   }
 
   celebrar(cu) {
@@ -372,7 +427,7 @@ export class Guia {
     cu.fase = 'celebra'; cu.ft = 0;
     const t = elegir(CELEBRA);
     this.txt.innerHTML = t; this.bar.style.transform = 'scaleX(0)';
-    this.emocion('💖'); this.x.ir('flota'); this.x.gesto('alegria'); this.x.alegre(true); audio.voz('alegria');
+    this.emocion('💖'); this.senalar(null); this.x.ir('flota'); this.x.gesto('alegria'); this.x.alegre(true); audio.voz('alegria');
     const p = this.x.root.position, f = this.g.fx;
     if (f) for (let i = 0; i < 18; i++) f.sparkle(p.x + (Math.random() - 0.5) * 0.9, p.y + Math.random() * 0.6, p.z + (Math.random() - 0.5) * 0.9, i % 2 ? 0xff9ad5 : 0xffe070, 1.8);
   }

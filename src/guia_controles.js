@@ -70,3 +70,20 @@ export function expandir(g, texto) {
   });
   return falta ? null : html;
 }
+
+// El control REAL de la pantalla que corresponde a una función (para que Xochi lo señale), o null si no existe en esta plataforma.
+//   'saltar' → botón táctil de salto · 'slot:rol' → botón de esa habilidad en la barra · 'slotpoder' · 'tool:id' · 'arma' (botón de la barra, y su atajo)
+export function elementoDe(g, id) {
+  const [k, arg] = id.split(':');
+  const barra = () => [...document.querySelectorAll('#skillbar .skill')];
+  const hueco = (i) => (i === null ? null : barra()[i] || null);
+  switch (k) {
+    case 'saltar': return IS_TOUCH ? document.querySelector('#touch .tbtn[data-act="jump"]') : null;
+    case 'poderTactil': return IS_TOUCH ? document.querySelector('#touch .tbtn[data-act="power"]') : null;
+    case 'slot': return hueco(huecoDe(g, (a) => a.role === arg));
+    case 'slotpoder': return hueco(huecoDe(g, (a) => ['poder', 'especial', 'escudo'].includes(a.role)));
+    case 'tool': return hueco(huecoDe(g, (a) => a.id === arg));
+    case 'arma': return hueco(huecoDe(g, (a) => a.role === 'arma'));
+    default: return null;
+  }
+}
