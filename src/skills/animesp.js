@@ -15,7 +15,7 @@ import { rnd, TAU } from './attack.js';
    ====================================================================== */
 
 // Registro de capas extra sobre el hueso: varias a la vez sin pisarse entre sí
-function addExtra(model, fn) {
+export function addExtra(model, fn) {
   if (!model) return () => {};
   if (!model.__extra) model.__extra = new Set();
   model.__extra.add(fn);
@@ -216,7 +216,7 @@ export class TelescopicFistsSkill extends Skill {
       else this.mode = 'punch';
     }
     // dos brazos de goma (piel clara de Voya, puño más grueso al final)
-    this.ropes = this.arms.map(() => makeElastic(this, { n: 22, r0: 0.105, r1: 0.085, color: 0xe6e2f4, rough: 0.85, tipR: 0.19, tipColor: 0xbcd0ff }));
+    this.ropes = this.arms.map(() => makeElastic(this, { n: 26, r0: 0.105, r1: 0.082, color: 0xe6e2f4, rough: 0.85, tipR: 0.24, tipColor: 0xbcd0ff }));
     const ropes = this.ropes, self = this;
     this.rope = {
       set(a, bb, o = {}) { self.setArms(bb, o); },
@@ -261,7 +261,7 @@ export class TelescopicFistsSkill extends Skill {
   build() {
     const d = this.def, p = this.p, pose = this.pose;
     const st = [{ name: 'preparacion', dur: d.prepT, enter: () => { this.sfx('shimmer'); if (this.target) this.face(this.target.pos.x, this.target.pos.z); }, tick: (dt, k) => {
-      this.prepK = ease(k); pose.rx = -0.2 * k; pose.sy = 1 - 0.06 * k; // los brazos se echan atrás cargando el estirón
+      this.prepK = ease(k); pose.rx = -0.25 * k; pose.sy = 1 - 0.08 * k; pose.spin = -0.45 * ease(k); // los brazos se echan atrás cargando el estirón y el torso gira para cogerse impulso
     } }];
     if (this.mode === 'web') {
       st.push(...swingStages(this, { color: 0xbfd4ff, shoot: d.hookSpeed }));
@@ -271,8 +271,14 @@ export class TelescopicFistsSkill extends Skill {
     const dist = this.origin().distanceTo(this.hookPoint());
     st.push({ name: 'extension', dur: Math.max(0.12, dist / d.hookSpeed), enter: () => { this.sfx('blast'); this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 5); }, tick: (dt, k) => {
       const o = this.origin(), h = this.hookPoint(), e = 1 - Math.pow(1 - k, 3) + 0.1 * Math.sin(k * Math.PI) * k;
-      this.rope.set(o.clone().lerp(h, 0), o.clone().lerp(h, Math.min(1.1, e)), { wobble: 0.35 * (1 - k * 0.7), phase: this.t * 26, waves: 2.5 });
-      pose.rx = lerp(-0.2, 0.3, k); pose.sy = 1 + 0.1 * k;
+      const tip = o.clone().lerp(h, Math.min(1.1, e));
+      this.rope.set(o.clone().lerp(h, 0), tip, { wobble: 0.55 * (1 - k * 0.7), phase: this.t * 26, waves: 3 });
+      pose.rx = lerp(-0.25, 0.32, k); pose.sy = 1 + 0.12 * k; pose.spin = lerp(-0.45, 0.38, ease(k)); // el cuerpo se desenrolla con el puñetazo y lo acompaña
+      // ESTELAS Y VELOCIDAD: chispas azules que se quedan atrás en la trayectoria y una onda de aire en la punta
+      const dx = h.x - o.x, dz = h.z - o.z, dl = Math.hypot(dx, dz) || 1;
+      for (let i = 0; i < 3; i++) { const q = o.clone().lerp(tip, rnd(0.3, 1)); this.g.fx.spark.emit(q.x + rnd(-0.12, 0.12), q.y + rnd(-0.12, 0.12), q.z + rnd(-0.12, 0.12), -dx / dl * rnd(1, 3), rnd(-0.3, 0.6), -dz / dl * rnd(1, 3), rnd(0.18, 0.32), 0.07, 0.01, i % 2 ? 0xffffff : 0x9fc0ff, 0x4a6aff, 0.9, 0, 0, 1); }
+      this.sTrail = (this.sTrail || 0) - dt;
+      if (this.sTrail <= 0) { this.sTrail = 0.045; this.vfx.ring(tip.x, tip.y, tip.z, { r0: 0.15, r1: 0.75, dur: 0.18, color: 0xcfe0ff, opacity: 0.5 }); }
     }, exit: () => this.grab() });
     if (this.mode === 'pull') st.push({ name: 'atraer', dur: Math.min(0.9, dist / d.pullSpeed + 0.2), tick: this.tickPull, exit: this.exitPull });
     else if (this.mode === 'hit') st.push({ name: 'golpe', dur: 0.3, enter: this.enterHit, tick: (dt, k) => { this.rope.set(this.origin(), this.hookPoint(), { wobble: 0.3 * (1 - k), phase: this.t * 30 }); pose.rx = lerp(0.5, 0, k); } });
@@ -280,8 +286,8 @@ export class TelescopicFistsSkill extends Skill {
     st.push({ name: 'retraccion', dur: Math.max(0.15, dist / d.hookSpeed * 0.9), tick: (dt, k) => {
       if (this.rope.dead) return;
       const o = this.origin(), h = this.lastTip || this.hookPoint();
-      this.rope.set(o, h.clone().lerp(o, ease(k)), { wobble: 0.4 * (1 - k), phase: this.t * 22, waves: 3 }); // vuelven con rebote de goma
-      pose.sy = lerp(pose.sy, 1, k);
+      this.rope.set(o, h.clone().lerp(o, ease(k)), { wobble: 0.75 * (1 - k * k), phase: this.t * 22, waves: 4 }); // vuelven con rebote de goma y se tensan como un látigo
+      pose.sy = lerp(pose.sy, 1, k); pose.spin = lerp(pose.spin, 0, k);
     } });
     st.push({ name: 'recuperacion', dur: d.recover, enter: () => { this.rope.kill(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } });
     return st;
@@ -312,16 +318,20 @@ export class TelescopicFistsSkill extends Skill {
   enterHit() {
     const t = this.target, d = this.def;
     this.hit(t, d.damage); this.combat.push(t, t.pos.x - this.p.pos.x, t.pos.z - this.p.pos.z, d.force);
-    this.shake(0.28); this.sfx('boom');
-    this.vfx.sparks(t.pos.x, t.pos.y + t.S.height * 0.45, t.pos.z, 0xbfd4ff, 14, 3.4);
-    this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.6, r1: 3.4, dur: 0.4, color: 0xbfd4ff });
+    this.shake(0.4); this.sfx('boom');
+    this.vfx.sparks(t.pos.x, t.pos.y + t.S.height * 0.45, t.pos.z, 0xbfd4ff, 22, 4.2);
+    this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.6, r1: 4.2, dur: 0.45, color: 0xbfd4ff });
+    this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.2, r1: 2.4, dur: 0.3, color: 0xffffff, opacity: 0.8 });
+    this.vfx.orb(V(t.pos.x, t.pos.y + t.S.height * 0.45, t.pos.z), { r: 0.5, color: 0xeaf2ff, opacity: 0.7, life: 0.16, grow: 2.2 });
   }
   // sin nada que agarrar: puñetazo de goma hacia delante (golpea lo que haya en el punto final)
   enterPunch() {
     const h = this.hookPoint(), d = this.def, f = this.fwd;
-    this.sfx('boom'); this.shake(0.2);
-    this.vfx.ring(h.x, h.y, h.z, { r0: 0.1, r1: 1.2, dur: 0.25, color: 0xcfe0ff, opacity: 0.7 });
-    for (let i = 0; i < 6; i++) this.g.fx.sparkle(h.x, h.y, h.z, 0xbfd4ff, 2.4);
+    this.sfx('boom'); this.shake(0.32);
+    this.vfx.ring(h.x, h.y, h.z, { r0: 0.1, r1: 1.8, dur: 0.3, color: 0xcfe0ff, opacity: 0.8 });
+    this.vfx.ring(h.x, h.y - 0.3, h.z, { r0: 0.3, r1: 3, dur: 0.4, color: 0xbfd4ff, opacity: 0.5 });
+    this.vfx.orb(h, { r: 0.4, color: 0xeaf2ff, opacity: 0.7, life: 0.15, grow: 2 });
+    for (let i = 0; i < 12; i++) this.g.fx.sparkle(h.x, h.y, h.z, i % 2 ? 0xffffff : 0xbfd4ff, 3);
     for (const t of this.combat.inCircle(h.x, h.z, d.hitRadius)) { this.hit(t, d.damage); this.combat.push(t, f.x, f.z, d.force); }
   }
 }

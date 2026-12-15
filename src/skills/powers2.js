@@ -199,7 +199,7 @@ export class SpeedFxSkill extends Skill {
     const r = w.r * (1 - k * 0.7), fx = this.g.fx;
     for (let i = 0; i < 2; i++) {
       const a = w.a + i * Math.PI, h = (1 - k) * 1.3 * (0.3 + 0.7 * ((w.t * 3 + i * 0.5) % 1));
-      fx.sparkle(w.x + Math.cos(a) * r, w.y + h, w.z + Math.sin(a) * r, 0xe8c070, 0.3);
+      fx.sparkle(w.x + Math.cos(a) * r, w.y + h, w.z + Math.sin(a) * r, i ? 0xffe9a0 : 0xffc83c, 0.3);
     }
     if (Math.random() < 0.3) fx.dustPuff(w.x, w.y, w.z, 0.8 * (1 - k));
     return true;

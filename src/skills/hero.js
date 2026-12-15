@@ -8,6 +8,8 @@ import { HERO_SKILLS, HERO_BUTTONS } from './config.js';
 import { terrainH } from '../terrain.js';
 import { Audio3D as audio } from '../audio.js';
 import { ui } from '../ui.js';
+import { IS_TOUCH } from '../platform.js';
+import { addExtra } from './animesp.js';
 
 // HABILIDADES DE LOS HÉROES. Cada una es una lista de etapas PREPARACIÓN → EJECUCIÓN → RECUPERACIÓN.
 // La lógica (objetivos, daño, estados) está aquí; lo visual sale de skills/vfx.js y los números de skills/config.js.
@@ -764,23 +766,50 @@ class SeasonsSkill extends Skill {
 // CARGA → DIRECCIÓN → LANZAMIENTO: 1.ª pulsación = las cuatro esferas se reúnen y giran a su alrededor (carga);
 // el jugador la orienta con las teclas de dirección (franja y círculo en el suelo); 2.ª pulsación = la rueda sale
 // rodando en esa dirección y aplica sus cuatro efectos por donde pasa hasta el punto elegido.
+/* Animación corporal del VÓRTICE DE HOJAS: los brazos de Kyra suben abiertos mientras reúne el viento, el tronco se arquea
+   y vibra con la fuerza del remolino y, al lanzarlo, se echan hacia delante con un latigazo. Solo mueve brazos y tronco
+   y se retira al terminar la habilidad (no cambia la lógica ni el control de apuntado). */
+function kyraLeafArms(sk) {
+  const m = sk.p.model; if (!m || !m.bones) return;
+  const st = { up: 0, thr: 0, t: 0 };
+  sk.__arms = st;
+  const off = addExtra(m, (B, dt, tt, fx) => {
+    st.t += dt;
+    if (!B.upper_arm_L || !B.upper_arm_R) return;
+    const sw = Math.sin(st.t * 9) * 0.06 * st.up;
+    for (const [S, sg] of [['L', 1], ['R', -1]]) {
+      fx.rot(B[`upper_arm_${S}`], 0, 0, 1, sg * (1.05 * st.up + sw));
+      fx.rot(B[`upper_arm_${S}`], 1, 0, 0, 0.7 * st.thr - 0.2 * st.up);
+      if (B[`forearm_${S}`]) fx.rot(B[`forearm_${S}`], 1, 0, 0, -0.5 * st.up * (1 - st.thr));
+    }
+    if (B.chest) fx.rot(B.chest, 1, 0, 0, -0.18 * st.up + 0.25 * st.thr + Math.sin(st.t * 17) * 0.025 * st.up);
+    if (B.head) fx.rot(B.head, 1, 0, 0, -0.1 * st.up);
+  });
+  sk.track({ kill: () => { off(); sk.__arms = null; } });
+}
 class WheelSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose, seasons = HERO_SKILLS.kyra.skill.seasons, order = HERO_SKILLS.kyra.skill.wheelOrder;
     const range = d.range || 10;
     return [
-      { name: 'preparacion', dur: d.prep, enter: this.enterGather, tick: (dt, k) => { pose.rx = -0.2 * k; this.orbit(0.4 + (1 - k) * 2.6, this.t * 3, 0.3 + 0.7 * k); aimShow(this, range, d.radius, 0xffffff); } },
+      { name: 'preparacion', dur: d.prep, enter: this.enterGather, tick: (dt, k) => { pose.rx = -0.2 * k; pose.spin = ease(k) * TAU * 2; if (this.__arms) this.__arms.up = ease(k); this.orbit(0.4 + (1 - k) * 2.6, this.t * 3, 0.3 + 0.7 * k); aimShow(this, range, d.radius, 0xffffff); this.glow(k * 0.6); } },
       // CARGADA: las esferas giran a su alrededor esperando la orden; el jugador elige la dirección
-      { name: 'contener', dur: AIM_MAX, enter: () => { ui.banner('find', '☸️ Rueda de las Estaciones cargada', 'Oriéntala con las teclas de dirección y pulsa otra vez el botón para lanzarla'); audio.sfx && audio.sfx('shimmer'); },
-        tick: (dt) => { pose.rx = -0.15; pose.sy = 1 + 0.02 * Math.sin(this.t * 6); this.orbit(1.6 + 0.15 * Math.sin(this.t * 4), this.t * 5, 1); aimShow(this, range, d.radius, 0xffffff); },
+      { name: 'contener', dur: AIM_MAX, enter: () => { ui.banner('find', '☸️ Vórtice de Hojas cargado', 'Oriéntala con las teclas de dirección y pulsa otra vez el botón para lanzarla'); audio.sfx && audio.sfx('shimmer'); },
+        tick: (dt) => { pose.rx = -0.15; pose.spin = 0; pose.sy = 1 + 0.02 * Math.sin(this.t * 6); if (this.__arms) this.__arms.up = 1; this.orbit(1.9 + 0.2 * Math.sin(this.t * 4), this.t * 5, 1); aimShow(this, range, d.radius, 0xffffff); this.glow(0.8 + 0.15 * Math.sin(this.t * 7)); if (Math.random() < 0.5) { const a = rnd(0, TAU); this.g.fx.sparkle(this.p.pos.x + Math.cos(a) * 1.8, this.p.pos.y + rnd(0.3, 2.6), this.p.pos.z + Math.sin(a) * 1.8, Math.random() < 0.5 ? 0xffd86a : 0xff9a3a, 1.2); } },
         exit: () => { this.to = aimPoint(this, range); this.wc = this.center(0.5); aimHide(this); } },
       { name: 'rueda', dur: d.exec, enter: () => { this.tickT = 0; this.shake(0.3); audio.power('ice'); this.wFrom = this.wc.clone(); }, tick: (dt, k) => {
         // la rueda avanza rodando hasta el punto elegido (despacio al final) y gira sobre sí misma
         const e = 1 - Math.pow(1 - Math.min(1, k * 1.6), 2);
         this.wc.set(lerp(this.wFrom.x, this.to.x, e), 0, lerp(this.wFrom.z, this.to.z, e));
         this.wc.y = this.gy(this.wc.x, this.wc.z) + 0.9;
-        pose.spin = 0; pose.rx = k < 0.15 ? 0.35 : 0.12; pose.sy = 1.02; // gesto de lanzamiento y la mira
+        pose.spin = k < 0.3 ? ease(k / 0.3) * TAU : 0; pose.rx = k < 0.15 ? 0.45 : 0.14; pose.sy = 1.02; // latigazo de lanzamiento: un giro completo y se inclina hacia delante
+        if (this.__arms) { this.__arms.up = lerp(this.__arms.up, 0.55, Math.min(1, dt * 6)); this.__arms.thr = k < 0.4 ? ease(Math.min(1, k / 0.15)) : lerp(this.__arms.thr, 0.4, Math.min(1, dt * 3)); }
+        // el vórtice se proyecta: va dejando una estela de hojas hacia delante y una onda de viento a ras de suelo
+        { const dx = this.to.x - this.wFrom.x, dz = this.to.z - this.wFrom.z, dl = Math.hypot(dx, dz) || 1;
+          if (this.storm) this.storm.trail(this.wc.x, this.wc.y - 0.6, this.wc.z, dx / dl, dz / dl, 5);
+          this.windT = (this.windT || 0) - dt; if (this.windT <= 0) { this.windT = 0.16; this.vfx.ring(this.wc.x, null, this.wc.z, { r0: 0.8, r1: d.radius * 1.15, dur: 0.38, color: 0xffb84a, opacity: 0.4 }); } }
+        this.glow(1 - 0.3 * k, this.wc);
         this.orbit(2.2, this.t * d.spinSpeed * 0.9, 1, this.wc);
         this.tickT -= dt;
         if (this.tickT <= 0) { this.tickT = d.tick; this.pulse(order, seasons); }
@@ -790,9 +819,11 @@ class WheelSkill extends Skill {
         if (this.storm) { this.storm.release(1); this.storm.burst(this.wc.x, this.gy(this.wc.x, this.wc.z) + 1, this.wc.z, 70, 1.1); }
         for (let i = 0; i < 14; i++) this.g.fx.sparkle(this.wc.x + rnd(-1.5, 1.5), this.gy(this.wc.x, this.wc.z) + rnd(0.4, 2.4), this.wc.z + rnd(-1.5, 1.5), i % 2 ? 0xffd86a : 0xfff2b0, 3);
       } },
-      { name: 'recuperacion', dur: d.recover, tick: (dt, k) => { pose.spin = 0; pose.rx = lerp(0.12, 0, k); this.orbit(2.2 * (1 - k), this.t * 4, 1 - k, this.wc); } },
+      { name: 'recuperacion', dur: d.recover, tick: (dt, k) => { pose.spin = 0; pose.rx = lerp(0.12, 0, k); if (this.__arms) { this.__arms.up = lerp(0.55, 0, k); this.__arms.thr = lerp(0.4, 0, k); } this.orbit(2.2 * (1 - k), this.t * 4, 1 - k, this.wc); this.glow((1 - k) * 0.7, this.wc); } },
     ];
   }
+  // luz cálida dorada que acompaña al vórtice e ilumina el entorno (sube con el poder y se apaga al terminar)
+  glow(k, at = null) { const L = this.wlight; if (!L) return; const c = at || this.p.pos; L.position.set(c.x, (at ? c.y : c.y + 1.4) + 0.8, c.z); L.intensity = 4.5 * k; }
   get canRecast() { return this.stageName === 'contener'; }
   recast() {
     if (this.stageName !== 'contener') return false;
@@ -807,7 +838,8 @@ class WheelSkill extends Skill {
      se forman alrededor de la zorra al cargar, viajan con la rueda hacia los enemigos y, al golpear, estallan en un
      círculo de hojas con destellos dorados que caen y se desvanecen poco a poco. */
   enterGather() {
-    const S = new LeafStorm(null, { n: 720, spare: 380, height: 2.8 }); // muchas más hojas (antes 300)
+    const S = new LeafStorm(null, { n: IS_TOUCH ? 760 : 1150, spare: IS_TOUCH ? 420 : 650, height: 3.6, grand: true }); // vórtice grande: embudo de hojas de varios tamaños y velocidades
+    this.wlight = new THREE.PointLight(0xffa83a, 0, 14, 1.7); this.prop(this.wlight);
     this.storm = S;
     // el remolino vive como efecto propio: al terminar la habilidad, sus últimas hojas siguen cayendo y se apagan solas
     let fade = 0;
@@ -820,6 +852,7 @@ class WheelSkill extends Skill {
     this.track({ kill: () => { this.storm = null; } });
     this.hitOnce = new Set();
     this.orbs = [];
+    kyraLeafArms(this);
     audio.whoosh();
   }
   // mueve el remolino: r = radio, k = intensidad, at = centro de la rueda (o la propia zorra)

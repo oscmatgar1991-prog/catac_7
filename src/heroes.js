@@ -67,7 +67,7 @@ export const HEROES = [
   },
   {
     id: 'halley', name: 'Bada', species: 'Fénec', element: 'arena',
-    power: { type: 'surf', icon: '⏳', name: 'Remolino de Arena', cd: 10, desc: 'Inclina el cuerpo y gira mientras corre: se vuelve arena en parte y deja un remolino que se deshace como en un reloj de arena. Sobre el agua o las dunas corre sin hundirse.' },
+    power: { type: 'surf', icon: '⏳', name: 'Dispersión Áurea', cd: 10, desc: 'Inclina el cuerpo y gira mientras corre: se vuelve arena en parte y deja un remolino que se deshace como en un reloj de arena. Sobre el agua o las dunas corre sin hundirse.' },
     stats: { speed: 7.8, jump: 8.6, swim: 3.0, carry: 1 },
     bio: 'Fénec siniestra, inteligente, manipuladora, ambiciosa y vengativa. Controla la arena a su alrededor y lee el terreno del desierto. "Pequeña en tamaño… gigante en espíritu."',
   },

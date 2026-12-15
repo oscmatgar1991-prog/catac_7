@@ -100,7 +100,7 @@ export const HERO_SKILLS = {
       flap: 26,                     // velocidad del aleteo de las orejas
     },
     // ARMA — LANZA MORADA: estocada (golpe cercano) y proyección de cristal violeta que atraviesa
-    spear: { id: 'spear', name: 'Lanza morada', icon: '🔱', cd: 1.2, prep: 0.2, thrust: 0.16, recover: 0.25, reach: 2.4, range: 20, speed: 34, pierce: 2, coneDeg: 14, damage: 7, force: 4 },
+    spear: { id: 'spear', name: 'Cañón de Rosetta', icon: '🔱', cd: 1.2, prep: 0.2, thrust: 0.16, recover: 0.25, reach: 2.4, range: 20, speed: 34, pierce: 2, coneDeg: 14, damage: 7, force: 4 },
   },
 
   // ZORRA ÁRTICA — COLAS DE LAS CUATRO ESTACIONES (una por uso, en orden) + RUEDA DE LAS ESTACIONES (especial)
@@ -128,7 +128,7 @@ export const HERO_SKILLS = {
       rec: 5,                       // recarga tras terminar (la misma que la del botón VELOCIDAD)
     },
     special: {
-      id: 'wheel', name: 'Rueda de las Estaciones', icon: '☸️', cd: 22,
+      id: 'wheel', name: 'Vórtice de Hojas', icon: '☸️', cd: 22,
       prep: 0.35, exec: 2.6, recover: 0.4,
       radius: 6.8, tick: 0.35,      // radio y cada cuánto aplica los cuatro efectos
       range: 10,                    // CARGA → DIRECCIÓN → LANZAMIENTO: distancia a la que llega la rueda lanzada
@@ -251,7 +251,7 @@ export const HERO_SKILLS = {
       id: 'tsunami', name: 'Tsunami', icon: '🌊', cd: 16,
       gatherT: 0.7, formT: 0.45, travelT: 2.3, crashT: 0.6, recover: 0.35,
       length: 22, width: 12, height: 5,    // recorrido, anchura y altura de la ola (zona de impacto)
-      visH: 6.5,                           // altura visual de la ola
+      visH: 8.2,                           // altura visual de la ola
       damage: 18, carry: 13,               // daño (una vez por enemigo) y arrastre (m/s)
     },
     // MAELSTROM: la Nutria flota dentro de una cúpula de agua (escudo: bloquea golpes y desvía proyectiles)
@@ -354,10 +354,10 @@ export const HERO_SKILLS = {
       radius: 13, damage: 22, force: 18, bolts: 6, boltDamage: 4, markT: 5,
     },
     // ARMA — GUADAÑA DE RAYO: barrido amplio y onda de rayo en media luna que atraviesa
-    scythe: { id: 'scythe', name: 'Guadaña', icon: '⚡', cd: 1.4, prep: 0.22, swing: 0.24, recover: 0.25, reach: 3.4, arcDeg: 170, range: 16, speed: 26, damage: 8, waveDamage: 5, force: 5 },
+    scythe: { id: 'scythe', name: 'Dalle', icon: '⚡', cd: 1.4, prep: 0.22, swing: 0.24, recover: 0.25, reach: 3.4, arcDeg: 170, range: 16, speed: 26, damage: 8, waveDamage: 5, force: 5 },
     // VISIÓN ESPECIAL: ve enemigos, trampas, personas ocultas y puntos débiles a través de las paredes
     // + DETENCIÓN DEL TIEMPO: el entorno y el cronómetro de la misión se paran timeStop s (fijo, no se alarga ni se acumula)
-    vision: { id: 'vision', name: 'Visión Especial', icon: '👁️', cd: 16, prep: 0.25, exec: 4.5, recover: 0.15, range: 130, weakMul: 1.5, timeStop: 5 }, // 5 s EXACTOS: se detiene el entorno y el CRONÓMETRO REAL de la misión
+    vision: { id: 'vision', name: 'Tapetum Lucidum', icon: '👁️', cd: 16, prep: 0.25, exec: 4.5, recover: 0.15, range: 130, weakMul: 1.5, timeStop: 5 }, // 5 s EXACTOS: se detiene el entorno y el CRONÓMETRO REAL de la misión
   },
 };
 

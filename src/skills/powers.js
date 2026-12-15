@@ -10,6 +10,7 @@ import { auroraShield, frostArea } from './magicfx.js';
 import { MirageWard, TsunamiWave, WaterVortex, FoamPool, WaterShield, MagmaGeyser, ObsidianSpikes, CrystalDebris } from './fx4.js';
 import { envSpeedMul } from './config.js';
 import { crackDecal } from './powers3.js';
+import { addExtra } from './animesp.js';
 import { CLONE_ROLES, openSelect, closeSelect, tickSelect, cycleSelect, keySelect, canConfirm, confirmSelect, tickJobs, disposeJobs, copyPower } from './fenecclones.js';
 
 // PODERES ESPECIALES NUEVOS (3 por héroe; la Zorra Ártica tiene 4).
@@ -2096,8 +2097,13 @@ export class ObsidianSkill extends Skill {
     for (let i = 0; i < 6; i++) fx.dustPuff(hx + rnd(-0.6, 0.6), hy, hz + rnd(-0.6, 0.6), 1.8);
     this.vfx.ring(hx, null, hz, { r0: 0.3, r1: 3.5, dur: 0.4, color: 0xb89a70, opacity: 0.6, additive: false });
     this.pose.rx = 0.3; this.pose.dy = 0; this.pose.sy = 0.92;
-    this.shake(d.shake);
+    this.shake(d.shake * 1.6);
     this.sfx('avalanche');
+    // ESTALLIDO DE ENERGÍA OSCURA al soltar la avalancha: dos ondas de choque violeta, un anillo de fragmentos y un destello negro-violeta
+    this.vfx.ring(hx, null, hz, { r0: 0.4, r1: 7, dur: 0.55, color: 0x8a4aff, opacity: 0.8 });
+    this.vfx.ring(hx, null, hz, { r0: 0.2, r1: 4.2, dur: 0.35, color: 0xe6d0ff, opacity: 0.7 });
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU, v = rnd(5, 11); fx.spark.emit(hx, hy + 0.3, hz, Math.cos(a) * v, rnd(2, 6), Math.sin(a) * v, rnd(0.4, 0.8), 0.09, 0.015, i % 3 ? 0xb890ff : 0xffffff, 0x3a1a7a, 0.95, 0, -9, 1); }
+    this.obsLight = new THREE.PointLight(0x9a5aff, 0, 15, 1.7); this.prop(this.obsLight);
     this.sh = this.track(this.v2.shards(d.shards, { obsidian: true, life: d.exec + d.recover + 0.5 }));
     // ESTALACTITAS: púas de obsidiana que brotan del suelo al paso del frente, y fragmentos que saltan
     this.spikes = this.track(new ObsidianSpikes(this.g, 72, d.exec + d.recover + 0.6));
@@ -2143,6 +2149,12 @@ export class ObsidianSkill extends Skill {
       this.nextRow += rnd(0.9, 1.3);
     }
     for (let i = 0; i < 3; i++) { const s = rnd(-0.5, 0.5) * d.width; this.g.fx.dustPuff(fx - uz * s, fy + 0.2, fz + ux * s, 1.8); }
+    // ENERGÍA OSCURA: onda de choque que viaja con el frente, arcos negro-violeta entre fragmentos y luz violeta que parpadea
+    this.waveT = (this.waveT || 0) - dt;
+    if (this.waveT <= 0) { this.waveT = 0.14; this.vfx.ring(fx, null, fz, { r0: 0.8, r1: d.width * 0.62, dur: 0.32, color: 0x7a3aff, opacity: 0.5 }); }
+    if (Math.random() < 0.7) { const a = rnd(-0.5, 0.5) * d.width, b = rnd(-0.5, 0.5) * d.width, back = rnd(0.5, 4); this.vfx.bolt(V(fx - uz * a, fy + rnd(0.2, 1.4), fz + ux * a), V(fx - ux * back - uz * b, fy + rnd(0.1, 1), fz - uz * back + ux * b), { color: Math.random() < 0.5 ? 0xa070ff : 0xf0e0ff, life: 0.09, jag: 0.5, segs: 7 }); }
+    if (this.obsLight) { this.obsLight.position.set(fx - ux * 1.2, fy + 1.4, fz - uz * 1.2); this.obsLight.intensity = (4 + 3 * Math.sin(this.t * 31)) * (1 - 0.5 * k); }
+    for (let i = 0; i < 3; i++) { const a = rnd(-0.5, 0.5) * d.width; this.g.fx.spark.emit(fx - uz * a, fy + 0.3, fz + ux * a, ux * rnd(2, 6) + rnd(-1, 1), rnd(2, 6), uz * rnd(2, 6) + rnd(-1, 1), rnd(0.4, 0.8), 0.07, 0.01, Math.random() < 0.5 ? 0xb890ff : 0x2a1a4a, 0x1a0a30, 0.9, 0, -8, 1); }
     // la avalancha de estalactitas aplasta y apaga los focos de incendio que encuentra a su paso
     this.doused = (this.doused || 0) + smotherFires(this.g, fx, fz, d.width * 0.6, 'rock');
     if (Math.random() < 0.6) this.vfx.sparks(fx, fy + 1, fz, 0xc8a0ff, 3, 3);
@@ -2159,8 +2171,13 @@ export class ObsidianSkill extends Skill {
         this.shake(0.3); this.sfx('crack');
         this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.5, r1: 3, dur: 0.4, color: 0xb080ff });
         this.vfx.sparks(t.pos.x, t.pos.y + 0.8, t.pos.z, 0xe0d0ff, 12, 3.5);
-        this.debris.burst(t.pos.x, t.pos.y + 0.8, t.pos.z, 12, 1.1, 0.2); // impacto: estalla en esquirlas
-        this.g.fx.dustPuff(t.pos.x, t.pos.y + 0.3, t.pos.z, 2);
+        this.debris.burst(t.pos.x, t.pos.y + 0.8, t.pos.z, 26, 1.5, 0.22); // impacto: estalla en esquirlas
+        this.g.fx.dustPuff(t.pos.x, t.pos.y + 0.3, t.pos.z, 2.6);
+        // PESO Y DESTRUCCIÓN: onda doble, corona de esquirlas oscuras y rayos que salen del enemigo; sacudida fuerte
+        this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: 5, dur: 0.45, color: 0x6a2aff, opacity: 0.75 });
+        for (let i = 0; i < 14; i++) { const a = rnd(0, TAU), v = rnd(3, 8); this.g.fx.spark.emit(t.pos.x, t.pos.y + 0.8, t.pos.z, Math.cos(a) * v, rnd(2, 7), Math.sin(a) * v, rnd(0.4, 0.8), 0.08, 0.01, i % 2 ? 0xe0c8ff : 0x2a1a4a, 0x1a0a30, 0.95, 0, -9, 1); }
+        for (let i = 0; i < 3; i++) this.vfx.bolt(V(t.pos.x, t.pos.y + 0.8, t.pos.z), V(t.pos.x + rnd(-2.5, 2.5), t.pos.y + rnd(0, 2), t.pos.z + rnd(-2.5, 2.5)), { color: 0xc8a0ff, life: 0.12, jag: 0.5, segs: 7 });
+        this.shake(0.4);
       }
     }
   }
@@ -2189,6 +2206,34 @@ export class ObsidianSkill extends Skill {
 /* ====================================================================== */
 /*  NUTRIA — TSUNAMI                                                       */
 /* ====================================================================== */
+/* Nilo lanza el tsunami con todo el cuerpo: los brazos suben juntos (acumulación), se echan atrás en la formación y se
+   lanzan hacia delante cuando la ola avanza; la cola ya se anima aparte (golpe de cola). Solo toca huesos de brazos/tronco
+   mientras dura el poder y se retira solo. */
+function niloThrowArms(sk) {
+  const m = sk.p.model; if (!m || !m.bones) return null;
+  const d = sk.def, T = [d.gatherT, d.formT, d.travelT];
+  let t = 0;
+  const run = (B, dt, tt, fx) => {
+    t += dt; if (!B.upper_arm_L || !B.upper_arm_R) return;
+    let up = 0, back = 0, thr = 0;
+    if (t < T[0]) up = ease(t / T[0]);
+    else if (t < T[0] + T[1]) { const u = (t - T[0]) / T[1]; up = 1; back = ease(u); }
+    else if (t < T[0] + T[1] + 0.35) { const u = (t - T[0] - T[1]) / 0.35; up = 1 - ease(u) * 0.3; back = 1 - ease(Math.min(1, u * 1.6)); thr = ease(Math.min(1, u * 1.4)); }
+    else if (t < T[0] + T[1] + T[2]) { up = 0.7; thr = 1; }
+    else { const u = Math.min(1, (t - T[0] - T[1] - T[2]) / 0.5); up = 0.7 * (1 - ease(u)); thr = 1 - ease(u); }
+    for (const [S, sg] of [['L', 1], ['R', -1]]) {
+      fx.rot(B[`upper_arm_${S}`], 0, 0, 1, sg * 0.9 * up);                 // los brazos se abren y suben
+      fx.rot(B[`upper_arm_${S}`], 1, 0, 0, -0.55 * back + 0.5 * thr);        // se echan atrás y se lanzan al frente
+      if (B[`forearm_${S}`]) fx.rot(B[`forearm_${S}`], 1, 0, 0, -0.4 * up * (1 - thr));
+    }
+    if (B.chest) fx.rot(B.chest, 1, 0, 0, -0.22 * back + 0.2 * thr);       // pecho: arco hacia atrás y empuje
+    if (t > T[0] + T[1] + T[2] + 0.7) off();
+  };
+  const off = addExtra(m, run);
+  sk.track({ kill: off });
+  return off;
+}
+
 export class TsunamiSkill extends Skill {
   begin() {
     const p = this.p, d = this.def;
@@ -2219,6 +2264,13 @@ export class TsunamiSkill extends Skill {
     const wv = this.wave = new TsunamiWave(this.o, this.dir, { width: d.width });
     this.vfx.group.add(wv.group);
     this.track({ kill: () => { this.vfx.group.remove(wv.group); wv.dispose(); } });
+    // SEGUNDA OLA más baja que sigue a la principal con retraso: da profundidad y la sensación de un frente de agua en capas
+    const w2 = this.wave2 = new TsunamiWave(this.o, this.dir, { width: d.width * 0.9 });
+    this.vfx.group.add(w2.group); w2.group.visible = false;
+    this.track({ kill: () => { this.vfx.group.remove(w2.group); w2.dispose(); this.wave2 = null; } });
+    // luz turquesa que viaja con el frente de la ola e ilumina el escenario
+    this.wLight = new THREE.PointLight(0x6ae4ff, 0, 16, 1.6); this.prop(this.wLight);
+    this.armsOff = niloThrowArms(this);
     // columna de agua que gira alrededor de la nutria mientras acumula energía
     const vx = this.vortex = new WaterVortex(1.5, Math.max(2.6, this.p.H * 2.2));
     this.vfx.group.add(vx.group);
@@ -2266,6 +2318,7 @@ export class TsunamiSkill extends Skill {
     if (this.vortex) { this.vortex.update(dt, 1 - k, p.pos.x, p.pos.y, p.pos.z); this.vortex.group.scale.set(1 + k * 1.5, 1 - k * 0.6, 1 + k * 1.5); }
     this.wave.shape(vh * lerp(0.3, 1, back(k)), 0.45 * k, 0, k);
     this.wave.update(dt, { foam: 1 });
+    if (this.wave2) { this.wave2.group.visible = true; this.wave2.shape(vh * 0.5 * back(k), 0.3 * k, 0, k); this.wave2.update(dt, { foam: 1 }); }
     // chorros que saltan de la nutria a la ola
     for (let i = 0; i < 3; i++) this.g.fx.spray(p.pos.x + rnd(-0.8, 0.8), p.pos.y + rnd(0.5, 1.5), p.pos.z + rnd(-0.8, 0.8), -this.dir.x * rnd(5, 9), rnd(4, 7), -this.dir.z * rnd(5, 9), 1.2);
     this.crest(0.6);
@@ -2283,7 +2336,11 @@ export class TsunamiSkill extends Skill {
     const dist = d.length * ease(k);
     this.wave.shape(vh * (1 + 0.05 * Math.sin(this.t * 6)), 0.45 + 0.5 * k, dist, 1);
     this.wave.update(dt, { foam: 1 });
+    if (this.wave2) { this.wave2.shape(vh * 0.55 * (1 + 0.06 * Math.sin(this.t * 5 + 1)), 0.35 + 0.4 * k, Math.max(0, dist - 4.5 - 2 * k), 1); this.wave2.update(dt, { foam: 1 }); }
     this.crest(1);
+    if (this.wLight) { const fr = this.wave.front; this.wLight.position.set(fr.x - this.dir.x * 1.5, terrainH(fr.x, fr.z) + vh * 0.7, fr.z - this.dir.z * 1.5); this.wLight.intensity = 5 * Math.sin(Math.min(1, k * 4) * Math.PI * 0.5) * (1 - 0.3 * k); }
+    // el frente lanza chorros de agua hacia arriba y delante; fuerza sensación de masa de agua enorme
+    for (let i = 0; i < 4; i++) { this.wave.crestAt(rnd(-0.5, 0.5), this._c2 || (this._c2 = new THREE.Vector3())); const c = this._c2; this.g.fx.spray(c.x, c.y + 0.2, c.z, this.dir.x * rnd(4, 9), rnd(5, 10), this.dir.z * rnd(4, 9), 1.7); }
     // la nutria cabalga la ola los primeros metros
     if (k < 0.35) { const f = this.wave.front; this.p.pos.x = lerp(this.p.pos.x, f.x - this.dir.x * 1.2, 0.15); this.p.pos.z = lerp(this.p.pos.z, f.z - this.dir.z * 1.2, 0.15); }
     // arrastra y golpea a los enemigos en el frente
@@ -2348,8 +2405,9 @@ export class TsunamiSkill extends Skill {
   }
   // ROMPIENTE: la ola se curva, cae y estalla en espuma
   enterCrash() {
-    this.sfx('boom'); this.shake(0.35);
+    this.sfx('boom'); this.shake(0.5);
     const f = this.wave.front, ux = this.dir.x, uz = this.dir.z, g = this.g, d = this.def;
+    for (const rr of [[1.5, d.width * 0.9, 0.7, 0xe8f8ff], [0.5, d.width * 0.55, 0.45, 0x8ae8ff]]) this.vfx.ring(f.x, null, f.z, { r0: rr[0], r1: rr[1], dur: rr[2], color: rr[3], opacity: 0.8 });
     // lo arrastrado sale despedido hacia delante y se queda en el suelo
     for (const it of this.carried || []) it.vel = new THREE.Vector3(ux * rnd(5, 9), rnd(3, 6), uz * rnd(5, 9));
     if (this.carried && this.carried.length) dropFlung(g, this.carried, 8);
@@ -2371,6 +2429,10 @@ export class TsunamiSkill extends Skill {
     this.wave.shape(vh * (1 - ease(k)) + 0.01, 0.95 + 0.45 * k, d.length + k * 2, 1 - k);
     this.wave.setOpacity(1 - k);
     this.wave.update(dt, { foam: 1 + k });
+    if (this.wave2) { this.wave2.shape((vh * 0.55) * (1 - ease(k)) + 0.01, 0.8 + 0.5 * k, d.length - 2.5 + k * 2.5, 1 - k); this.wave2.setOpacity(1 - k); this.wave2.update(dt, { foam: 1 + k }); }
+    if (this.wLight) this.wLight.intensity = 5 * (1 - k) * (1 + 0.6 * Math.sin(k * 20));
+    // columna de rociada: al romper, un muro de gotas se eleva y cae sobre la zona
+    for (let i = 0; i < 5; i++) { const s2 = rnd(-0.5, 0.5) * d.width, fx2 = this.wave.front; this.g.fx.spray(fx2.x - this.dir.z * s2, terrainH(fx2.x, fx2.z) + 0.3, fx2.z + this.dir.x * s2, this.dir.x * rnd(1, 4), rnd(6, 12) * (1 - k * 0.6), this.dir.z * rnd(1, 4), 1.8); }
     const f = this.wave.front;
     for (let i = 0; i < 6; i++) { const s = rnd(-0.5, 0.5) * d.width; this.vfx.splash(f.x - this.dir.z * s, terrainH(f.x, f.z) + 0.3, f.z + this.dir.x * s, 3, 1.4); }
     if (k < 0.1) this.vfx.ring(f.x, null, f.z, { r0: 1, r1: d.width * 0.7, dur: 0.6, color: 0xcfefff });
@@ -2380,6 +2442,25 @@ export class TsunamiSkill extends Skill {
 /* ====================================================================== */
 /*  NUTRIA — MAELSTROM (escudo de agua + remolino de absorción)            */
 /* ====================================================================== */
+/* Cuerpo de Nilo en el Maelstrom: cola y brazos acompañan al agua. Con el movimiento la cola late en ondas hacia atrás y los
+   brazos se abren como alerones; parado, giran suavemente con la corriente. Solo toca cola, brazos y tronco mientras dura. */
+function niloMaelstromBody(sk) {
+  const m = sk.p.model; if (!m || !m.bones) return null;
+  let t = 0;
+  const off = addExtra(m, (B, dt, tt, fx) => {
+    t += dt;
+    const M = sk.mv || { sp: 0 }, a = sk.stageName === 'romper' ? 0.4 : 1, sp = M.sp || 0;
+    for (let k = 1; k <= 6; k++) { const b = B[`tail_${k}`]; if (b) fx.rot(b, 0, 1, 0, Math.sin(t * (4 + 5 * sp) - k * 0.7) * (0.14 + 0.2 * sp) * a); if (b) fx.rot(b, 1, 0, 0, (0.1 + 0.25 * sp) * a); }
+    for (const [S, sg] of [['L', 1], ['R', -1]]) {
+      if (B[`upper_arm_${S}`]) { fx.rot(B[`upper_arm_${S}`], 0, 0, 1, sg * (0.5 + 0.35 * sp + Math.sin(t * 3 + sg) * 0.08) * a); fx.rot(B[`upper_arm_${S}`], 1, 0, 0, -0.2 * sp * a); }
+      if (B[`forearm_${S}`]) fx.rot(B[`forearm_${S}`], 1, 0, 0, -0.3 * a);
+    }
+    if (B.chest) fx.rot(B.chest, 0, 1, 0, Math.sin(t * 2.4) * 0.1 * (0.4 + sp) * a);
+  });
+  sk.track({ kill: off });
+  return off;
+}
+
 export class MaelstromSkill extends Skill {
   static background = true;
   begin() {
@@ -2396,7 +2477,7 @@ export class MaelstromSkill extends Skill {
       { name: 'formar', dur: d.prep, enter: this.enterForm, tick: (dt, k) => {
         pose.spin = back(k) * TAU; pose.rx = -0.15 * Math.sin(k * Math.PI);
         this.hover(dt, back(k));
-        if (this.shield) this.shield.update(dt, { grow: back(k) });
+        if (this.shield) { this.shield.update(dt, { grow: back(k) }); this.liftShield(back(k)); }
         this.p.evadeT = Math.max(this.p.evadeT, 0.15);
       }, exit: this.closeDome },
       // PROTECCIÓN: la Nutria flota sobre el remolino dentro de la cúpula; el remolino absorbe todo hacia su centro
@@ -2404,20 +2485,50 @@ export class MaelstromSkill extends Skill {
       // RUPTURA: la cúpula cae, el remolino colapsa y lo absorbido sale despedido
       { name: 'romper', dur: d.recover, enter: this.enterBreak, tick: (dt, k) => {
         this.hover(dt, 1 - back(k));
-        if (this.shield) this.shield.update(dt, { fall: back(k) });
+        if (this.shield) { this.shield.update(dt, { fall: back(k) }); this.liftShield(1 - back(k)); }
       } },
     ];
   }
   // la Nutria queda suspendida en el aire sobre el centro del remolino, sostenida por su energía
+  // MOVILIDAD: Nilo ya NO queda fijo; se desplaza con sus controles de siempre (algo más despacio) y el cuerpo, la cola y los
+  // brazos acompañan al agua. La elevación es solo visual (pose.dy + la cúpula sube con él): la física y los controles no cambian.
   hover(dt, k) {
-    const p = this.p, d = this.def;
-    p.pos.x = this.at.x; p.pos.z = this.at.z;
-    p.pos.y = this.at.y + d.hover * k + 0.12 * k * Math.sin((this.tt = (this.tt || 0) + dt) * 3);
-    p.vx = p.vz = p.vy = 0;
+    const p = this.p, d = this.def, pose = this.pose;
+    this.tt = (this.tt || 0) + dt;
+    // velocidad y giro actuales → inclinación hacia donde va, balanceo en las curvas y recuperación elástica al detenerse
+    const sp = Math.hypot(p.vx, p.vz), spK = Math.min(1, sp / 6);
+    const hd = Math.atan2(p.vx, p.vz), fa = p.facing;
+    const turn = sp > 0.5 ? Math.atan2(Math.sin(hd - fa), Math.cos(hd - fa)) : 0;
+    const M = this.mv || (this.mv = { lean: 0, roll: 0, sp: 0, wob: 0, wv: 0, prevSp: 0 });
+    M.sp += (spK - M.sp) * Math.min(1, dt * 7);
+    if (M.prevSp > 0.5 && spK < 0.15) M.wv += 1.6;                         // al frenar rebota un poco (recuperación)
+    M.prevSp = spK;
+    M.wv += (-60 * M.wob - 7 * M.wv) * dt; M.wob += M.wv * dt;
+    M.lean += (0.34 * M.sp - M.lean) * Math.min(1, dt * 6);
+    M.roll += ((-turn * 0.18 * M.sp) - M.roll) * Math.min(1, dt * 6);
+    pose.dy = d.hover * k + 0.1 * k * Math.sin(this.tt * 3) - 0.05 * M.sp * k;
+    pose.rx = Math.max(pose.rx, 0) + M.lean * k - M.wob * 0.12;
+    pose.rz = M.roll * k;
+    if (this.stageName === 'escudo') pose.spin = Math.sin(this.tt * 2.2) * 0.35 * M.sp;   // giro suave al desplazarse
+    // el remolino y la cúpula acompañan a Nilo: el remolino va con un pequeño retraso elástico y se estira al correr
+    const at = this.at, f = Math.min(1, dt * 5.5);
+    at.x += (p.pos.x - at.x) * f; at.z += (p.pos.z - at.z) * f;
+    at.y = p.floorY(at.x, at.z, p.pos.y + 1);
+    if (this.wp && this.wp.group) { this.wp.group.position.set(at.x, at.y + 0.08, at.z); }
+    // el agua reacciona: estela de espuma y gotas hacia atrás, y una onda a cada impulso
+    if (k > 0.5 && sp > 1.2) {
+      const bx = -p.vx / sp, bz = -p.vz / sp, g = this.g;
+      for (let i = 0; i < 2; i++) g.fx.spray(p.pos.x + bx * 0.5 + rnd(-0.4, 0.4), at.y + 0.15, p.pos.z + bz * 0.5 + rnd(-0.4, 0.4), bx * rnd(2, 5), rnd(1, 3), bz * rnd(2, 5), 1);
+      this.wakeT = (this.wakeT || 0) - dt;
+      if (this.wakeT <= 0) { this.wakeT = 0.2; this.vfx.ring(p.pos.x + bx * 0.6, null, p.pos.z + bz * 0.6, { r0: 0.3, r1: 1.7, dur: 0.4, color: 0xa8e4ff, opacity: 0.45 }); }
+    }
   }
+  // la cúpula sube con Nilo (la elevación visual) para que lo siga envolviendo
+  liftShield(k) { const sh = this.shield; if (sh && sh.group) sh.group.position.y += this.def.hover * k; }
   enterForm() {
     const p = this.p, d = this.def, at = this.at;
-    this.script(true);
+    this.mm0 = p.moveMul; p.moveMul = p.moveMul * 0.88;   // se mueve con normalidad, un poco más despacio dentro del remolino
+    this.niloSwirl = niloMaelstromBody(this);
     // EL REMOLINO ORIGINAL: embudo en espiral con paredes de agua y núcleo oscuro bajo la Nutria
     this.wp = this.v2.whirlpool(at.x, at.z, { r: d.radius, life: d.prep + d.exec + d.recover, y: at.y });
     this.track({ kill: () => this.vfx.kill(this.wp.it) });
@@ -2440,7 +2551,7 @@ export class MaelstromSkill extends Skill {
     if (!sh) { this.endStage(); return; }
     this.hover(dt, 1);
     const left = d.exec - this.t;
-    sh.update(dt, { grow: 1, warn: left < 1 ? 1 - left : 0 });
+    sh.update(dt, { grow: 1, warn: left < 1 ? 1 - left : 0 }); this.liftShield(1);
     p.evadeT = Math.max(p.evadeT, 0.15);           // ESCUDO: los golpes no le hacen daño
     c.deflect(p.pos.x, p.pos.z, d.shieldR + 0.4);  // los proyectiles rebotan en la cúpula
     this.absorbWorld(dt);
@@ -2576,7 +2687,8 @@ export class MaelstromSkill extends Skill {
   }
   cleanup() {
     if (this.p.waterGuard === this) this.p.waterGuard = null;
-    if (this._script) { this.script(false); this.p.vy = 0; } // vuelve a caer suavemente al suelo
+    if (this.mm0 != null) { this.p.moveMul = this.mm0; this.mm0 = null; }   // recupera su velocidad normal
+    if (this._script) { this.script(false); this.p.vy = 0; }
   }
 }
 

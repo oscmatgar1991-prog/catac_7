@@ -17,6 +17,8 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 /* ------------------------------------------------------------------ */
 // naranja, dorado, amarillo, rojo y marrón
 export const LEAF_COLORS = [0xe8701c, 0xf0a81e, 0xf6d23c, 0xc8341c, 0x8a4a22, 0xdc8a26, 0xb02a18];
+// paleta del VÓRTICE DE HOJAS: dorados, naranjas, rojizos y cobres (con algo de ámbar encendido)
+const GRAND_COLORS = [0xf2b630, 0xe8701c, 0xd8561a, 0xb8421c, 0xc77a3c, 0xa8602c, 0xffd05a, 0xe08a22, 0x9a3a1a, 0xd4a040];
 let LEAF_GEO = null, STREAK_TEX = null;
 function leafGeo() {
   if (LEAF_GEO) return LEAF_GEO;
@@ -51,7 +53,8 @@ function streakTex() {
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 export class LeafStorm {
-  constructor(parent, { n = 320, spare = 160, height = 3.2 } = {}) {
+  constructor(parent, { n = 320, spare = 160, height = 3.2, grand = false } = {}) {
+    this.grand = grand;
     this.n = n; this.N = n + spare; this.H = height;
     this.mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75, metalness: 0, emissive: 0x4a2000, emissiveIntensity: 0.45 });
     this.mat.userData.own = true;
@@ -61,12 +64,12 @@ export class LeafStorm {
     const col = new THREE.Color();
     this.L = [];
     for (let i = 0; i < this.N; i++) {
-      col.setHex(LEAF_COLORS[i % LEAF_COLORS.length]).multiplyScalar(rnd(0.85, 1.15));
+      col.setHex((grand ? GRAND_COLORS : LEAF_COLORS)[i % (grand ? GRAND_COLORS : LEAF_COLORS).length]).multiplyScalar(rnd(0.85, 1.2));
       this.mesh.setColorAt(i, col);
       const h = Math.pow(Math.random(), 0.8);
       this.L.push({
-        storm: i < n, free: false, h, r: rnd(0.15, 1), a: rnd(0, TAU), w: rnd(5, 9), ph: rnd(0, TAU),
-        sz: Math.random() < 0.15 ? rnd(0.18, 0.26) : rnd(0.06, 0.16), sx: rnd(2, 7), sy: rnd(1, 4), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 0, s: 0,
+        storm: i < n, free: false, h, r: rnd(0.15, 1), a: rnd(0, TAU), w: grand ? rnd(4, 12) : rnd(5, 9), ph: rnd(0, TAU),
+        sz: grand ? (Math.random() < 0.22 ? rnd(0.22, 0.4) : Math.random() < 0.5 ? rnd(0.12, 0.2) : rnd(0.06, 0.12)) : Math.random() < 0.15 ? rnd(0.18, 0.26) : rnd(0.06, 0.16), sx: rnd(2, 7), sy: rnd(1, 4), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 0, s: 0,
         br: rnd(0.08, 0.3), bw: rnd(0.6, 2.2), bob: rnd(0.08, 0.35), bobW: rnd(1.5, 4.5), stray: Math.random() < 0.18 ? rnd(1.25, 1.7) : 1, dir: Math.random() < 0.08 ? -1 : 1,
       });
     }
@@ -80,6 +83,8 @@ export class LeafStorm {
       return m;
     });
     this.coreGeo = new THREE.CylinderGeometry(1, 0.28, 1, 24, 1, true); this.coreGeo.translate(0, 0.5, 0);
+    if (grand) this.coreMats.push(new THREE.MeshBasicMaterial({ color: 0xff8a2a, map: tex.clone(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    if (grand) { const m = this.coreMats[2]; m.userData.own = true; m.userData.ownMap = true; m.map.needsUpdate = true; m.map.repeat.set(3, 1); }
     this.cores = this.coreMats.map((m) => { const c = new THREE.Mesh(this.coreGeo, m); c.frustumCulled = false; c.renderOrder = 6; return c; });
     this.root = new THREE.Group();
     this.root.add(this.mesh, ...this.cores);
@@ -106,9 +111,10 @@ export class LeafStorm {
         if (L.t >= L.life) { L.free = false; s = 0; }
         _e.set(L.ph + t * L.sx, t * L.sy, Math.sin(t * 6 + L.ph) * 1.2);
       } else if (L.storm && !this.released) { // en el remolino: gira alrededor del núcleo, más ancho arriba
-        L.a += dt * L.w * (1.25 - 0.45 * L.r) * L.dir;
+        // VÓRTICE: más rápido en la base y más lento arriba (aceleración), con ondas de fuerza centrífuga que lo ensanchan
+        L.a += dt * L.w * (1.25 - 0.45 * L.r) * L.dir * (this.grand ? 1.5 - 0.8 * L.h + 0.25 * Math.sin(t * 2.4 + L.ph) : 1);
         // cada hoja con su propia órbita: respira hacia dentro y fuera, sube y baja, y algunas van sueltas por fuera
-        const hh = L.h * h, rr = (0.25 + L.r * (0.35 + 0.65 * L.h)) * r * L.stray * (1 + L.br * Math.sin(t * L.bw + L.ph));
+        const hh = L.h * h, rr = (0.25 + L.r * (0.35 + 0.65 * L.h)) * r * L.stray * (1 + L.br * Math.sin(t * L.bw + L.ph)) * (this.grand ? (0.42 + 1.05 * L.h) * (1 + 0.16 * Math.sin(t * 3.1 - L.h * 6)) : 1);
         x = C.x + Math.cos(L.a) * rr; z = C.z + Math.sin(L.a) * rr;
         y = C.y + 0.1 + hh + Math.sin(t * L.bobW + L.ph) * L.bob;
         s = L.sz * K * (0.8 + 0.4 * L.h);
@@ -122,11 +128,21 @@ export class LeafStorm {
     const ck = this.released ? Math.max(0, K) : K;
     this.cores.forEach((cm, j) => {
       cm.position.set(C.x, C.y + 0.05, C.z);
-      cm.scale.set(r * (j ? 0.62 : 0.85), h * (j ? 0.9 : 1.05), r * (j ? 0.62 : 0.85));
-      cm.rotation.y += dt * (j ? -11 : 8);
-      cm.material.opacity = (j ? 0.14 : 0.2) * ck;
+      cm.scale.set(r * (j === 2 ? 1.25 : j ? 0.62 : 0.85), h * (j === 2 ? 0.75 : j ? 0.9 : 1.05), r * (j === 2 ? 1.25 : j ? 0.62 : 0.85));
+      cm.rotation.y += dt * (j === 2 ? 5 : j ? -11 : 8);
+      cm.material.opacity = (j === 2 ? 0.1 : j ? 0.14 : 0.2) * ck;
       cm.material.map.offset.x -= dt * (j ? 1.1 : 0.7);
     });
+  }
+  // ESTELA: suelta hojas que el vórtice deja atrás al viajar (salen despedidas hacia los lados y hacia delante)
+  trail(x, y, z, dx, dz, n = 6) {
+    let got = 0;
+    for (let i = this.n; i < this.N && got < n; i++) {
+      const L = this.L[i]; if (L.free) continue;
+      const a = rnd(0, TAU), v = rnd(1.5, 4.5);
+      Object.assign(L, { free: true, x: x + Math.cos(a) * rnd(0.3, 1.6), y: y + rnd(0.1, 1.6), z: z + Math.sin(a) * rnd(0.3, 1.6), vx: dx * rnd(3, 7) + Math.cos(a) * v, vy: rnd(0.4, 2.6), vz: dz * rnd(3, 7) + Math.sin(a) * v, t: 0, life: rnd(0.9, 1.6) });
+      got++;
+    }
   }
   // EXPLOSIÓN CIRCULAR de hojas en un punto (impacto contra un enemigo): usa las hojas de reserva
   burst(x, y, z, n = 30, power = 1) {

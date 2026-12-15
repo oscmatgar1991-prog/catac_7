@@ -503,9 +503,11 @@ const WAVE_FS = NOISE + /* glsl */`
     // espuma: cresta, vetas que caen por la cara y bordes laterales
     float fn = fbm(vec2(u * 18.0 + uT * 0.3, v * 5.0 - uT * 1.5));
     float crest = smoothstep(0.74, 0.9, v + (fn - 0.5) * 0.22);
-    float streak = smoothstep(0.58, 0.86, fbm(vec2(u * 22.0 + v * 3.0, v * 2.2 + uT * 1.8))) * smoothstep(0.3, 0.8, v) * 0.45;
+    float streak = smoothstep(0.58, 0.86, fbm(vec2(u * 22.0 + v * 3.0, v * 2.2 + uT * 1.8))) * smoothstep(0.3, 0.8, v) * 0.28;
     float side = 1.0 - smoothstep(0.0, 0.12, min(u, 1.0 - u));
-    float foam = clamp((crest + streak + side * 0.6 * (fn + 0.3)) * uFoam, 0.0, 1.0);
+    float foam = clamp((crest + streak + side * 0.4 * (fn + 0.3)) * uFoam, 0.0, 1.0);
+    // volumen: la base se oscurece y la masa de agua tiene vetas de luz turquesa que suben por la cara
+    c = mix(c, uLight * 1.15, smoothstep(0.55, 0.95, fbm(vec2(u * 9.0 - uT * 0.5, v * 3.0 - uT * 1.1))) * 0.35 * (1.0 - foam));
     c = mix(c, vec3(0.95, 0.99, 1.0), foam);
     float a = smoothstep(0.0, 0.28, v) * smoothstep(0.0, 0.08, min(u, 1.0 - u));
     a *= mix(0.8, 1.0, foam) * uOp;
@@ -567,7 +569,7 @@ export class TsunamiWave {
     this.group.add(this.mesh);
     // cortina de espuma y rocío que se levanta de la cresta
     this.lipGeo = this.stripGeo(W, 4);
-    this.lipMat = cloudMat({ dark: 0xbfe6ff, light: 0xffffff, opacity: 0.75, scale: 4.5, rise: 1.6, swirl: 0.3, puff: 0.25 });
+    this.lipMat = cloudMat({ dark: 0xbfe6ff, light: 0xffffff, opacity: 0.5, scale: 4.5, rise: 1.6, swirl: 0.3, puff: 0.25 });
     this.lip = new THREE.Mesh(this.lipGeo, this.lipMat);
     this.lip.frustumCulled = false; this.lip.renderOrder = 6;
     this.group.add(this.lip);
@@ -618,7 +620,7 @@ export class TsunamiWave {
       }
       // cortina de espuma: sube desde la cresta y se inclina hacia delante
       for (let j = 0; j <= lr; j++) {
-        const v = j / lr, k = (i * (lr + 1) + j) * 3, h = v * hh * 0.42 * lipK, f = v * v * hh * 0.25;
+        const v = j / lr, k = (i * (lr + 1) + j) * 3, h = v * hh * 0.3 * lipK, f = v * v * hh * 0.22;
         lip[k] = cx + dir.x * f; lip[k + 1] = cy - hh * 0.06 + h; lip[k + 2] = cz + dir.z * f;
       }
       // lengua de espuma por delante, pegada al suelo
@@ -644,7 +646,7 @@ export class TsunamiWave {
   update(dt, { foam = 1 } = {}) {
     this.t += dt;
     this.mat.uniforms.uT.value = this.t; this.mat.uniforms.uOp.value = 0.94 * this.op; this.mat.uniforms.uFoam.value = foam;
-    this.lipMat.uniforms.uT.value = this.t; this.lipMat.uniforms.uOp.value = 0.75 * this.op;
+    this.lipMat.uniforms.uT.value = this.t; this.lipMat.uniforms.uOp.value = 0.5 * this.op;
     this.skirtMat.uniforms.uT.value = this.t; this.skirtMat.uniforms.uOp.value = 0.9 * this.op;
   }
   dispose() {

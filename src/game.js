@@ -541,7 +541,7 @@ export class Game {
   // T o botón 🎯: activa / quita la mira de Halley
   toggleAim() {
     if (this.state !== 'playing') return false;
-    if (!this.hero || this.hero.id !== 'halley') { ui.banner('find', '🎯', 'La mira es de Bada y su lanza'); return false; }
+    if (!this.hero || this.hero.id !== 'halley') { ui.banner('find', '🎯', 'La mira es de Bada y su Cañón de Rosetta'); return false; }
     const on = this.aimSys.toggle();
     ui.banner('find', '🎯', on ? 'Mira activada: apunta y dispara con el arma' : 'Mira desactivada');
     return on;

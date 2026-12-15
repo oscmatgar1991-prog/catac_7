@@ -4,6 +4,7 @@ import { clamp, lerp, V, boneWorld } from './base.js';
 import { Trail } from '../weapons/system.js';
 import { cometDisc, speedLines } from './magicfx.js';
 import { cloudMat } from './fx3.js';
+import { addExtra } from './animesp.js';
 
 // MEJORAS DEL BOTÓN DE VELOCIDAD (se instalan sobre SpeedFxSkill, en powers2.js):
 //  · KAIRO — carrera de FUEGO tipo cometa: llamas en los pies, estela de fuego dinámica y chispas, todo por debajo
@@ -43,12 +44,12 @@ function trails(sk, key, c1, c2, n, gain) {
 export function sandMaterial(src, U) {
   const m = src.clone();
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U); if (!('uGold' in U)) sh.uniforms.uGold = { value: 0 };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSOP; varying float vSWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSOP = position;')
       .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvSWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uSand; uniform float uST; uniform float uSNS; varying vec3 vSOP;
+        uniform float uSand; uniform float uST; uniform float uSNS; uniform float uGold; varying vec3 vSOP;
         uniform float uLvl; uniform float uFeet; uniform float uHt; varying float vSWY;
         float sH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -57,16 +58,20 @@ export function sandMaterial(src, U) {
         float flow = 0.5 + 0.5 * sin(sp.z * 9.0 + sp.y * 5.0 + uST * 7.0);          // ondas de arena que recorren el cuerpo
         float k = uSand * (0.55 + 0.45 * flow);
         vec3 sand = mix(vec3(0.86, 0.7, 0.45), vec3(0.72, 0.55, 0.32), grain);
+        sand = mix(sand, mix(vec3(1.0, 0.82, 0.3), vec3(0.95, 0.58, 0.1), grain), uGold);                        // DISPERSIÓN ÁUREA: arena dorada
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.82 + 0.36 * grain), 0.6 * uSand); // textura granulada
-        diffuseColor.rgb = mix(diffuseColor.rgb, sand * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), 0.28 * k);
+        diffuseColor.rgb = mix(diffuseColor.rgb, sand * (0.6 + 0.6 * dot(diffuseColor.rgb, vec3(0.33))), (0.28 + 0.36 * uGold) * k);
         // RELOJ DE ARENA: lo que queda por encima del nivel de arena se ha deshecho en granos (borde granulado, no liso)
         if (uLvl < 0.999) {
           float hh = (vSWY - uFeet) / max(0.01, uHt);
           float edge = uLvl * 1.12 - hh - sH(floor(sp * 30.0)) * 0.07;
           if (edge < 0.0) discard;
           float band = 1.0 - smoothstep(0.0, 0.05, edge);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.76, 0.5), band * 0.85);
-        }`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.92, 0.76, 0.5), vec3(1.0, 0.86, 0.4), uGold), band * 0.85);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float gl = sH(floor(vSOP * uSNS * 40.0 + floor(uST * 9.0)));                                          // destellos dorados que parpadean en los granos
+          totalEmissiveRadiance += uGold * uSand * (vec3(1.0, 0.68, 0.18) * 0.22 + vec3(1.0, 0.9, 0.55) * step(0.965, gl) * 1.6); }`);
   };
   m.customProgramCacheKey = () => 'sandbody-' + (src.customProgramCacheKey ? src.customProgramCacheKey() : src.type);
   m.userData.own = true;
@@ -142,7 +147,21 @@ export const SPEED2 = {
   kairo(dt, k, bx, bz, sp) {
     const pose = this.pose, p = this.p, fx = this.g.fx;
     const on = this.active ? 1 : 0;
-    pose.rx = Math.max(pose.rx, 0.1 + 0.22 * k * k); // se inclina con la velocidad, pero se le ve bien el cuerpo
+    pose.rx = Math.max(pose.rx, 0.015 + 0.04 * k * k); // POSTURA ERGUIDA: casi vertical, solo una leve inclinación al acelerar (antes iba muy agachado)
+    // el torso se abre y la cabeza se levanta: porte poderoso de quien es propulsado por energía volcánica (solo huesos de tronco/cabeza/brazos)
+    if (!this._kPost) {
+      const S = this._kPost = { o: 0 };
+      const off = addExtra(this.p.model, (B, dt2, t, fx) => {
+        if (S.o < 0.01) return;
+        const o = S.o;
+        if (B.spine) fx.rot(B.spine, 1, 0, 0, -0.2 * o);        // endereza la espalda (contrarresta la inclinación de la carrera)
+        if (B.chest) fx.rot(B.chest, 1, 0, 0, -0.16 * o);       // pecho abierto
+        if (B.head) fx.rot(B.head, 1, 0, 0, -0.12 * o);         // mirada al frente
+        for (const [Sd, sg] of [['L', 1], ['R', -1]]) { if (B[`upper_arm_${Sd}`]) { fx.rot(B[`upper_arm_${Sd}`], 1, 0, 0, 0.35 * o); fx.rot(B[`upper_arm_${Sd}`], 0, 0, 1, sg * 0.18 * o); } }
+      });
+      this.track({ kill: off });
+    }
+    this._kPost.o = damp(this._kPost.o, this.active ? 1 : 0, 6, dt);
     // ZANCADAS RAPIDÍSIMAS: el ciclo de carrera va más deprisa que su velocidad (piernas a ritmo supersónico)
     this.kAnim = damp(this.kAnim || 1, on ? 1.45 : 1, on ? 6 : 4, dt);
     p.animMul = this.kAnim;
@@ -161,6 +180,15 @@ export const SPEED2 = {
       for (let j = 0; j < nj; j++) fx.fire.emit(bkX + rnd(-0.06, 0.06), bkY + rnd(-0.06, 0.06), bkZ + rnd(-0.06, 0.06), bx * rnd(3, 6) * (0.6 + k), rnd(-0.2, 0.5), bz * rnd(3, 6) * (0.6 + k), rnd(0.18, 0.3), rnd(0.18, 0.3) * (1 + this.burstGlow), 0.04, 0xffe080, 0xff3000, 0.85, 0, 0, 1.5);
       if (Math.random() < 0.4 + 0.5 * k) fx.spark.emit(bkX, bkY, bkZ, bx * rnd(4, 8), rnd(0, 1.2), bz * rnd(4, 8), rnd(0.2, 0.4), 0.06, 0.01, 0xfff0b0, 0xff5a10, 0.95, 0, 3, 2);
     }
+    // ENERGÍA VOLCÁNICA: columna de llamas anchas tras la espalda, brasas que ascienden, ondas de calor y luz anaranjada que ilumina el suelo
+    if (on && sp > 3) {
+      const bkX = p.pos.x + bx * p.R * 1.4, bkZ = p.pos.z + bz * p.R * 1.4;
+      for (let j = 0; j < 2 + Math.round(3 * k); j++) fx.fire.emit(bkX + rnd(-0.15, 0.15), gy0 + p.H * rnd(0.15, 0.6), bkZ + rnd(-0.15, 0.15), bx * rnd(4, 9) * (0.5 + k), rnd(0.8, 2.4), bz * rnd(4, 9) * (0.5 + k), rnd(0.28, 0.5), rnd(0.3, 0.5), 0.06, 0xfff0b0, 0xff3a00, 0.9, 0, 0, 1.6);
+      if (Math.random() < 0.7) fx.ember(bkX + rnd(-0.4, 0.4), gy0 + rnd(0.2, p.H), bkZ + rnd(-0.4, 0.4), 1.2);
+      this.heatT = (this.heatT || 0) - dt;
+      if (this.heatT <= 0 && this.vfx.ring) { this.heatT = 0.22 - 0.08 * k; this.vfx.ring(bkX, gy0 + 0.06, bkZ, { r0: 0.4, r1: 2.4 + 1.2 * k, dur: 0.4, color: 0xff9a40, opacity: 0.3 }); }
+    }
+    { const L = this._kLight || (this._kLight = new THREE.PointLight(0xff7a20, 0, 9, 1.8)); if (!L.parent) { this.prop(L); } L.position.set(p.pos.x + bx * 0.8, gy0 + 0.6, p.pos.z + bz * 0.8); L.intensity = on ? (2.2 + 2 * k + 3 * this.burstGlow) : 0; }
     feet.forEach((f, i) => {
       const c = C[i];
       c.k = damp(c.k, on && sp > 1 ? Math.min(1, 0.5 + 0.6 * k) : 0, 10, dt);
@@ -285,12 +313,28 @@ export const SPEED2 = {
       const vx = p.vx, vz = p.vz, nF = 1 + Math.round(2 * k);
       for (let i = 0; i < nF; i++) { // por delante: arena levantada que avanza con ella
         const d = rnd(0.5, 1.3), s = rnd(-0.45, 0.45);
-        fx.dust.emit(p.pos.x - bx * d - bz * s, p.pos.y + rnd(0.05, 0.5), p.pos.z - bz * d + bx * s, vx * rnd(0.75, 0.95), rnd(0.2, 0.7), vz * rnd(0.75, 0.95), rnd(0.35, 0.6), 0.16, 0.5, 0xe0c080, 0xd6a84f, 0.4, 0, 0, 1);
+        fx.dust.emit(p.pos.x - bx * d - bz * s, p.pos.y + rnd(0.05, 0.5), p.pos.z - bz * d + bx * s, vx * rnd(0.75, 0.95), rnd(0.2, 0.7), vz * rnd(0.75, 0.95), rnd(0.35, 0.6), 0.16, 0.5, 0xffd060, 0xe0a030, 0.42, 0, 0, 1);
       }
       for (let i = 0; i < nF; i++) { // por detrás: estela de arena que se queda atrás
         const d = rnd(0.4, 1.4), s = rnd(-0.5, 0.5);
-        fx.dust.emit(p.pos.x + bx * d - bz * s, p.pos.y + rnd(0.05, 0.6), p.pos.z + bz * d + bx * s, vx * rnd(0.1, 0.35), rnd(0.3, 0.9), vz * rnd(0.1, 0.35), rnd(0.6, 1.0), 0.2, 0.7, 0xe0c080, 0xc89a58, 0.38, 0, 0, 1);
+        fx.dust.emit(p.pos.x + bx * d - bz * s, p.pos.y + rnd(0.05, 0.6), p.pos.z + bz * d + bx * s, vx * rnd(0.1, 0.35), rnd(0.3, 0.9), vz * rnd(0.1, 0.35), rnd(0.6, 1.0), 0.2, 0.7, 0xffd060, 0xd89028, 0.4, 0, 0, 1);
       }
+    }
+    // TORMENTA DE PARTÍCULAS DORADAS: granos de varios tamaños que se dispersan en abanico, destellos blancos y estelas luminosas
+    if (on && sp > 1) {
+      const nG = 2 + Math.round(5 * k);
+      for (let i = 0; i < nG; i++) {
+        const a = rnd(-1.1, 1.1), cs = Math.cos(a), sn = Math.sin(a), v = rnd(1.5, 5.5) * (0.6 + k);
+        const dxs = bx * cs - bz * sn, dzs = bx * sn + bz * cs;                     // abanico hacia atrás y los lados
+        const big = Math.random() < 0.12;
+        fx.spark.emit(p.pos.x + rnd(-0.25, 0.25), p.pos.y + rnd(0.1, p.H * 0.9), p.pos.z + rnd(-0.25, 0.25), dxs * v, rnd(0.2, 2.6), dzs * v, rnd(0.4, 0.9), big ? 0.1 : rnd(0.03, 0.06), 0.01, Math.random() < 0.3 ? 0xffffff : 0xffd24a, 0xe08a1c, 0.95, 0.4, 3, 1);
+      }
+      if (Math.random() < 0.35 + 0.4 * k) this.g.fx.sparkle(p.pos.x + rnd(-0.5, 0.5), p.pos.y + rnd(0.2, p.H), p.pos.z + rnd(-0.5, 0.5), Math.random() < 0.5 ? 0xffffff : 0xffe08a, 1.6);
+      // estelas luminosas doradas detrás (rayos finos de luz que se alargan con la velocidad)
+      for (let i = 0; i < 2; i++) { const y0 = p.pos.y + rnd(0.2, p.H * 0.8), L = rnd(0.8, 2.2) * (0.5 + k); fx.spark.emit(p.pos.x + bx * 0.4, y0, p.pos.z + bz * 0.4, bx * L * 5, rnd(-0.1, 0.2), bz * L * 5, rnd(0.18, 0.3), 0.045, 0.005, 0xfff0b0, 0xffa820, 0.9, 0, 0, 2); }
+      // ondas de arena: un anillo dorado se expande por el suelo a cada pulso (más seguidas cuanto más deprisa)
+      this.gwT = (this.gwT || 0) - dt;
+      if (this.gwT <= 0 && this.vfx.ring) { this.gwT = 0.34 - 0.14 * k; const f = this.feet(0.3, bx, bz); this.vfx.ring(f.x, f.y, f.z, { r0: 0.3, r1: 2.2 + 1.2 * k, dur: 0.45, color: 0xffcc50, opacity: 0.5 }); }
     }
     // RELOJ DE ARENA: la arena que conserva su cuerpo ES el tiempo de carrera que le queda.
     //  · al empezar está entera; mientras corre se desmorona de arriba abajo en granos que caen (proporcional al
@@ -311,7 +355,7 @@ export const SPEED2 = {
     const WI = this.g.weapons && this.g.weapons.inst && p.model ? this.g.weapons.inst.get(p.model) : null;
     if (WI) { const show = H.lvl > 0.72; for (const pt of WI.parts) if (pt.w.group.visible !== show) { pt.w.group.visible = show; this._wHid = WI; if (!show) fx.dust.emit(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z, 0, -0.3, 0, 0.6, 0.25, 0.5, 0xe0c080, 0xd0a868, 0.5, 0, 0, 1); } }
     const frontY = p.pos.y + p.H * Math.min(1, H.lvl * 1.12), R = p.R || 0.3;
-    const sandCol = () => (Math.random() < 0.5 ? 0xe2bf7a : 0xc89a58);
+    const sandCol = () => (Math.random() < 0.5 ? 0xffd45a : 0xe8a428);
     if (H.ph === 'run' || H.ph === 'fall') {
       // granos que se desprenden del borde de arena y caen hacia abajo como en un reloj de arena (física de caída)
       const n = H.ph === 'fall' ? 22 : Math.round(8 + 10 * k);
@@ -335,7 +379,7 @@ export const SPEED2 = {
     sandBody() {
     const m = this.p.model;
     if (!m || !m.root) return null;
-    const U = { uSand: { value: 0 }, uST: { value: 0 }, uSNS: { value: 4 }, uLvl: { value: 1 }, uFeet: { value: 0 }, uHt: { value: 1 } };
+    const U = { uSand: { value: 0 }, uST: { value: 0 }, uSNS: { value: 4 }, uLvl: { value: 1 }, uFeet: { value: 0 }, uHt: { value: 1 }, uGold: { value: 1 } };
     const cache = new Map();
     this._sandSwaps = [];
     m.root.traverse((o) => {

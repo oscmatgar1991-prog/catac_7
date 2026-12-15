@@ -78,7 +78,7 @@ function arcGeometry(halfRad) {
   return g;
 }
 function aegisArc(halfRad) {
-  const U = { uT: { value: 0 }, uK: { value: 0 }, uGrow: { value: 0 }, uBreak: { value: 0 }, uHit: { value: 0 }, uHitT: { value: 0 }, uHitP: { value: new THREE.Vector2(0.5, 0.5) } };
+  const U = { uT: { value: 0 }, uK: { value: 0 }, uGrow: { value: 0 }, uBreak: { value: 0 }, uHit: { value: 0 }, uHitT: { value: 0 }, uHitP: { value: new THREE.Vector2(0.5, 0.5) }, uFlash: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: `uniform float uT; uniform float uBreak; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
@@ -89,7 +89,7 @@ function aegisArc(halfRad) {
         vec4 mv = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform float uT; uniform float uK; uniform float uGrow; uniform float uBreak; uniform float uHit; uniform float uHitT; uniform vec2 uHitP;
+    fragmentShader: `uniform float uT; uniform float uK; uniform float uGrow; uniform float uBreak; uniform float uHit; uniform float uHitT; uniform vec2 uHitP; uniform float uFlash;
       varying vec2 vUv; varying vec3 vN; varying vec3 vV;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -110,18 +110,53 @@ function aegisArc(halfRad) {
         float wave = uHit * smoothstep(0.09, 0.0, abs(dh - uHitT * 1.6)) * (1.0 - uHitT);
         // al desaparecer, el arco se rompe en fragmentos que se apagan
         float brk = 1.0 - smoothstep(uBreak - 0.12, uBreak, n(vec2(vUv.x * 9.0, y * 6.0)) * 0.9 + 0.05);
-        // azul eléctrico intenso de fondo, azul celeste en los filamentos y destellos blancos (mezcla normal: el
-        // color no se tiñe con el escenario de detrás)
-        vec3 deep = vec3(0.05, 0.3, 1.0), sky = vec3(0.4, 0.78, 1.0), white = vec3(1.0);
-        float hot = clamp(fil * 0.5 + rim * 0.55 + wave * 1.2, 0.0, 1.0);
-        vec3 col = mix(mix(deep, sky, clamp(fil, 0.0, 1.0)), white, hot * 0.75) * 1.25;
-        float a = (0.1 + fr * 0.2 + fil * 0.55 + rim * 0.45 + wave) * flick * grow * uK;
-        gl_FragColor = vec4(col, clamp(a, 0.0, 0.92) * (uBreak > 0.0 ? brk : 1.0));
+        // PLUMAS CELESTIALES: escamas en forma de pluma (filas desfasadas) que brillan en dorado-blanco al recorrerlas la corriente
+        vec2 q = vec2(vUv.x * 26.0 + floor(y * 11.0) * 0.5, y * 11.0);
+        vec2 cf = fract(q) - 0.5; float pl = smoothstep(0.5, 0.18, length(vec2(cf.x * 0.85, cf.y * 0.62 - 0.12)));
+        float edge = smoothstep(0.08, 0.0, abs(length(vec2(cf.x * 0.85, cf.y * 0.62 - 0.12)) - 0.42));
+        float run = 0.5 + 0.5 * sin(vUv.x * 9.0 - uT * 3.2 + y * 6.0);               // pulso de energía que sube y recorre el arco
+        float gold = edge * (0.35 + 0.65 * run * run) * (0.5 + 0.5 * y);
+        // azul eléctrico profundo, celeste en los filamentos, oro y blanco celestial en plumas y bordes
+        vec3 deep = vec3(0.02, 0.16, 0.95), sky = vec3(0.16, 0.62, 1.0), white = vec3(0.92, 0.97, 1.0), aur = vec3(1.0, 0.7, 0.18);
+        float hot = clamp(fil * 0.5 + rim * 0.55 + wave * 1.2 + uFlash, 0.0, 1.0);
+        vec3 col = mix(mix(deep, sky, clamp(fil * 0.8 + pl * 0.35, 0.0, 1.0)), white, hot * 0.5);
+        // vigas verticales como plumas de ala (estructura de la barrera) y borde superior dorado grueso
+        float rib = smoothstep(0.06, 0.0, abs(fract(vUv.x * 12.0) - 0.5) - 0.42) * (0.4 + 0.6 * run);
+        float crown = smoothstep(0.9, 0.985, y) * (0.7 + 0.3 * sin(uT * 4.0 + vUv.x * 30.0));
+        col = mix(col, aur, clamp(gold * 1.2 + crown * 0.9 + rib * 0.5 + rim * 0.2, 0.0, 0.92)) * (1.05 + uFlash * 0.8);
+        float a = (0.3 + fr * 0.34 + fil * 0.6 + rim * 0.5 + wave + pl * 0.14 + gold * 0.7 + crown * 0.8 + rib * 0.4 + uFlash * 0.4) * flick * grow * uK;
+        gl_FragColor = vec4(pow(col, vec3(2.0)), clamp(a, 0.0, 0.96) * (uBreak > 0.0 ? brk : 1.0));   // la salida pasa por sRGB: se oscurece antes para que los azules y dorados no salgan lechosos
       }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
   });
   const m = new THREE.Mesh(arcGeometry(halfRad), mat);
   m.renderOrder = 6;
+  // HALO EXTERIOR: segunda cáscara aditiva algo mayor con resplandor de borde y cintas de luz que ascienden (da profundidad: no es una burbuja plana)
+  const halo = new THREE.Mesh(arcGeometry(halfRad), new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position * 1.09, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uT; uniform float uK; uniform float uGrow; uniform float uBreak; uniform float uFlash; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main(){ float x = vUv.x * 2.0 - 1.0, y = vUv.y; float grow = smoothstep(1.0 - uGrow * 1.08, 1.06 - uGrow * 1.08, 1.0 - abs(x));
+        float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.4);
+        float rib = pow(0.5 + 0.5 * sin(vUv.x * 34.0 + sin(y * 6.0 + uT * 1.5) * 1.6 - uT * 2.4), 6.0) * (1.0 - y * 0.6);
+        float top = smoothstep(0.78, 1.0, y);
+        vec3 col = mix(vec3(0.15, 0.5, 1.0), vec3(1.0, 0.75, 0.3), rib * 0.8 + top * 0.6);
+        float a = (fr * 0.9 + rib * 0.5 + top * 0.6 + uFlash * 0.5) * grow * uK * (1.0 - uBreak);
+        gl_FragColor = vec4(pow(col * 1.2, vec3(2.0)), a); }`,
+  }));
+  halo.renderOrder = 7; m.add(halo);
+  // ARCO DE RUNAS EN EL SUELO: media corona dorada con marcas que giran lentamente bajo la barrera
+  const run = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.04, 72, 1, Math.PI / 2 - halfRad, halfRad * 2), new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uT; uniform float uK; uniform float uGrow; uniform float uBreak; uniform float uFlash; varying vec2 vP;
+      void main(){ float r = length(vP), ang = atan(vP.y, vP.x);
+        float mark = smoothstep(0.55, 0.9, sin(ang * 46.0 + uT * 0.8)) * smoothstep(0.93, 0.97, r) * smoothstep(1.03, 0.99, r);
+        float line = smoothstep(0.02, 0.0, abs(r - 0.9)) + smoothstep(0.02, 0.0, abs(r - 1.04));
+        float a = (mark * 0.9 + line * 0.55 + 0.12) * uK * (1.0 - uBreak) * (0.8 + uFlash);
+        gl_FragColor = vec4(pow(mix(vec3(1.0, 0.82, 0.45), vec3(0.6, 0.85, 1.0), 0.35 + 0.35 * sin(uT * 2.0 + ang * 3.0)), vec3(2.0)), a); }`,
+  }));
+  run.rotation.x = Math.PI / 2; run.position.y = 0.03; run.renderOrder = 5; m.add(run);
   return { m, U, mat };
 }
 
@@ -173,6 +208,11 @@ export class OverloadShieldSkill extends Skill {
     this.zapT = 0; this.arcT = 0; this.hitK = 0; this.wingK = 0; this.formed = false;
     this.sfx('crack');
     this.p.elecGuard = { hit: (from) => this.burst(from, 1) };
+    // ONDA DE ACTIVACIÓN: dos anillos (azul y dorado) salen del suelo y una lluvia de chispas celestiales sube con la barrera
+    { const gy = terrainH(this.p.pos.x, this.p.pos.z) + 0.1;
+      this.vfx.ring(this.p.pos.x, gy, this.p.pos.z, { r0: 0.6, r1: this.arcR * 1.9, dur: 0.55, color: 0x7ab8ff, opacity: 0.85 });
+      this.vfx.ring(this.p.pos.x, gy + 0.02, this.p.pos.z, { r0: 0.3, r1: this.arcR * 1.3, dur: 0.8, color: 0xffd98a, opacity: 0.7 });
+      this.g.fx.sparkle(this.p.pos.x, this.p.pos.y + this.p.H * 0.6, this.p.pos.z, 0xffe9b0, 3); this.shake(0.12); }
     // ALAS: se abren con fuerza (activación), guardia natural con las alas algo adelantadas (mantenimiento) y se
     // recogen al final (la electricidad vuelve a ellas)
     this.setBones((B, dt, t, fx) => {
@@ -203,6 +243,7 @@ export class OverloadShieldSkill extends Skill {
     this.formed = false;
     this.sfx('crack');
     if (this.p.elecGuard) this.p.elecGuard = null;
+    this.vfx.ring(this.p.pos.x, terrainH(this.p.pos.x, this.p.pos.z) + 0.1, this.p.pos.z, { r0: this.arcR * 0.9, r1: this.arcR * 2.2, dur: 0.6, color: 0xbfe0ff, opacity: 0.55 });
   }
   tickFade(dt, k) {
     // los arcos se separan y se deshacen en partículas azules y blancas; la energía vuelve a las alas
@@ -229,6 +270,7 @@ export class OverloadShieldSkill extends Skill {
     S.U.uT.value = this.t; S.U.uK.value = k;
     this.hitK = Math.max(0, this.hitK - dt * 2.2);
     S.U.uHit.value = this.hitK > 0 ? 1 : 0; S.U.uHitT.value = 1 - this.hitK;
+    S.U.uFlash.value = this.hitK > 0.65 ? (this.hitK - 0.65) / 0.35 * 0.55 : 0;                   // todo el escudo destella al recibir un impacto
     // luz dinámica que acompaña al escudo (y destella con cada impacto)
     const c = this.arcPoint(0, 0.5);
     this.light.position.copy(c);
@@ -248,6 +290,8 @@ export class OverloadShieldSkill extends Skill {
       this.vfx.bolt(this.arcPoint(u, v), this.arcPoint(clamp(u + rnd(-0.35, 0.35), -1, 1), clamp(v + rnd(-0.3, 0.3), 0.1, 1)), { color: Math.random() < 0.5 ? 0x5aa8ff : 0xdff0ff, life: 0.06, jag: 0.12, segs: 6 });
       if (Math.random() < 0.5) { const e = Math.random() < 0.5 ? -1 : 1; this.vfx.bolt(this.arcPoint(e, 0.02), this.arcPoint(e * 0.88, 0.55), { color: 0xcfeaff, life: 0.07, jag: 0.15, segs: 6 }); }
     }
+    // PLUMAS DE LUZ: motas doradas y blancas que ascienden despacio desde la superficie, como energía celestial
+    if (Math.random() < 0.55) { const q = this.arcPoint(rnd(-0.95, 0.95), rnd(0.05, 0.7)); this.g.fx.spark.emit(q.x, q.y, q.z, rnd(-0.2, 0.2), rnd(0.7, 1.5), rnd(-0.2, 0.2), rnd(0.7, 1.1), 0.07, 0.01, Math.random() < 0.6 ? 0xffe2a0 : 0xffffff, 0x6ab4ff, 0.85, 0, 0, 1); }
     // NÚCLEOS LUMINOSOS en los puntos de conexión (extremos y cima)
     if (Math.random() < 0.4) for (const u of [-1, 0, 1]) { const q = this.arcPoint(u * 0.98, u ? 0.04 : 1); this.vfx.orb(q, { r: 0.06 + 0.03 * Math.random(), color: 0xbfe4ff, opacity: 0.4, life: 0.08 }); }
     this.blockProjectiles();
@@ -291,8 +335,10 @@ export class OverloadShieldSkill extends Skill {
     const q = this.arcPoint(u, v), p = this.p, out = V(q.x - p.pos.x, 0, q.z - p.pos.z).normalize();
     for (let i = 0; i < 4; i++) { const u2 = clamp(u + rnd(-0.7, 0.7), -1, 1); this.vfx.bolt(q, this.arcPoint(u2, clamp(v + rnd(-0.4, 0.4), 0.05, 1)), { color: i % 2 ? 0x5aa8ff : 0xffffff, life: 0.1, jag: 0.25, segs: 8 }); }
     for (let i = 0; i < 8; i++) this.g.fx.spark.emit(q.x, q.y, q.z, out.x * rnd(2, 4) + rnd(-1, 1), rnd(-0.5, 2), out.z * rnd(2, 4) + rnd(-1, 1), rnd(0.2, 0.35), 0.05, 0.015, 0xffffff, 0x4a9cff, 0.9, 0, -2, 1);
-    this.vfx.orb(q, { r: 0.16 * k, color: 0xbfe4ff, opacity: 0.45, life: 0.1 });
-    this.shake(0.05 * k);
+    for (let i = 0; i < 6; i++) this.g.fx.spark.emit(q.x, q.y, q.z, out.x * rnd(1.5, 3.5) + rnd(-1, 1), rnd(0.5, 2.5), out.z * rnd(1.5, 3.5) + rnd(-1, 1), rnd(0.3, 0.5), 0.06, 0.01, 0xffdf9a, 0xff9a3a, 0.9, 0, -1.5, 1);
+    this.vfx.orb(q, { r: 0.28 * k, color: 0xeaf4ff, opacity: 0.6, life: 0.14, grow: 1.4 });
+    this.vfx.ring(q.x, terrainH(q.x, q.z) + 0.1, q.z, { r0: 0.2, r1: 1.7 * k + 0.6, dur: 0.35, color: 0x9fd0ff, opacity: 0.7 });   // onda de protección que corre por el suelo
+    this.shake(0.07 * k);
   }
   // golpe recibido (escudo del botón): la onda nace en el punto del arco que mira al atacante y una descarga le responde
   burst(from, k = 1) {
