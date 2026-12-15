@@ -17,7 +17,7 @@ import { LECCIONES, ATASCOS, CELEBRA, ENTREGA, HERIDO, ANIMO, CHISTES } from './
    · Primeros pasos: va más seguida (intensivo). Cuando ya domina lo básico solo aparece ante mecánicas nuevas, si se
      atasca varias veces o para celebrar (discreto).
    · Se omite con la tecla H (ordenador) o tocando «Omitir» (móvil). Tres omisiones seguidas la apagan; también se
-     desactiva desde Pausa → «Ayudas de Xochi».
+     desactiva desde Pausa → «Ayudas de Emra».
    · Reacciones propias: celebra cada entrega, se asusta si te hieren, bosteza si pasa mucho tiempo y suelta alguna broma.
    No cambia poderes, físicas ni cámara: solo observa el estado del juego y dibuja su tarjeta y su modelo.
    ====================================================================== */
@@ -229,7 +229,7 @@ export class Guia {
 
   // AVISO CON PRIORIDAD (peligros, enemigos, huevos, pistas). Lo manda el Centinela. Los urgentes (prio 3) interrumpen lo que esté diciendo
   // y salen sin esperar; cada aviso tiene su propio enfriamiento para no repetirse. `textos`: versiones de la frase, de más a menos completa.
-  alerta(id, textos, { gesto = 'sorpresa', voz = 'sorpresa', prio = 2, cd = 30, max = 99, senala = null, donde = null } = {}) {
+  alerta(id, textos, { gesto = 'sorpresa', voz = 'sorpresa', prio = 2, cd = 30, max = 99, senala = null, donde = null, alegre = false } = {}) {
     const g = this.g;
     if (this.off || !this.x.model || !this.puede()) return false;
     if (this.t - (this.alT[id] ?? -999) < cd || (this.alN[id] || 0) >= max) return false;
@@ -238,7 +238,7 @@ export class Guia {
     for (const tx of textos) { html = expandir(g, tx); if (html !== null) break; }
     if (html === null) return false;
     if (this.cur) {
-      if ((this.cur.prio || 0) >= prio) { if (prio >= 3 && (!this.pend || this.pend.opts.prio < prio)) this.pend = { id, textos, opts: { gesto, voz, prio, cd, max, senala, donde }, t: this.t }; return false; }   // un peligro que llega mientras habla otro se dice justo después
+      if ((this.cur.prio || 0) >= prio) { if (prio >= 3 && (!this.pend || this.pend.opts.prio < prio)) this.pend = { id, textos, opts: { gesto, voz, prio, cd, max, senala, donde, alegre }, t: this.t }; return false; }   // un peligro que llega mientras habla otro se dice justo después
       this.interrumpir();
     }
     if (donde && donde.d < 40 && prio >= 3) html += ` Mira ${donde.txt}.`;
@@ -247,7 +247,7 @@ export class Guia {
     this.x.montar(g.scene);
     this.cur = { L, html, piezas: piezas(html), i: 0, tt: 0, fase: 'entra', ft: 0, base: { ...this.n }, espera: 3, carga: 0, reaccion: true, prio, urgente: prio >= 3 };
     this.reacT = this.t;
-    this.llegar(voz, gesto); this.x.alegre(false);
+    this.llegar(voz, gesto); this.x.alegre(alegre);
     return true;
   }
   interrumpir() { this.cur = null; this.senalar(null); this.ocultar(false); this.x.alegre(false); }

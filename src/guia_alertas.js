@@ -152,6 +152,13 @@ export class Centinela {
 
   huevos(p) {
     const g = this.g, G = this.G, rt = g.levelRt; if (!rt) return;
+    // ¡huevo recogido! celebración (solo cuando de verdad se acaba de coger)
+    this.huevosTom = this.huevosTom || new Map();
+    for (const it of rt.items || []) {
+      if (it.kind !== 'medal' || it.decor) continue;
+      const antes = this.huevosTom.get(it); this.huevosTom.set(it, !!it.taken);
+      if (antes === false && it.taken) { G.alerta('huevo_ok', ['¡Lo lograste, tienes el huevo! ¡Qué alegría!'], { gesto: 'alegria', voz: 'alegria', prio: 4, cd: 5, alegre: true }); return; }
+    }
     for (const it of rt.items || []) {
       if (it.kind !== 'medal' || it.taken || it.decor) continue;
       const d = Math.hypot(it.x - p.pos.x, it.z - p.pos.z); if (d > 42) continue;

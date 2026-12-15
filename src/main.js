@@ -660,9 +660,9 @@ function toggleSound() {
   $('btn-sound2').textContent = label;
 }
 
-// Ayudas de Xochi (la ajolote guía): se activan o desactivan desde el menú y desde la pausa
+// Ayudas de Emra (la ajolote guía): se activan o desactivan desde el menú y desde la pausa
 function labelGuia() {
-  const t = `🪷 Ayudas de Xochi: ${Save.guide.off ? 'No' : 'Sí'}`;
+  const t = `🪷 Ayudas de Emra: ${Save.guide.off ? 'No' : 'Sí'}`;
   $('btn-guia').textContent = t; $('btn-guia2').textContent = t;
 }
 function toggleGuia() {

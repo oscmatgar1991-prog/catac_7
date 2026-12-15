@@ -17,7 +17,7 @@ import { XochiAura } from './xochi_aura.js';
    · aparece y desaparece con un remolino de burbujas mágicas.
    No cuenta con luces propias ni sombras: un solo modelo ligero (~27 000 triángulos, ~25 dibujos) y un destello aditivo.
    ====================================================================== */
-export const NOMBRE = 'Xochi';
+export const NOMBRE = 'Emra';
 const K_ALTURA = IS_TOUCH ? 0.66 : 0.58;          // ancho de Xochi respecto a la altura del héroe (1,8 m → 0,72 m con las branquias abiertas: cabe en una mano, pero se ven sus gestos)
 const ROSA = 0xff9ad5, CIAN = 0x7ee8ff;
 
@@ -27,6 +27,7 @@ const back = (u) => { const c = 1.9; return 1 + (c + 1) * Math.pow(u - 1, 3) + c
 // gestos: cada uno devuelve el desplazamiento de la pose en u (0..1)
 const GESTOS = {
   saludo: { dur: 1.1, f: (u) => ({ roll: Math.sin(u * Math.PI * 6) * 0.35 * (1 - u), y: Math.sin(u * Math.PI) * 0.1, yaw: Math.sin(u * Math.PI * 2) * 0.35 }) },
+  despedida: { dur: 0.9, f: (u) => ({ y: Math.sin(u * Math.PI) * 0.05, roll: Math.sin(u * Math.PI * 5) * 0.06 * (1 - u) }) },
   salto: { dur: 0.7, f: (u) => ({ y: Math.sin(u * Math.PI) * 0.32, sy: 1 + Math.sin(u * Math.PI * 2 + 0.5) * 0.16, sx: 1 - Math.sin(u * Math.PI * 2 + 0.5) * 0.09 }) },
   giro: { dur: 0.9, f: (u) => ({ yaw: ease(u) * Math.PI * 2, y: Math.sin(u * Math.PI) * 0.16, roll: Math.sin(u * Math.PI) * 0.25 }) },
   asentir: { dur: 0.55, f: (u) => ({ pitch: Math.sin(u * Math.PI * 2) * 0.22, y: -Math.sin(u * Math.PI * 2) * 0.03 }) },
@@ -235,22 +236,26 @@ export class Xochi {
   aparecer(hero, cam) {
     if (this.estado === 'presente' || this.estado === 'entrando') return;
     this.ejes(cam); this.escala = THREE.MathUtils.clamp(hero.H * K_ALTURA, 0.6, 1.1);
-    this.estado = 'entrando'; this.t = 0; this.k = 0; this.posada = false; this.vuelo = 1; this.visitaHasta = -1; this.foco = null; this.despeje = 0; this.unica = null; this.base = null; this.hablaT = 0;
+    this.estado = 'entrando'; this.t = 0; this.k = 0; this.posada = false; this.vuelo = 1; this.despide = false; this.visitaHasta = -1; this.foco = null; this.despeje = 0; this.unica = null; this.base = null; this.hablaT = 0;
     this.root.visible = true;
-    const p = hero.pos;     // nace en el aire, a un lado, un poco por delante de la cámara
-    this.pos.set(p.x, p.y + hero.H * 1.4, p.z).addScaledVector(this.cr, this.lado * hero.H * 1.2).addScaledVector(this.cf, hero.H * 0.2);
-    this.vel.set(0, 0, 0);
+    // se materializa justo donde va a quedarse (un poco más abajo y hacia el héroe) y sube mientras toma forma
+    this.root.position.copy(this.pos); this.estado = 'entrando';
+    this.objetivo(hero, cam, this.goal); this.pos.copy(this.goal).addScaledVector(this.up, -0.25).addScaledVector(this.cr, -this.lado * 0.2);
+    this.vel.set(0, 0.6, 0);
     this.root.position.copy(this.pos);
+    this.una('appear', 0.9);
     this.magia(true);
   }
+  // despedida: se queda un momento diciendo adiós con la mano y una reverencia (0,9 s) y luego se deshace entre destellos mientras asciende
   desaparecer() {
     if (this.estado === 'ausente' || this.estado === 'saliendo') return;
-    this.estado = 'saliendo'; this.t = 0; this.modo = 'fuera'; this.posada = false;
-    this.gesto('despegar');
-    this.magia(false);
+    this.estado = 'saliendo'; this.t = 0; this.posada = false; this.despide = true; this.foco = null;
+    if (this.modo === 'ui' || this.modo === 'cara') this.modo = 'flota';
+    this.gesto('despedida'); this.una('bye', 0.9);
   }
   magia(entra) {
     const f = this.g.fx, vfx = this.g.vfx, p = this.pos;
+    this.aura.burst(p, entra ? 'in' : 'out', this.escala);
     if (vfx) vfx.ring(p.x, p.y, p.z, { r0: 0.05, r1: 0.7, dur: 0.5, color: entra ? ROSA : CIAN, opacity: 0.6 });
     if (f) for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; f.sparkle(p.x + Math.cos(a) * 0.3, p.y + (i % 4) * 0.08, p.z + Math.sin(a) * 0.3, i % 2 ? ROSA : CIAN, entra ? 0.9 : 1.6); }
   }
@@ -262,10 +267,10 @@ export class Xochi {
     if (this.gestos.length > 3) this.gestos.shift();
     this.gestos.push({ d, t: 0 });
     const C = { saludo: ['wave', 1.2], sorpresa: ['react', 0.8], alegria: ['celebrate', 1.6], salto: ['jump', 0.8], aterrizar: ['land', 0.5], despegar: ['takeoff', 0.6], duda: ['react', 0.8] }[nombre];
-    if (C) this.una(C[0], C[1]);
+    if (C && this.estado !== 'entrando') this.una(C[0], C[1]);   // mientras se materializa manda su propia animación
   }
   habla() { this.pulso = 1; this.hablaT = 0.45; }          // una «sílaba»: el cuerpo late un poco
-  alegre(on) { this.energia = on ? 2.2 : 1; }
+  alegre(on) { if (on && this.energia < 1.5 && this.estado !== 'ausente') this.aura.burst(this.pos, 'fiesta', this.escala); this.energia = on ? 2.2 : 1; }
 
   // elige la animación según lo que hace (posada, volando, celebrando…), la mezcla y mueve boca y ojos
   animar(dt, hero) {
@@ -275,6 +280,7 @@ export class Xochi {
     if (!this.unica) {
       let n = 'hover';
       if (this.estado === 'saliendo') n = 'fly';
+      else if (this.estado === 'entrando') n = 'appear';
       else if (this.energia > 1.5) n = 'celebrate';
       else if (this.modo === 'ui' && this.posada) n = 'point';
       else if (vel > 1.1 || this.estado === 'entrando') n = 'fly';
@@ -302,7 +308,7 @@ export class Xochi {
 
   // hero = { pos, H, model, speed, facing }
   update(dt, cam, hero) {
-    if (this.estado === 'ausente') return;
+    if (this.estado === 'ausente') { if (this.aura.group.visible) this.aura.update(dt, this.t, cam, this.pos, this.escala, 0, 0, true); return; }
     this.heroRef = hero; this.t += dt;
     dt = Math.min(dt, 0.05);
     this.ejes(cam);
@@ -333,8 +339,12 @@ export class Xochi {
     this.vuelo = Math.min(1, this.vuelo + dt * 5);
     this.root.position.copy(this.pos);
     // aparición / desaparición
-    if (this.estado === 'entrando') { this.k = Math.min(1, this.t / 0.6); if (this.k >= 1) this.estado = 'presente'; }
-    else if (this.estado === 'saliendo') { this.k = Math.max(0, 1 - this.t / 1.1); if (this.k <= 0) { this.estado = 'ausente'; this.root.visible = false; this.aura.group.visible = false; return; } }
+    if (this.estado === 'entrando') { this.k = Math.min(1, this.t / 0.8); if (this.k >= 1) this.estado = 'presente'; }
+    else if (this.estado === 'saliendo') {
+      if (this.despide && this.t >= 0.9) { this.despide = false; this.modo = 'fuera'; this.magia(false); }   // termina el adiós: empieza a deshacerse
+      this.k = this.t < 0.9 ? 1 : Math.max(0, 1 - (this.t - 0.9) / 0.9);
+      if (this.k <= 0) { this.estado = 'ausente'; this.root.visible = false; return; }
+    }
     const kk = this.estado === 'saliendo' ? ease(this.k) : back(this.k);
     // pose: balanceo de flotación e inclinación según se mueve
     let y = Math.sin(this.t * 2.2) * 0.035;
@@ -351,8 +361,8 @@ export class Xochi {
     }
     this.pulso = Math.max(0, this.pulso - dt * 7);
     sy *= 1 + this.pulso * 0.07; sx *= 1 - this.pulso * 0.035; pitch += this.pulso * 0.05;
-    if (this.estado === 'entrando') yaw += (1 - this.k) * 5.5;   // llega girando
-    if (this.estado === 'saliendo') yaw += (1 - this.k) * 6;
+    if (this.estado === 'entrando') yaw += (1 - this.k) * 4.5;   // se materializa girando
+    if (this.estado === 'saliendo') yaw += (1 - this.k) * 4;
     // mira a la cámara (se ven sus gestos), algo girada hacia el héroe; si señala un botón, gira hacia él
     let base;
     if (this.modo === 'ui' && this.posada) base = Math.atan2(this.mira.x - this.pos.x, this.mira.z - this.pos.z);

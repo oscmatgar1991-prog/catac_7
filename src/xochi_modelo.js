@@ -216,9 +216,9 @@ function crearClips(mo) {
   });
   def('celebrate', 1.0, true, (t) => {
     const w = tau / 1.0, s = sin(t * w), b = Math.abs(s);
-    mov('root', 0, b * 0.05, 0); rot('root', 0, sin(t * w * 0.5) * 0.4, 0); esc('root', 1 - b * 0.03, 1 + b * 0.06, 1 - b * 0.03);
-    for (const L of ['L', 'R']) { pata(L, true, -2.4 + s * 0.4, 0.4); pata(L, false, 0.4 - b * 0.4, 0.5); }
-    branquias(t, 0.4, w * 3, 0.8); cola(t, 0.5, w * 3, 0.5, 1); rot('head', -0.15 + s * 0.08, 0, s * 0.1); rot('ring', 0, t * w * 5, 0);
+    mov('root', 0, b * 0.11, 0); rot('root', 0, sin(t * w * 0.5) * 0.4, 0); esc('root', 1 - b * 0.03, 1 + b * 0.06, 1 - b * 0.03);
+    for (const L of ['L', 'R']) { pata(L, true, -2.4 + (L === 'L' ? s : -s) * 0.7, 0.4); pata(L, false, 0.4 - b * 0.4, 0.5); }
+    branquias(t, 0.4, w * 3, 0.8); cola(t, 0.5, w * 3, 0.5, 1); rot('head', -0.15 + s * 0.12, 0, s * 0.22); rot('ring', 0, t * w * 5, 0);
   });
   def('react', 0.8, false, (t) => {
     const u = t / 0.8, k = sin(Math.min(1, u * 1.2) * Math.PI);
@@ -238,6 +238,17 @@ function crearClips(mo) {
     rot('root', -0.1 + s * 0.03, 0, 0); mov('root', 0, s * 0.018, 0); rot('chest', 0, -0.12, 0); rot('head', -0.04 + sin(t * w * 2) * 0.03, 0.1, 0.06);
     for (const L of ['L', 'R']) pata(L, false, 0.3 + s * 0.08, 0.6);
     branquias(t, 0.26, w * 2, 0.3); cola(t, 0.3, w * 2, 0.7); rot('ring', 0, t * w * 1.4, 0);
+  });
+  def('appear', 0.9, false, (t) => { // se materializa: sale encogida, abre brazos y branquias de golpe y se asienta con un saludito
+    const u = t / 0.9, k = sin(Math.min(1, u * 1.15) * Math.PI), s = 1 - u;
+    rot('root', 0.3 * s - 0.12 * k, 0, 0); mov('root', 0, 0.03 * k, 0); esc('root', 1 + 0.08 * k, 1 + 0.1 * k, 1 + 0.08 * k);
+    for (const L of ['L', 'R']) { pata(L, true, -2.1 * k - 0.3, 0.2); pata(L, false, 0.6 * k, 0.9 * k); }
+    branquias(t, 0.22, 10, 1.0 * k); cola(t, 0.4, 9, 0.5, 1); rot('head', -0.18 * k, 0, sin(u * 6.283) * 0.18 * s); rot('ring', 0, t * 12 * s, 0);
+  });
+  def('bye', 0.9, false, (t) => { // despedida: dos vaivenes de mano y una pequeña reverencia
+    const u = t / 0.9, w = tau * 2.5, k = sin(Math.min(1, u * 1.6) * Math.PI / 2) * (u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1), bow = sin(Math.max(0, (u - 0.55) / 0.45) * Math.PI);
+    rot('arm_R', -2.6 * k, 0, -0.3); rot('forearm_R', 0.3 + sin(t * w) * 0.55 * k, 0, 0); rot('spine', 0.32 * bow, 0, 0); rot('head', 0.25 * bow, 0, 0.1 * k * (1 - bow));
+    rot('arm_L', -0.3 * k, 0, 0.1); branquias(t, 0.2, 8, 0.2 * k - 0.4 * bow); cola(t, 0.35, 7, 0.6); mov('root', 0, 0.02 * k, 0);
   });
   def('sit', 2.4, true, (t) => { // sentada en la palma: cuerpo erguido, patas traseras al frente, cola enroscada
     const w = tau / 2.4;

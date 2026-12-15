@@ -28,7 +28,7 @@ function slot(g, i) {
 export function chip(g, id) {
   const [k, arg] = id.split(':');
   switch (k) {
-    case 'nombre': return '<b class="gn">Xochi</b>';
+    case 'nombre': return '<b class="gn">Emra</b>';
     case 'mover': return IS_TOUCH ? gt('✥', 'stick izq.') : `${kbd('W')}${kbd('A')}${kbd('S')}${kbd('D')}`;
     case 'camara': return IS_TOUCH ? gt('☝', 'derecha') : gt('🖱', 'ratón');
     case 'saltar': return IS_TOUCH ? (touchBtn('jump') && gt(touchBtn('jump'), 'saltar')) : kbd('Espacio');

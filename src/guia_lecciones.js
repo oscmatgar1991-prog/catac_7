@@ -131,5 +131,5 @@ export const CHISTES = [
   { t: 'Si ves una burbuja brillante, tranquilo: ¡soy yo, practicando!', g: 'salto', v: 'risa' },
   { t: 'Tengo hambre de gusanitos… pero primero, ¡a salvar gente!', g: 'bostezo', v: 'zzz' },
   { t: 'Shhh… ¿oyes eso? Es el sonido de un héroe concentrado.', g: 'asentir', v: 'duda' },
-  { t: 'Me llamo Xochi: significa «flor». ¡Pero soy de las que ayudan!', g: 'alegria', v: 'alegria' },
+  { t: 'Me llamo Emra, ¡un guardián mágico que aparece justo cuando hace falta ayuda!', g: 'alegria', v: 'alegria' },
 ];
