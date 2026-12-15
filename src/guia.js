@@ -22,7 +22,9 @@ import { LECCIONES, ATASCOS, CELEBRA, ENTREGA, HERIDO, ANIMO, CHISTES } from './
    No cambia poderes, físicas ni cámara: solo observa el estado del juego y dibuja su tarjeta y su modelo.
    ====================================================================== */
 const MARGEN = 0.25;                       // cada cuánto se evalúa qué enseñar (s)
-const RITMO = { intensivo: 7, discreto: 38 }; // pausa mínima entre apariciones
+// Emra está oculta por defecto: tras decir su mensaje solo espera un instante a que el jugador lo haga y se despide
+const ESPERA_MAX = 6;
+const RITMO = { intensivo: 30, discreto: 75 }; // pausa mínima entre apariciones
 const CHISTE = { intensivo: 150, discreto: 480 };
 const MAX_OFERTAS = 3;
 
@@ -210,7 +212,7 @@ export class Guia {
     const html = expandir(this.g, L.texto(c));
     if (html === null) return false;
     this.x.montar(this.g.scene);
-    this.cur = { L, html, piezas: piezas(html), i: 0, tt: 0, fase: 'entra', ft: 0, base: { ...this.n }, espera: L.espera || 25, carga: 0, apunta: L.apunta || null, reofrece };
+    this.cur = { L, html, piezas: piezas(html), i: 0, tt: 0, fase: 'entra', ft: 0, base: { ...this.n }, espera: Math.min(L.espera || 25, ESPERA_MAX), carga: 0, apunta: L.apunta || null, reofrece };
     this.ofertaT = this.ofertaT || {}; this.ofertaT[L.id] = this.t; this.ofertas[L.id] = (this.ofertas[L.id] || 0) + 1;
     this.llegar(L.voz || 'hola', L.gesto || 'saludo');
     return true;
@@ -238,7 +240,8 @@ export class Guia {
     for (const tx of textos) { html = expandir(g, tx); if (html !== null) break; }
     if (html === null) return false;
     if (this.cur) {
-      if ((this.cur.prio || 0) >= prio) { if (prio >= 3 && (!this.pend || this.pend.opts.prio < prio)) this.pend = { id, textos, opts: { gesto, voz, prio, cd, max, senala, donde, alegre }, t: this.t }; return false; }   // un peligro que llega mientras habla otro se dice justo después
+      // una lección en curso solo la interrumpe un aviso urgente
+      if ((this.cur.prio ?? 2) >= prio) { if (prio >= 3 && (!this.pend || this.pend.opts.prio < prio)) this.pend = { id, textos, opts: { gesto, voz, prio, cd, max, senala, donde, alegre }, t: this.t }; return false; }   // un peligro que llega mientras habla otro se dice justo después
       this.interrumpir();
     }
     if (donde && donde.d < 40 && prio >= 3) html += ` Mira ${donde.txt}.`;
@@ -389,8 +392,6 @@ export class Guia {
     if (!this.x.model) return;                 // el modelo aún no se ha cargado
     if (cu) return this.hablar(dt, cu);
     if (!this.puede()) return;
-    // reaccionar a una herida fuerte (no más de una vez cada minuto y medio)
-    if (this.herido) { this.herido = false; if (this.t - this.herT > 90) { this.herT = this.t; this.hp = (g.hpRef.hp / g.hpRef.max); if (this.decir('herido', elegir(HERIDO), { gesto: 'temblor', voz: 'ay' })) return; } }
     this.eval -= dt; if (this.eval > 0) return;
     this.eval = MARGEN;
     const m = this.modo, c = this.contexto();
@@ -402,12 +403,6 @@ export class Guia {
     // las lecciones de una necesidad inmediata (llevar al refugio, vehículo, jefe…) salen enseguida; el resto, con el ritmo del modo
     if (e && (e.L.urgente || e.reofrece || this.t - this.finT >= RITMO[m])) { this.empezar(e.L, e.reofrece); return; }
     if (e) return;
-    // un ratito tranquilo: de vez en cuando, una broma
-    this.chisteT += MARGEN;
-    if (this.chisteT > CHISTE[m] && this.t - this.reacT > CHISTE[m] * 0.6 && (this.save.chistes || 0) < 40) {
-      this.chisteT = 0; this.save.chistes = (this.save.chistes || 0) + 1;
-      const j = elegir(CHISTES); this.decir('chiste', j.t, { gesto: j.g, voz: j.v });
-    }
   }
 
   // escribe el texto poco a poco con su voz, espera a que el jugador lo haga y celebra

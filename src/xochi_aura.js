@@ -89,7 +89,7 @@ export class XochiAura {
       const i = this.bn++ % NB, col = PAL[Math.floor(Math.random() * PAL.length)], a = Math.random() * 6.283;
       let sp, up, life, g = 0;
       if (tipo === 'in') { sp = (1.0 + Math.random() * 1.8) * E; up = (Math.random() - 0.4) * 1.2 * E; life = 0.7 + Math.random() * 0.6; }
-      else if (tipo === 'out') { sp = (0.4 + Math.random() * 0.9) * E; up = (0.5 + Math.random() * 1.2) * E; life = 1.0 + Math.random() * 0.8; g = -0.2; }
+      else if (tipo === 'out') { sp = (0.4 + Math.random() * 0.9) * E; up = (0.5 + Math.random() * 1.2) * E; life = 0.45 + Math.random() * 0.45; g = -0.2; }
       else { sp = (0.4 + Math.random() * 1.1) * E; up = (1.6 + Math.random() * 1.6) * E; life = 1.0 + Math.random() * 0.8; g = 2.6 * E; }
       const r0 = (tipo === 'in' ? 0.05 : 0.25) * E * Math.random();
       this.bp.set([c.x + Math.cos(a) * r0, c.y + (Math.random() - 0.5) * 0.3 * E, c.z + Math.sin(a) * r0], i * 3);
@@ -135,6 +135,8 @@ export class XochiAura {
     P.needsUpdate = true;
     this.mat.uniforms.uT.value = t; this.mat.uniforms.uK.value = kk; this.mat.uniforms.uPx.value = (IS_TOUCH ? 520 : 700) * (innerHeight / 700);
   }
+  // apaga todo de golpe (se oculta o se desmonta): sin luces, sin partículas, sin trabajo por fotograma
+  apagar() { this.bl.fill(0); this.ba.fill(0); this.bn = 0; this.bpts.visible = false; this.group.visible = false; }
   stepBurst(dt) {
     let vivo = false; const P = this.bp, V = this.bv;
     for (let i = 0; i < NB; i++) {

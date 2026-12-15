@@ -114,6 +114,7 @@ export class Xochi {
     if (this.root.parent) this.root.parent.remove(this.root);
     if (this.aura.group.parent) this.aura.group.parent.remove(this.aura.group);
     this.estado = 'ausente'; this.root.visible = false; this.gestos.length = 0; this.posada = false;
+    this.aura.apagar();
   }
   get visible() { return this.estado !== 'ausente'; }
 
@@ -308,7 +309,7 @@ export class Xochi {
 
   // hero = { pos, H, model, speed, facing }
   update(dt, cam, hero) {
-    if (this.estado === 'ausente') { if (this.aura.group.visible) this.aura.update(dt, this.t, cam, this.pos, this.escala, 0, 0, true); return; }
+    if (this.estado === 'ausente') return;
     this.heroRef = hero; this.t += dt;
     dt = Math.min(dt, 0.05);
     this.ejes(cam);
@@ -343,7 +344,7 @@ export class Xochi {
     else if (this.estado === 'saliendo') {
       if (this.despide && this.t >= 0.9) { this.despide = false; this.modo = 'fuera'; this.magia(false); }   // termina el adiós: empieza a deshacerse
       this.k = this.t < 0.9 ? 1 : Math.max(0, 1 - (this.t - 0.9) / 0.9);
-      if (this.k <= 0) { this.estado = 'ausente'; this.root.visible = false; return; }
+      if (this.k <= 0) { this.estado = 'ausente'; this.root.visible = false; this.aura.apagar(); return; }   // oculta de verdad: ni modelo, ni aura, ni partículas
     }
     const kk = this.estado === 'saliendo' ? ease(this.k) : back(this.k);
     // pose: balanceo de flotación e inclinación según se mueve

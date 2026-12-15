@@ -190,7 +190,7 @@ export class Centinela {
   // si no hay avance en un buen rato: una pista hacia lo siguiente
   pista(p) {
     const g = this.g, G = this.G;
-    if (g.boss || this.t - this.progT < 55 || this.t - this.pistaT < 60) return;
+    if (g.boss || this.t - this.progT < 100 || this.t - this.pistaT < 150) return;
     this.pistaT = this.t;
     let txt = null;
     if (p.carrying && p.carrying.length) txt = 'Llevas gente contigo: ¡al refugio! Sigue la flecha del borde de la pantalla.';
