@@ -22,6 +22,7 @@ const DEFAULT = () => ({
   bag: {}, // mochila: bebidas y botiquines (tipo → unidades)
   picked: {}, // objetos ya recogidos de cada nivel (nivel → ids) para no duplicarlos
   bosses: [], // jefes derrotados (ids)
+  guide: { off: false, plays: 0, taught: {}, tools: [], skips: 0 }, // Xochi, la ajolote guía: ayudas ya enseñadas
 });
 
 const BADGES = {
@@ -75,6 +76,9 @@ export const Save = {
   bossDefeated(id) { return (data.bosses || []).includes(id); },
   markBoss(id) { data.bosses = data.bosses || []; if (!data.bosses.includes(id)) { data.bosses.push(id); persist(); } },
   toolSet() { return new Set(data.items); },
+  // Xochi (guía): qué ha enseñado ya, si las ayudas están desactivadas y cuántas partidas lleva el jugador
+  get guide() { return (data.guide = { off: false, plays: 0, taught: {}, tools: [], skips: 0, ...(data.guide || {}) }); },
+  saveGuide() { persist(); },
 
   // Devuelve { newReward, unlockedNext, newBadges }
   completeLevel(level, stats) {

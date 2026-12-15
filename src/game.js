@@ -26,6 +26,7 @@ import { Pickups } from './pickups.js';
 import { WeaponSystem } from './weapons/system.js';
 import { RescuePortal } from './portal.js';
 import { RescueBubbles } from './rescue.js';
+import { Guia } from './guia.js';
 import { ImpactFx } from './skills/impactfx.js';
 import { Allies } from './allies.js';
 import { AimSystem } from './aim.js';
@@ -119,6 +120,7 @@ export class Game {
     this.weapons = new WeaponSystem(this); // arma 3D de cada héroe (botón ARMA), unida al hueso de su mano
     this.portal = new RescuePortal(this);  // portal de rescate del refugio: su aspecto depende del héroe activo
     this.bubbles = new RescueBubbles(this); // rescate con burbujas de energía (una por víctima, siguen al héroe)
+    this.guia = new Guia(this);             // Xochi, la ajolote guía: enseña las mecánicas cuando hacen falta (guia.js)
     this.aimSys = new AimSystem(this);      // mira de Halley (T / botón 🎯)
     this.arena = new BossArena(this);       // escenario de combate propio de cada jefe (arena.js)
     this.allies = new Allies(this);         // combate de jefe: los otros dos héroes del equipo luchan a la vez
@@ -573,6 +575,7 @@ export class Game {
     o.prop = this.combat.addProp({ x: o.x, y: o.y, z: o.z, radius: Math.max(0.9, Math.min(o.w, o.d) * 0.6), hp: DESTRUCTIBLE.obstacle, height: o.h, label: 'Obstáculo', mesh: o.g, onBreak: () => this.world.breakObstacle(o) });
   }
   onObstacleBroken(o) {
+    this.guia.evento('escombros');
     if (o.prop) { o.prop.dead = true; this.combat.removeProp(o.prop); }
     const { fx } = this;
     for (let i = 0; i < 14; i++) { fx.dustPuff(o.x, o.y + 0.5, o.z, 1.2); fx.rock(o.x, o.y + 0.6, o.z); }
@@ -612,6 +615,7 @@ export class Game {
     preloadBoss(level.boss); // los modelos del jefe y del aliado se cargan en segundo plano
     preloadAlly(level.ally);
     this.tips = { ...TIPS, ...(LEVEL_TIPS[level.id] || {}) };
+    this.guia.reset();
     this.missionTime = level.time;
     world.duration = level.time;
     this.allies.clear();
@@ -921,15 +925,18 @@ export class Game {
     if (this.state !== 'playing' || player.rescueT > 0 || player.locked || player.scripted) return;
     const { v, d } = this.nearestRescuable();
     if (!v || d > 3.6) {
+      this.guia.fallo('rescate');
       ui.banner('find', '🔎', 'Acércate a alguien que necesite ayuda');
       return;
     }
     if (this.isBlocked(v)) {
+      this.guia.fallo('bloqueado');
       const need = v.blockers[0].breakBy === 'wind' ? '🌀 Poder de viento' : '⚔ el arma (o 🪓 el hacha)';
       ui.banner('find', '🔒 ¡Está atrapado!', `Usa ${need} para despejar el camino`);
       return;
     }
     if (v.thirsty) {
+      this.guia.fallo('sed');
       ui.banner('find', '💧 ¡Tiene mucha sed!', 'Dale de beber con la 💧 Cantimplora');
       return;
     }
@@ -948,6 +955,7 @@ export class Game {
   pickup(v) {
     const { player } = this;
     if (!v || v.state !== 'waiting' || this.bubbles.has(v)) return; // nunca dos burbujas ni dos rescates de la misma víctima
+    this.guia.evento('rescate');
     v.state = 'carried';
     v.setMode('carried');
     v.marker.visible = false;
@@ -1014,6 +1022,7 @@ export class Game {
   }
   deliverVictim(v, at, byPlayer) {
     const { player, fx, scene } = this;
+    this.guia.evento('entrega');
     scene.attach(v.root);
     v.root.scale.set(1, 1, 1);
     const land = this.landingSpot();
@@ -1936,6 +1945,7 @@ export class Game {
     this.missionEvents(real);
     if (this.state === 'playing') this.contextTips();
     ui.tips.update(real);
+    this.guia.update(real);
     this.updateFX(dtg, real);
 
     if (this.state === 'ending') {

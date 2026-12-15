@@ -100,9 +100,36 @@ const SFX = {
   sun: () => { osc({ f0: 220, f1: 880, dur: 1.2, type: 'triangle', vol: 0.12, attack: 0.4 }); noise({ dur: 1.4, f0: 600, f1: 3000, type: 'bandpass', q: 0.8, vol: 0.25, attack: 0.5 }); },
 };
 
+/* ---------- VOZ DE XOCHI (la ajolote guía) ----------
+   Voz sintetizada de «burbujitas»: cada sílaba es un «glup» agudo que sube de tono, con un eco grave redondo. El tono de
+   cada letra cambia un poco (así «habla»), y tiene sus propios sonidos: saludo, alegría, sorpresa, risita, «ay» y bostezo. */
+const bl = (f, d = 0.075, v = 0.11, delay = 0, up = 1.22) => { osc({ f0: f, f1: f * up, dur: d, type: 'sine', vol: v, attack: 0.006, delay }); osc({ f0: f * 0.5, f1: f * 0.5 * up, dur: d * 1.2, type: 'triangle', vol: v * 0.45, attack: 0.008, delay }); };
+const VOZ = {
+  hola: () => { osc({ f0: 500, f1: 1250, dur: 0.22, type: 'sine', vol: 0.12, attack: 0.02 }); bl(980, 0.08, 0.1, 0.2); bl(1240, 0.1, 0.1, 0.3); noise({ dur: 0.18, f0: 5000, f1: 2500, type: 'highpass', vol: 0.04, delay: 0.05 }); },
+  adios: () => { bl(1240, 0.09, 0.1); bl(930, 0.12, 0.1, 0.1, 0.8); osc({ f0: 1500, f1: 400, dur: 0.25, type: 'sine', vol: 0.07, delay: 0.18 }); },
+  alegria: () => { [880, 1100, 1320, 1760].forEach((f, i) => bl(f, 0.09, 0.11, i * 0.075, 1.12)); osc({ f0: 1760, f1: 2093, dur: 0.5, type: 'triangle', vol: 0.06, attack: 0.05, delay: 0.3 }); },
+  sorpresa: () => { osc({ f0: 600, f1: 1900, dur: 0.14, type: 'sine', vol: 0.13, attack: 0.01 }); bl(1500, 0.08, 0.09, 0.15); },
+  risa: () => { for (let i = 0; i < 4; i++) bl(i % 2 ? 1180 : 980, 0.06, 0.09, i * 0.085, 1.1); },
+  ay: () => { osc({ f0: 1100, f1: 420, dur: 0.22, type: 'sine', vol: 0.12, attack: 0.01 }); bl(520, 0.1, 0.07, 0.18, 0.85); },
+  zzz: () => { [420, 380, 340].forEach((f, i) => osc({ f0: f, f1: f * 0.9, dur: 0.4, type: 'sine', vol: 0.07, attack: 0.1, delay: i * 0.5 })); },
+  duda: () => { bl(760, 0.1, 0.1); bl(1180, 0.16, 0.1, 0.14, 1.3); },
+  animo: () => { bl(740, 0.08, 0.1); bl(990, 0.08, 0.1, 0.09); bl(1480, 0.14, 0.11, 0.18, 1.1); },
+  burbuja: () => { osc({ f0: 300, f1: 1100, dur: 0.1, type: 'sine', vol: 0.1, attack: 0.004 }); },
+};
+const VOZ_BASE = [740, 820, 900, 980, 1060, 1150, 880, 960, 1040];
+
 export const Audio3D = {
+  // voz de Xochi: sonidos propios (VOZ) y una «sílaba» por letra (la letra decide el tono; humor: 0 normal, 1 pregunta, 2 exclamación)
+  voz(name) { try { if (!muted && VOZ[name]) VOZ[name](); } catch (e) { /* sin audio */ } },
+  vozLetra(code, humor = 0) {
+    try {
+      if (muted) return;
+      const f = VOZ_BASE[code % VOZ_BASE.length] * (humor === 2 ? 1.12 : humor === 1 ? 1.06 : 1);
+      bl(f, 0.07, 0.085, 0, humor === 1 ? 1.3 : 1.2);
+    } catch (e) { /* sin audio */ }
+  },
   // sonido de un poder especial (ver SFX)
-  sfx(name) { try { if (!muted && SFX[name]) SFX[name](); } catch (e) { /* sin audio */ } },
+  sfx(name) { try { if (name === 'blob' && this.onBlob) this.onBlob(); if (!muted && SFX[name]) SFX[name](); } catch (e) { /* sin audio */ } },
   // Melodía de fondo en bucle (intro y todos los niveles). Idempotente: se puede llamar en cada gesto.
   startMusic() {
     if (!ensureCtx() || musicSrc || musicLoading) return;

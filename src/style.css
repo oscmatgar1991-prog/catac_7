@@ -1436,3 +1436,27 @@ body:has(#touch.driving) .weaponchip { display: none; }
   #touch .veh-btn { bottom: 90px; font-size: 18px; }
   #touch.driving .veh-btn.on-screen { bottom: 212px; height: 48px; }
 }
+
+/* ---------- XOCHI · LA AJOLOTE GUÍA (guia.js) ---------- */
+.guia { position: absolute; left: 78px; top: 160px; --ty: 40px; width: min(325px, 29vw); padding: 10px 14px 10px; border-radius: 18px; background: linear-gradient(160deg, rgba(34, 18, 56, .9), rgba(10, 34, 62, .9)); border: 1.5px solid rgba(255, 154, 213, .7); box-shadow: 0 8px 28px rgba(0,0,0,.45), 0 0 22px rgba(255, 154, 213, .25), inset 0 0 18px rgba(126, 232, 255, .08); color: #fff; font-size: 17px; line-height: 1.38; opacity: 0; transform: translateY(8px) scale(.96); transform-origin: 50% 50%; transition: opacity .3s, transform .3s; pointer-events: none; z-index: 6; }
+.guia.show { opacity: 1; transform: none; }
+.guia::after { content: ''; position: absolute; top: calc(var(--ty) - 8px); width: 16px; height: 16px; background: rgba(14, 30, 58, .95); transform: rotate(45deg); }
+.guia.izq::after { right: -9px; border-right: 1.5px solid rgba(255, 154, 213, .7); border-top: 1.5px solid rgba(255, 154, 213, .7); }
+.guia.der::after { left: -9px; border-left: 1.5px solid rgba(255, 154, 213, .7); border-bottom: 1.5px solid rgba(255, 154, 213, .7); }
+.g-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.g-face { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffd0ec, #ff7fc4); color: #7a1e55; font-size: 14px; box-shadow: 0 0 10px rgba(255,154,213,.6); }
+.g-head b { color: #ffb4e0; letter-spacing: 3px; font-size: 13px; }
+.g-head small { color: #9fe6ff; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+.g-emo { margin-left: auto; font-style: normal; font-size: 16px; }
+.g-txt { min-height: 2.6em; }
+.g-txt .gn { color: #ffb4e0; }
+.gk { display: inline-block; min-width: 1.5em; padding: 1px 7px; margin: 0 2px; border-radius: 7px; border: 1.5px solid #9fe6ff; border-bottom-width: 3px; background: rgba(8, 24, 44, .85); color: #dff8ff; font-weight: 700; font-size: .82em; line-height: 1.35; text-align: center; vertical-align: baseline; }
+.gt { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px 1px 6px; margin: 0 2px; border-radius: 999px; border: 2px solid rgba(255,255,255,.55); background: rgba(10, 20, 34, .7); vertical-align: middle; font-size: .95em; }
+.gt i { font-style: normal; font-size: .62em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9fe6ff; }
+.gi { margin-left: 2px; }
+.g-foot { display: flex; align-items: center; gap: 10px; margin-top: 7px; }
+.g-bar { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+.g-bar u { display: block; height: 100%; background: linear-gradient(90deg, #ff9ad5, #7ee8ff); transform-origin: left; text-decoration: none; }
+.g-skip { pointer-events: auto; border: 0; border-radius: 999px; padding: 3px 11px; background: rgba(255,255,255,.12); color: #cfefff; font-weight: 700; font-size: 11px; line-height: 1.5; font-family: inherit; cursor: pointer; letter-spacing: .04em; }
+.guia:not(.show) .g-skip { pointer-events: none; }
+@media (max-height: 560px) and (orientation: landscape) { .guia { width: min(300px, 40vw); padding: 7px 10px; font-size: 13px; border-radius: 14px; } .g-skip { padding: 4px 12px; } }

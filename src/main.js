@@ -660,6 +660,18 @@ function toggleSound() {
   $('btn-sound2').textContent = label;
 }
 
+// Ayudas de Xochi (la ajolote guía): se activan o desactivan desde el menú y desde la pausa
+function labelGuia() {
+  const t = `🪷 Ayudas de Xochi: ${Save.guide.off ? 'No' : 'Sí'}`;
+  $('btn-guia').textContent = t; $('btn-guia2').textContent = t;
+}
+function toggleGuia() {
+  audio.click();
+  const off = !Save.guide.off;
+  if (game && game.guia) game.guia.setOff(off); else { Save.guide.off = off; Save.saveGuide(); }
+  labelGuia();
+}
+
 // La música del juego (intro y todos los niveles) arranca con el primer gesto del usuario,
 // porque el navegador no permite audio automático antes de una interacción.
 function armMusic() {
@@ -691,6 +703,9 @@ function bindUi() {
   $('btn-quality2').onclick = () => setQuality(quality === 'high' ? 'low' : 'high');
   if (IS_TOUCH) { $('btn-quality').style.display = 'none'; $('btn-quality2').style.display = 'none'; }
   $('btn-sound').onclick = toggleSound;
+  $('btn-guia').onclick = toggleGuia;
+  $('btn-guia2').onclick = toggleGuia;
+  labelGuia();
   $('btn-sound2').onclick = toggleSound;
   $('btn-back').onclick = () => { audio.click(); enterMissions(); };
   $('btn-start').onclick = () => beginMission();
