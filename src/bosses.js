@@ -928,6 +928,7 @@ export class BossBase {
     if (this.rigVivo) { this.tintMats(); return; } // la posición y la postura las pone el rig (updateAnim)
     this.model.root.position.set(this.pos.x, gy + (this.liftY || 0), this.pos.z); // liftY: retenido por una burbuja o una cola
     this.model.root.rotation.y = this.facing;
+    this.model.root.rotation.z = this.liftTilt || 0; // zarandeado o derribado por una habilidad
     // REACCIÓN AL IMPACTO (skills/impactfx.js): retrocede en la dirección del golpe y se echa hacia atrás un instante
     const pk = this.punch > 0 ? this.punch * this.punch : 0;
     if (pk) { this.model.root.position.x += (this.punchDx || 0) * pk * 0.45; this.model.root.position.z += (this.punchDz || 0) * pk * 0.45; }

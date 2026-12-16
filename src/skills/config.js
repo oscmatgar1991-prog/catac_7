@@ -397,16 +397,17 @@ HERO_SKILLS.kyra.fusion = {
   frozenMul: 1.6, // los enemigos congelados por la Aurora Polar se fracturan y reciben más daño
 };
 
-// VOYA · PODER (2 clics): PRISIÓN DEL REY CELESTIAL — sus dos trenzas se alargan, golpean, se multiplican, atrapan,
-// elevan y estrellan a los enemigos (skills/trenzas.js). 1 clic sigue siendo la Distorsión Dimensional.
+// VOYA · PODER (2 clics): LÁTIGOS DE LA MELENA CELESTIAL — sus DOS trenzas se alargan, atrapan, levantan, se tensan,
+// azotan contra el suelo y lanzan (skills/trenzas.js). 1 clic sigue siendo la Distorsión Dimensional.
 HERO_SKILLS.voya.trenzas = {
-  id: 'trenzas', name: 'Prisión del Rey Celestial', icon: '🦁', cd: 16,
-  range: 11,   // radio de alcance para golpear y capturar (m)
-  blastR: 6.5, // radio de la explosión del impacto final (m)
-  chargeT: 0.45, whipT: 1.05, splitT: 0.4, grabT: 0.5, liftT: 0.85, yankT: 0.45, hitT: 0.35, backT: 0.6, recover: 0.25,
-  lift: { soldado: 2.3, capitan: 1.3, jefe: 0.3 }, damage: { soldado: 30, capitan: 26, jefe: 22 },
+  id: 'trenzas', name: 'Látigos de la Melena Celestial', icon: '🦁', cd: 16,
+  range: 11, blastR: 3,
+  chargeT: 0.45, grabT: 0.6, liftT: 0.5, tenseT: 0.6, slamT: 0.34, tense2T: 0.4, throwT: 0.6, backT: 0.55, recover: 0.25,
+  lift: { soldado: 2.2, capitan: 1.3, jefe: 0.15 },
+  damage: { soldado: 6, capitan: 16, jefe: 14 },       // azote contra el suelo
+  throwDamage: { soldado: 24, capitan: 10, jefe: 8 },  // lanzamiento
 };
-// ownCd: la habilidad de 2 clics tiene su propia recarga (se puede lanzar aunque la de 1 clic esté recargando)
+
 HERO_SKILLS.voya.rift.doubleTap = { window: 0.9, double: 'trenzas', variant: true, ownCd: true };
 HERO_SKILLS.kyra.aurora.doubleTap.ownCd = true;
 
