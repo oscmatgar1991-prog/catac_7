@@ -137,6 +137,7 @@ export const HERO_SKILLS = {
     // AURORA POLAR: cortinas de aurora en el cielo y una zona de energía polar que congela
     aurora: {
       id: 'aurora', name: 'Aurora Polar', icon: '🌌', cd: 20,
+      doubleTap: { window: 0.25, double: 'fusion', variant: true }, // DOBLE CLIC: fusión de las cuatro colas
       prep: 0.5, exec: 3.2, recover: 0.5,    // la aurora responde antes (prep 0,7 → 0,5 s)
       radius: 8, tick: 0.5,         // zona y frecuencia de los pulsos
       slowF: 0.35, damage: 2.5, freezeEvery: 2.0, freezeT: 1.1, // ralentiza, daña y congela cada cierto tiempo
@@ -367,6 +368,13 @@ export const HERO_SKILLS = {
     // + DETENCIÓN DEL TIEMPO: el entorno y el cronómetro de la misión se paran timeStop s (fijo, no se alarga ni se acumula)
     vision: { id: 'vision', name: 'Tapetum Lucidum', icon: '👁️', cd: 16, prep: 0.25, exec: 4.5, recover: 0.15, range: 130, weakMul: 1.5, timeStop: 5 }, // 5 s EXACTOS: se detiene el entorno y el CRONÓMETRO REAL de la misión
   },
+};
+
+// KYRA · doble clic en Especial: la misma Congelación precedida por la FUSIÓN de las cuatro colas
+HERO_SKILLS.kyra.fusion = {
+  ...HERO_SKILLS.kyra.aurora, id: 'fusion', name: 'Fusión de las Cuatro Estaciones', icon: '🌈', doubleTap: undefined,
+  prep: 0.15, wakeT: 0.9, convT: 0.8, blastT: 0.6, blastR: 9.5,
+  blast: { soldado: 16, capitan: 14, jefe: 16 },
 };
 
 // TIEMPOS DE LOS BOTONES (temporizadores independientes; nunca pausan el juego ni bloquean el movimiento).

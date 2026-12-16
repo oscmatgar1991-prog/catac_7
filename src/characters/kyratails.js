@@ -33,7 +33,7 @@ const TAILS = {
   orange: { season: 'autumn', col: 0xffa030, k: 22, z: 0.38, idle: [1.25, 0.09, 2.2], phase: 3.1 }, // otoño: ondula como la brisa
   pink:   { season: 'spring', col: 0xff8ad0, k: 24, z: 0.48, idle: [1.0, 0.08, 1.7], phase: 4.6 }, // primavera: suave, en flor
 };
-const COLORS = {
+export const COLORS = {
   winter: [0xe8f6ff, 0xbfe6ff, 0x8fd2ff, 0xffffff],
   summer: [0xffb02a, 0xff6a1a, 0xffd860, 0xff3a1a],
   autumn: [0xd8742a, 0xc8a02a, 0xe8902a, 0xa84a1a],
@@ -57,9 +57,13 @@ function petalGeo() { // pétalo redondeado con escotadura
   s.moveTo(0, -1); s.bezierCurveTo(0.9, -0.5, 0.7, 0.8, 0.18, 1); s.lineTo(0, 0.82); s.lineTo(-0.18, 1); s.bezierCurveTo(-0.7, 0.8, -0.9, -0.5, 0, -1);
   return new THREE.ShapeGeometry(s, 5);
 }
-const GEOS = { winter: flakeGeo, summer: () => new THREE.IcosahedronGeometry(0.6, 0), autumn: leafGeo, spring: petalGeo };
+export const GEOS = { winter: flakeGeo, summer: () => new THREE.IcosahedronGeometry(0.6, 0), autumn: leafGeo, spring: petalGeo };
+
+// ENERGÍA DE LOS PODERES en el pelaje: capa luminosa temporal (el color base no cambia). k = intensidad 0…1
+export const furUniforms = (hero) => hero.furU || (hero.furU = { uPow: { value: 0 }, uPowCol: { value: new THREE.Color(0x6ad0ff) }, uRain: { value: 0 }, uFurT: { value: 0 } });
 
 export function upgradeKyraTails(hero) {
+  const fur = furUniforms(hero);
   const B = hero.bones, root = hero.root;
   const tails = [];
   for (const [color, cfg] of Object.entries(TAILS)) {
@@ -78,12 +82,13 @@ export function upgradeKyraTails(hero) {
     lift.normalize();
     const side = new THREE.Vector3().crossVectors(dir, lift).normalize();
     tails.push({
-      color, cfg, chain, end, lift, side,
+      color, cfg, chain, end, lift, side, yaw: Math.atan2(dir.x, dir.z),
       st: chain.map(() => ({ a: 0, b: 0, va: 0, vb: 0 })), // ángulos (alzar, lateral) y velocidades de cada hueso
       tip: new THREE.Vector3(), lastTip: new THREE.Vector3(), tipSp: 0, bonesW: chain.map(() => new THREE.Vector3()),
     });
   }
   if (!tails.length) return null;
+  const midYaw = Math.atan2(tails.reduce((a, T) => a + Math.sin(T.yaw), 0), tails.reduce((a, T) => a + Math.cos(T.yaw), 0));
 
   /* ---------- material de las colas: borde y punta del color de su estación, destellos en el pelaje ---------- */
   let tailMesh = null;
@@ -105,6 +110,7 @@ export function upgradeKyraTails(hero) {
       sh.uniforms.uTime = glowU.uTime; sh.uniforms.uGlow = glowU.uGlow;
       sh.uniforms.uTid = { value: Array.from(tid) }; sh.uniforms.uTpos = { value: Array.from(tpos) };
       sh.uniforms.uSC = { value: cols };
+      Object.assign(sh.uniforms, fur);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>\nuniform float uTid[${N}]; uniform float uTpos[${N}]; uniform vec3 uSC[4]; varying vec3 vSeason; varying float vTip;`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
@@ -112,13 +118,14 @@ export function upgradeKyraTails(hero) {
           for (int k = 0; k < 4; k++) { int bi = int(skinIndex[k]); float w = skinWeight[k]; float id = uTid[bi];
             if (id >= 0.0) { vSeason += uSC[int(id + 0.5)] * w; vTip += uTpos[bi] * w; } }`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uGlow; varying vec3 vSeason; varying float vTip;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uGlow; uniform float uPow; uniform float uFurT; varying vec3 vSeason; varying float vTip;')
         .replace('#include <opaque_fragment>', `{
           vec3 Vd = normalize(vViewPosition);
           float fres = pow(1.0 - clamp(abs(dot(normal, Vd)), 0.0, 1.0), 2.5);
           // gradiente sutil hacia la punta + borde luminoso de su estación (reflejo suave)
           outgoingLight = mix(outgoingLight, outgoingLight * (0.85 + vSeason * 0.4), 0.18 * vTip);
           outgoingLight += vSeason * (fres * 0.45 + vTip * vTip * 0.12) * uGlow;
+          outgoingLight += vSeason * uPow * (0.25 + 1.1 * pow(0.5 + 0.5 * sin(vTip * 14.0 - uFurT * 10.0), 4.0)); // la energía recorre la cola
           #ifdef USE_MAP
             vec2 cell = floor(vMapUv * 420.0);
             float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
@@ -316,6 +323,29 @@ export function upgradeKyraTails(hero) {
       // SURF (Tobogán Arcoíris): colas estiradas hacia atrás, casi horizontales, que solo ceden con la inercia de los giros
       if (sf > 0.01) { drive.a = THREE.MathUtils.lerp(drive.a, -0.24 + (air ? 0.08 : 0), sf); drive.run = THREE.MathUtils.lerp(drive.run, 1, sf); }
       for (const T of tails) tailPhysics(T, dt, t, fx, drive);
+      // FUSIÓN de las cuatro colas: se alzan una a una (rise), convergen (conv) y giran (spin)
+      const F = hero.tailFuse;
+      if (F) tails.forEach((T, ti) => {
+        const r = F.rise[T.color] || 0, n = T.chain.length;
+        let dy = midYaw - T.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        if (F.conv) fx.rot(T.chain[0], 0, 1, 0, dy * 0.85 * F.conv);
+        T.chain.forEach((b, i) => {
+          const w = 1 / n, ph = F.spin + ti * Math.PI / 2 - i * 0.5;
+          fx.rot(b, T.lift.x, T.lift.y, T.lift.z, r * 1.25 * w + Math.sin(ph) * 0.13 * F.conv);
+          fx.rot(b, T.side.x, T.side.y, T.side.z, Math.cos(ph) * 0.13 * F.conv);
+        });
+      });
+      // energía sobre el pelaje: entra y sale suavemente
+      const P = hero.furPower;
+      fur.uPow.value += (((P && P.k) || 0) - fur.uPow.value) * (1 - Math.exp(-6 * dt));
+      if (fur.uPow.value < 0.01 && !(P && P.k)) fur.uPow.value = 0;
+      if (P && P.col !== undefined) fur.uPowCol.value.setHex(P.col);
+      fur.uRain.value += (((P && P.rain) ? 1 : 0) - fur.uRain.value) * (1 - Math.exp(-6 * dt));
+      fur.uFurT.value = t;
+      if (fur.uPow.value > 0.25 && Math.random() < fur.uPow.value * dt * 40) { // chispas sobre el pelaje
+        const h = (hero.height || 1.6);
+        hero.sparkAt && hero.sparkAt(body.pos.x + (Math.random() - 0.5) * h * 0.5, body.pos.y + (Math.random() - 0.3) * h * 0.7, body.pos.z + (Math.random() - 0.5) * h * 0.5, P && P.col);
+      }
       // posiciones en el mundo de los huesos y las puntas (para las partículas)
       root.updateMatrixWorld(true);
       for (const T of tails) {
@@ -370,13 +400,20 @@ export function upgradeKyraTails(hero) {
    en sombra (la nieve del escenario es azulada), que la separa del fondo sin volverla gris.
    ====================================================================== */
 export function snowFur(hero) {
+  const fur = furUniforms(hero);
   let body = null;
   hero.root.traverse((o) => { if (o.isSkinnedMesh && o.material && o.material.name !== 'kyra_colas' && !body) body = o; });
   if (!body || !body.material || !body.material.map) return false;
   const mat = body.material;
+  body.geometry.computeBoundingBox();
+  const bb = body.geometry.boundingBox, size = bb.getSize(new THREE.Vector3());
   mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, fur, { uFurMin: { value: bb.min.clone() }, uFurSize: { value: size } });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFurMin; uniform vec3 uFurSize; varying vec3 vFurP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFurP = (position - uFurMin) / max(uFurSize, vec3(1e-4));');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nfloat furK = 0.0;')
+      .replace('#include <common>', '#include <common>\nfloat furK = 0.0;\nuniform float uPow; uniform float uRain; uniform float uFurT; uniform vec3 uPowCol; varying vec3 vFurP;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec3 c = diffuseColor.rgb;
@@ -390,6 +427,15 @@ export function snowFur(hero) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.82, furK);')
       .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.0, 0.985, 0.955), furK * (1.0 - smoothstep(0.35, 0.8, dot(outgoingLight, vec3(0.333)))));
         outgoingLight += diffuseColor.rgb * vec3(1.0, 0.985, 0.96) * 0.2 * furK; // luz propia suave del pelaje blanco: no se agrisa con la luz azulada de la nieve
+        if (uPow > 0.0) { // corrientes de energía que suben por el pelaje (solo mientras usa un poder)
+          float flow = sin(vFurP.y * 16.0 + vFurP.z * 9.0 + sin(vFurP.x * 11.0) * 2.0 - uFurT * 9.0);
+          float band = pow(0.5 + 0.5 * flow, 5.0);
+          float hue = fract(vFurP.y * 1.3 - uFurT * 0.45) * 4.0;
+          vec3 four = hue < 1.0 ? vec3(1.0, 0.45, 0.75) : hue < 2.0 ? vec3(1.0, 0.25, 0.1) : hue < 3.0 ? vec3(1.0, 0.6, 0.1) : vec3(0.3, 0.75, 1.0);
+          vec3 pc = mix(uPowCol, four, uRain);
+          float glint = step(0.985, fract(sin(dot(floor(vFurP * 90.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453 + uFurT * 0.7));
+          outgoingLight = mix(outgoingLight, pc * 1.15, furK * uPow * (0.18 + 0.55 * band)) + pc * uPow * (furK * (band * 0.55 + glint * 1.2) + 0.04);
+        }
         #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'kyra-pelaje-nieve';

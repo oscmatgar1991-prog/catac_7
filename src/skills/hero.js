@@ -1453,7 +1453,7 @@ class BlinkSkill extends Skill {
 Object.defineProperties(TailSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 Object.defineProperties(TongueSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, ...ANIMESP_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
-Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill })); // variantes de doble clic (skills/especiales.js)
+Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill, AuroraSkill: SKILLS.aurora })); // variantes de doble clic (skills/especiales.js)
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */
@@ -1560,6 +1560,7 @@ export class HeroSkills {
     const s = this.cur || this.bg.find((b) => TAILS[b.key]);
     const hero = g.hero && g.hero.id;
     if (this._tail && (!s || s !== this._tail.sk)) { this._tail.h.end(); this._tail = null; }
+    this.furOfPower(hero, TAILS, dt);
     if (!s || hero !== 'kyra' || !TAILS[s.key]) return;
     if (!this._tail) { const h = powerTail(s, TAILS[s.key][0]); if (!h) return; this._tail = { sk: s, h, stage: '', col: TAILS[s.key][1], glowT: 0 }; }
     const T = this._tail, st = T.h.st, name = s.stageName;
@@ -1575,6 +1576,21 @@ export class HeroSkills {
       g.vfx.orb(tip, { r: 0.06 + 0.07 * st.k + 0.12 * st.whip, color: T.col, opacity: 0.6, life: 0.2 });
       if (Math.random() < 0.5) g.fx.sparkle(tip.x, tip.y, tip.z, T.col, 0.8);
     }
+  }
+  // ENERGÍA en el pelaje de Kyra: sube al cargar, máxima al lanzar, se atenúa si el poder se mantiene y se apaga al acabar
+  furOfPower(hero, TAILS, dt) {
+    const m = this.g.player.model;
+    if (hero !== 'kyra' || !m) return;
+    if (!m.sparkAt) m.sparkAt = (x, y, z, col) => this.g.fx.sparkle(x, y, z, col ?? 0xbfeaff, 0.55);
+    const FUR = { ...TAILS, slide: ['rain', 0xffffff], axe: ['blue', 0x6ad0ff] };
+    const s = this.cur || this.bg.find((b) => FUR[b.key]);
+    if (s && s.key === 'fusion') { m.furPower = s.fur; return; } // la fusión gobierna su propio brillo
+    if (!s || !FUR[s.key]) { m.furPower = null; this._fur = null; return; }
+    if (!this._fur || this._fur.sk !== s) this._fur = { sk: s, t: 0 };
+    const charging = /preparacion|aura-solar|canalizar|contener/.test(s.stageName);
+    if (!charging) this._fur.t += dt;
+    const k = charging ? 0.6 : Math.max(0.28, 1 - Math.max(0, this._fur.t - 0.9) * 0.6);
+    m.furPower = { k, col: FUR[s.key][1], rain: FUR[s.key][0] === 'rain' };
   }
   // ¿Este poder está activo y admite una segunda pulsación? (confirmar el clon de Fata Morgana, aterrizar, salir de la roca)
   canRecast(key) { return !!this.recastTarget(key); }

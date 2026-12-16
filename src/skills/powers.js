@@ -1053,6 +1053,27 @@ export class AuroraSkill extends Skill {
     [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff, 0x60ffa0].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: d.radius * (1 - i * 0.04), dur: 0.5 + i * 0.08, color: col, opacity: 0.55 }));
     this.sfx('chime');
     this.shake(0.22);
+    // DESCARGA DE HIELO: del cuerpo a cada enemigo del área, con cristales que se cierran sobre él, y una onda de
+    // carámbanos que brota del suelo hasta el borde
+    const from = V(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z);
+    for (const t of this.combat.inCircle(p.pos.x, p.pos.z, d.radius)) {
+      const to = V(t.pos.x, t.pos.y + 0.8, t.pos.z);
+      this.vfx.bolt(from, to, { color: 0xbfefff, life: 0.35, jag: 0.35 });
+      this.vfx.orb(to, { r: 0.5, color: 0xdff8ff, life: 0.3, opacity: 0.8 });
+      this.vfx.ice(t.pos.x, t.pos.y + 0.6, t.pos.z, 12);
+    }
+    const spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.16, 1, 5), new THREE.MeshStandardMaterial({ color: 0xd8f4ff, emissive: 0x2a86c0, roughness: 0.15, transparent: true, opacity: 0.9 }), 42);
+    const o = new THREE.Object3D(), c0 = p.pos.clone();
+    this.vfx.add(spikes, 1.7, (it) => {
+      for (let i = 0; i < 42; i++) {
+        const a = i * 2.39996, r = 1.2 + (d.radius - 1.4) * ((i % 7) / 6), born = (r / d.radius) * 0.4, u = clamp((it.t - born) / 0.18, 0, 1) * (1 - clamp((it.t - 1.2) / 0.5, 0, 1));
+        const x = c0.x + Math.cos(a) * r, z = c0.z + Math.sin(a) * r, h = (0.5 + (i % 3) * 0.3) * Math.max(u, 0.001);
+        o.position.set(x, terrainH(x, z) + h * 0.45, z); o.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3); o.scale.set(Math.max(u, 0.001), h, Math.max(u, 0.001)); o.updateMatrix();
+        spikes.setMatrixAt(i, o.matrix);
+      }
+      spikes.instanceMatrix.needsUpdate = true;
+    });
+    spikes.frustumCulled = false;
     this.lock(false); // ella puede moverse: el escudo y el área la siguen
     this.tickT = 0; this.freezeT = d.freezeEvery * 0.5;
   }
