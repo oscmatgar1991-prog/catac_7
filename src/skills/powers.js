@@ -992,6 +992,40 @@ export class FlightSkill extends Skill {
 /* ====================================================================== */
 /*  ZORRA ÁRTICA — AURORA POLAR                                            */
 /* ====================================================================== */
+// ONDA DE AURORA con profundidad: un muro circular de luz boreal que avanza y columnas que brotan en el borde
+function auroraWave(sk, c, R, llega) {
+  const frag = `uniform float uT; uniform float uA; varying vec2 vU;
+    void main(){ float x = vU.x * 6.2831853;
+      float top = 0.55 + 0.2 * sin(x * 7.0 + uT * 5.0) + 0.15 * sin(x * 13.0 - uT * 7.0);
+      float cortina = smoothstep(top, top - 0.45, vU.y) * (0.65 + 0.35 * sin(x * 31.0 + uT * 3.0));
+      vec3 col = mix(vec3(0.15, 0.8, 1.0), vec3(0.6, 0.35, 1.0), smoothstep(0.1, 0.7, vU.y + 0.12 * sin(x * 3.0 + uT)));
+      gl_FragColor = vec4(col, cortina * uA); }`;
+  const material = () => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uT: { value: 0 }, uA: { value: 0 } },
+    vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: frag,
+  });
+  const mat = material();
+  const muro = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 64, 1, true), mat);
+  muro.userData.temp = true; muro.renderOrder = 6;
+  sk.vfx.add(muro, llega + 0.5, (it) => {
+    const u = Math.min(1, it.t / llega), r = 0.6 + (R - 0.6) * u;
+    muro.scale.set(r, 2.6, r); muro.position.set(c.x, c.y + 1.3, c.z);
+    mat.uniforms.uT.value = it.t; mat.uniforms.uA.value = 1 - Math.max(0, (it.t - llega) / 0.5);
+  });
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2 + 0.3, x = c.x + Math.cos(a) * R * 0.93, z = c.z + Math.sin(a) * R * 0.93;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 1, 10, 1, true), material());
+    col.userData.temp = true; col.renderOrder = 6;
+    sk.vfx.add(col, 2.6, (it) => {
+      const t = it.t - llega * 0.8, k = t < 0 ? 0 : Math.min(1, t / 0.35) * Math.max(0, 1 - Math.max(0, t - 1));
+      col.position.set(x, terrainH(x, z) + 2.2, z); col.scale.set(1, 4.4 * Math.max(0.001, k), 1);
+      col.material.uniforms.uT.value = it.t + i; col.material.uniforms.uA.value = 0.75 * k;
+    });
+  }
+}
+
 export class AuroraSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
@@ -1012,32 +1046,39 @@ export class AuroraSkill extends Skill {
     const fin = d.freezeIn ?? 0.45, hold = d.freezeHold ?? 5, fout = d.freezeOut ?? 0.9;
     const total = d.prep + fin + hold + fout;
     this.lock(true);
+    this.c0 = null; // centro de la zona: se fija al liberar la onda
+    // las cuatro colas se elevan y se despliegan (la azul, además, la levanta su propia capa de poder)
+    this.alza = p.model.tailFuse = { rise: { blue: 0, pink: 0, red: 0, orange: 0 }, conv: 0, spin: 0 };
     this.amb = this.v2.ambience({ color: '#3a5a8a', alpha: 0.22, blend: 'multiply', exposure: 0.8, dur: total, fin: d.prep, fout: 1.2 }); // luz polar suave: el escudo resalta
     this.sfx('aurora');
     const shield = auroraShield(this.vfx.group), area = frostArea(this.vfx.group, d.radius, terrainH);
     const T0 = d.prep, END = total, sk = this;
     this.shieldK = 0;
-    this.vfx.add(new THREE.Group(), END, (it) => {
-      const t = it.t, c = p.pos;
+    this.fx0 = { shield, area };
+    this.fx0.item = this.vfx.add(new THREE.Group(), END + 0.3, (it) => {
+      const t = it.t, c = p.pos, z = sk.c0 || p.pos;
       // escudo: crece en la invocación, se mantiene mientras dura la congelación y se apaga suavemente al final
-      const ks = Math.min(1, t / T0) * (t > END - 0.8 ? Math.max(0, (END - t) / 0.8) : 1);
+      const F = p.model && p.model.tailFuse, fusion = !!F && 'core' in F; // durante la Convergencia el escudo se aparta: las colas deben verse
+      sk.velo = Math.max(0, Math.min(1, (sk.velo ?? 1) + (fusion ? -0.08 : 0.03)));
+      const ks = Math.min(1, t / T0) * (t > END - 0.8 ? Math.max(0, (END - t) / 0.8) : 1) * sk.velo;
       sk.shieldK = ks;
       const pulse = 1 + 0.03 * Math.sin(t * 5);
       shield.set(V(c.x, c.y + p.H * 0.5 + (p.pose.dy || 0), c.z), p.H * 0.48 * pulse, p.H * 0.62 * pulse, 0.85 * ks, t);
       // área: aparece al liberar el poder (se expande en 0,35 s) y desaparece con el deshielo
       const ka = t < T0 ? 0 : Math.min(1, (t - T0) / 0.35) * (t > END - fout ? Math.max(0, (END - t) / fout) : 1);
-      const gy = p.floorY ? p.floorY(c.x, c.z, c.y + 0.5) : terrainH(c.x, c.z);
-      area.set(c.x, gy, c.z, ka, t);
+      const gy = p.floorY ? p.floorY(z.x, z.z, z.y + 0.5) : terrainH(z.x, z.z);
+      area.set(z.x, gy, z.z, ka, t);
       if (ka > 0.3 && Math.random() < 0.6) { // escarcha y destellos dentro del área
         const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * d.radius;
-        sk.g.fx.sparkle(c.x + Math.cos(a) * r, gy + rnd(0.1, 1.6), c.z + Math.sin(a) * r, [0x60ffa0, 0x40e0ff, 0xa070ff, 0xe8fbff][Math.floor(Math.random() * 4)], 0.6);
+        sk.g.fx.sparkle(z.x + Math.cos(a) * r, gy + rnd(0.1, 1.6), z.z + Math.sin(a) * r, [0x60ffa0, 0x40e0ff, 0xa070ff, 0xe8fbff][Math.floor(Math.random() * 4)], 0.6);
       }
-      if (t >= END - 0.001) { shield.dispose(); area.dispose(); }
+      if (t >= END - 0.001 && sk.fx0) { shield.dispose(); area.dispose(); sk.fx0 = null; }
     });
   }
   tickCall(dt, k) {
     const p = this.p, pose = this.pose, fx = this.g.fx, e = ease(k);
     pose.rx = -0.45 * e; pose.dy = 0.25 * e; // mira al cielo con las colas alzadas
+    if (this.alza) for (const c of ['pink', 'red', 'orange']) this.alza.rise[c] = 0.55 * e;
     // la energía se concentra bajo sus patas: anillos que se cierran hacia ella
     if (Math.random() < 0.35) this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 2.6, r1: 0.4, dur: 0.35, color: Math.random() < 0.5 ? 0x7ae8ff : 0xa07aff, opacity: 0.5 });
     // nieve y cristales de hielo que flotan a su alrededor
@@ -1049,23 +1090,20 @@ export class AuroraSkill extends Skill {
     // LIBERACIÓN: el frío se expande desde ella hasta el aro (radio real) en ondas de colores de aurora
     const fin = d.freezeIn ?? 0.45, hold = d.freezeHold ?? 5, fout = d.freezeOut ?? 0.9;
     // CONGELACIÓN EN EL ÁREA: todo lo que entre en el radio mientras dura queda congelado EXACTAMENTE 5 s
-    if (this.g.frost) this.g.frost.start(fin + hold + fout, { fin, fout, area: { center: () => p.pos, r: d.radius } });
-    [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff, 0x60ffa0].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: d.radius * (1 - i * 0.04), dur: 0.5 + i * 0.08, color: col, opacity: 0.55 }));
+    const c0 = this.c0 = p.pos.clone(), llega = d.radius / d.waveSpeed;
+    if (this.g.frost) { this.g.frost.start(llega + fin + hold + fout, { fin, fout, area: { center: () => c0, r: d.radius, speed: d.waveSpeed, bossK: d.bossSlow } }); this.hielo = true; }
+    [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff, 0x60ffa0].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: d.radius * (1 - i * 0.04), dur: llega + i * 0.08, color: col, opacity: 0.55 }));
+    auroraWave(this, c0, d.radius, llega);
     this.sfx('chime');
     this.shake(0.22);
     // DESCARGA DE HIELO: del cuerpo a cada enemigo del área, con cristales que se cierran sobre él, y una onda de
     // carámbanos que brota del suelo hasta el borde
-    const from = V(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z);
-    for (const t of this.combat.inCircle(p.pos.x, p.pos.z, d.radius)) {
-      const to = V(t.pos.x, t.pos.y + 0.8, t.pos.z);
-      this.vfx.bolt(from, to, { color: 0xbfefff, life: 0.35, jag: 0.35 });
-      this.vfx.orb(to, { r: 0.5, color: 0xdff8ff, life: 0.3, opacity: 0.8 });
-      this.vfx.ice(t.pos.x, t.pos.y + 0.6, t.pos.z, 12);
-    }
+    this.pendientes = new Set(this.combat.inCircle(c0.x, c0.z, d.radius)); // cada uno recibe el frío cuando le alcanza la onda
+    this.tOnda = 0;
     const spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.16, 1, 5), new THREE.MeshStandardMaterial({ color: 0xd8f4ff, emissive: 0x2a86c0, roughness: 0.15, transparent: true, opacity: 0.9 }), 42);
-    const o = new THREE.Object3D(), c0 = p.pos.clone();
+    const o = new THREE.Object3D();
     spikes.userData.temp = true;
-    this.vfx.add(spikes, 1.7, (it) => {
+    this.picos = this.vfx.add(spikes, 1.7, (it) => {
       for (let i = 0; i < 42; i++) {
         const a = i * 2.39996, r = 1.2 + (d.radius - 1.4) * ((i % 7) / 6), born = (r / d.radius) * 0.4, u = clamp((it.t - born) / 0.18, 0, 1) * (1 - clamp((it.t - 1.2) / 0.5, 0, 1));
         const x = c0.x + Math.cos(a) * r, z = c0.z + Math.sin(a) * r, h = (0.5 + (i % 3) * 0.3) * Math.max(u, 0.001);
@@ -1079,10 +1117,27 @@ export class AuroraSkill extends Skill {
     this.tickT = 0; this.freezeT = d.freezeEvery * 0.5;
   }
   tickZone(dt) {
-    const d = this.def, g = this.g, p = this.p, at = p.pos; // el área va centrada en Kira
-    // dentro del área (siempre lo está): sus recargas avanzan más rápido, como antes
-    for (const id in g.toolCd) if (g.toolCd[id] > 0) g.toolCd[id] = Math.max(0, g.toolCd[id] - dt * d.cdHeal);
-    p.cd = Math.max(0, p.cd - dt * d.cdHeal);
+    const d = this.def, g = this.g, p = this.p, at = this.c0 || p.pos; // la zona queda donde nació la onda
+    // las colas vuelven a su sitio
+    if (this.alza) { let queda = false; for (const c in this.alza.rise) { this.alza.rise[c] = Math.max(0, this.alza.rise[c] - dt * 0.9); if (this.alza.rise[c] > 0) queda = true; } if (!queda) this.soltarColas(); }
+    // la onda alcanza a cada enemigo
+    if (this.pendientes && this.pendientes.size) {
+      this.tOnda += dt;
+      const r = 0.6 + d.waveSpeed * this.tOnda;
+      for (const t of this.pendientes) {
+        if (Math.hypot(t.pos.x - at.x, t.pos.z - at.z) > r + (t.radius || 0)) continue;
+        this.pendientes.delete(t);
+        if (t.dead) continue;
+        this.vfx.orb(V(t.pos.x, t.pos.y + 0.8, t.pos.z), { r: 0.55, color: 0xdff8ff, life: 0.3, opacity: 0.8 });
+        this.vfx.ice(t.pos.x, t.pos.y + 0.6, t.pos.z, 14);
+        this.combat.root(t, d.freezeT);
+      }
+    }
+    // dentro del área sus recargas avanzan más rápido, como antes
+    if (Math.hypot(p.pos.x - at.x, p.pos.z - at.z) <= d.radius) {
+      for (const id in g.toolCd) if (g.toolCd[id] > 0) g.toolCd[id] = Math.max(0, g.toolCd[id] - dt * d.cdHeal);
+      p.cd = Math.max(0, p.cd - dt * d.cdHeal);
+    }
     for (const t of this.combat.inCircle(at.x, at.z, d.radius)) { this.combat.slow(t, d.slowF, 0.6); this.dot(t, d.damage, dt); }
     this.freezeT -= dt;
     if (this.freezeT <= 0) { // pulso de congelación dentro del aro
@@ -1095,6 +1150,15 @@ export class AuroraSkill extends Skill {
     }
     if (Math.random() < 0.4) { const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * d.radius, x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r; g.fx.iceShard(x, terrainH(x, z) + 0.2, z, 0.8); }
   }
+  soltarColas() { if (this.alza && this.p.model && this.p.model.tailFuse === this.alza) this.p.model.tailFuse = null; this.alza = null; }
+  // el segundo clic deshace lo que el primero dejó en la escena (escudo, área, hielo)
+  undo() {
+    if (this.fx0) { this.fx0.shield.dispose(); this.fx0.area.dispose(); this.vfx.kill(this.fx0.item); this.fx0 = null; }
+    if (this.picos) this.vfx.kill(this.picos);
+    if (this.hielo && this.g.frost) { this.g.frost.T = 0; this.g.frost.clear(); }
+    if (this.amb && this.amb.kill) this.amb.kill();
+  }
+  cleanup() { this.soltarColas(); }
 }
 
 /* ====================================================================== */

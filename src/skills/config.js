@@ -145,7 +145,8 @@ export const HERO_SKILLS = {
       cdHeal: 0.35,                 // dentro de la zona, las recargas del héroe avanzan un 35 % más rápido
       freezeHold: 5,                // CONGELACIÓN: exactamente 5 s completamente inmóviles…
       freezeIn: 0.45, freezeOut: 0.9, // …tras 0,45 s en que el hielo los envuelve y antes de 0,9 s de deshielo
-      waveSpeed: 30,                // la onda de la aurora se expande desde la zorra (m/s)
+      waveSpeed: 13,                // la onda se expande desde la zorra (m/s) y congela a cada enemigo al alcanzarlo
+      bossSlow: 0.55,               // los jefes no se congelan del todo: se ralentizan un 55 %
     },
     // SOLSTICIO DE VERANO: aura solar dorada y expansión de luz cálida
     solstice: {
@@ -388,12 +389,26 @@ HERO_SKILLS.halley.vueloarena = {
 // KYRA · ESCUDO (1 clic): vórtice de hojas otoñales que la protege (2 clics: Escudo de Primavera)
 HERO_SKILLS.kyra.leafward = { id: 'leafward', name: 'Vórtice Otoñal', icon: '🍂', cd: 12, ownShield: true, radius: 2.1, rise: 0.5, leave: 1.2 };
 
-// KYRA · doble clic en Especial: la misma Congelación precedida por la FUSIÓN de las cuatro colas
+// KYRA · doble clic en Especial: CONVERGENCIA DE LAS CUATRO ESTACIONES (las cuatro colas se fusionan y estallan)
 HERO_SKILLS.kyra.fusion = {
-  ...HERO_SKILLS.kyra.aurora, id: 'fusion', name: 'Fusión de las Cuatro Estaciones', icon: '🌈', doubleTap: undefined,
-  prep: 0.15, wakeT: 0.9, convT: 0.8, blastT: 0.6, blastR: 9.5,
-  blast: { soldado: 16, capitan: 14, jefe: 16 },
+  id: 'fusion', name: 'Convergencia de las Cuatro Estaciones', icon: '🌈', cd: 22,
+  wakeT: 0.65, danceT: 0.8, convT: 1.3, coreT: 0.4, blastT: 0.55, backT: 0.8,
+  blastR: 9.5, blast: { soldado: 24, capitan: 20, jefe: 18 },
+  frozenMul: 1.6, // los enemigos congelados por la Aurora Polar se fracturan y reciben más daño
 };
+
+// VOYA · PODER (2 clics): PRISIÓN DEL REY CELESTIAL — sus dos trenzas se alargan, golpean, se multiplican, atrapan,
+// elevan y estrellan a los enemigos (skills/trenzas.js). 1 clic sigue siendo la Distorsión Dimensional.
+HERO_SKILLS.voya.trenzas = {
+  id: 'trenzas', name: 'Prisión del Rey Celestial', icon: '🦁', cd: 16,
+  range: 11,   // radio de alcance para golpear y capturar (m)
+  blastR: 6.5, // radio de la explosión del impacto final (m)
+  chargeT: 0.45, whipT: 1.05, splitT: 0.4, grabT: 0.5, liftT: 0.85, yankT: 0.45, hitT: 0.35, backT: 0.6, recover: 0.25,
+  lift: { soldado: 2.3, capitan: 1.3, jefe: 0.3 }, damage: { soldado: 30, capitan: 26, jefe: 22 },
+};
+// ownCd: la habilidad de 2 clics tiene su propia recarga (se puede lanzar aunque la de 1 clic esté recargando)
+HERO_SKILLS.voya.rift.doubleTap = { window: 0.5, double: 'trenzas', variant: true, ownCd: true };
+HERO_SKILLS.kyra.aurora.doubleTap.ownCd = true;
 
 // TIEMPOS DE LOS BOTONES (temporizadores independientes; nunca pausan el juego ni bloquean el movimiento).
 // act = segundos que dura activa · rec = recarga que empieza al terminar. ARMA y ESPECIAL conservan su propia recarga.
@@ -578,5 +593,5 @@ export const DESTRUCTIBLE = { rubble: 14, debris: 6, obstacle: 9 };
 
 // RESPUESTA INMEDIATA: ninguna habilidad espera más de una breve anticipación antes de hacer efecto
 // (estos tiempos sustituyen a los de arriba; recargas, duraciones y daños no cambian)
-const RAPIDO = {"jago":{"rock":{"transformT":0.55},"obsidian":{"prep":0.24},"giant":{"prep":0.45},"skill":{"delay":0,"prep":0.16}},"kairo":{"lava":{"prep":0.22},"geyser":{"prep":0.22},"hammer":{"prep":0.22},"skill":{"delay":0}},"kyra":{"solstice":{"prep":0.3},"leafward":{"rise":0.24},"skill":{"prep":0.22},"axe":{"prep":0.2},"aurora":{"prep":0.25},"fusion":{"wakeT":0.5,"convT":0.6}},"halley":{"skill":{"prep":0.22},"mirage":{"prep":0.22},"spear":{"prep":0.2},"ears":{"chargeT":0.25,"takeoffT":0.3},"vueloarena":{"chargeT":0.25,"takeoffT":0.3}},"lira":{"blood":{"prep":0.4},"umbra":{"prep":0.3},"penumbra":{"prep":0.25},"scythe":{"prep":0.2}},"ambar":{"storm":{"prep":0.4},"overload":{"prep":0.25}},"nilo":{"tsunami":{"gatherT":0.28,"formT":0.3},"maelstrom":{"prep":0.25}},"voya":{"rift":{"prep":0.25},"regen":{"prep":0.25},"saturn":{"prep":0.45}}};
+const RAPIDO = {"jago":{"rock":{"transformT":0.55},"obsidian":{"prep":0.24},"giant":{"prep":0.45},"skill":{"delay":0,"prep":0.16}},"kairo":{"lava":{"prep":0.22},"geyser":{"prep":0.22},"hammer":{"prep":0.22},"skill":{"delay":0}},"kyra":{"solstice":{"prep":0.3},"leafward":{"rise":0.24},"skill":{"prep":0.22},"axe":{"prep":0.2},"aurora":{"prep":0.25}},"halley":{"skill":{"prep":0.22},"mirage":{"prep":0.22},"spear":{"prep":0.2},"ears":{"chargeT":0.25,"takeoffT":0.3},"vueloarena":{"chargeT":0.25,"takeoffT":0.3}},"lira":{"blood":{"prep":0.4},"umbra":{"prep":0.3},"penumbra":{"prep":0.25},"scythe":{"prep":0.2}},"ambar":{"storm":{"prep":0.4},"overload":{"prep":0.25}},"nilo":{"tsunami":{"gatherT":0.28,"formT":0.3},"maelstrom":{"prep":0.25}},"voya":{"rift":{"prep":0.25},"regen":{"prep":0.25},"saturn":{"prep":0.45}}};
 for (const [h, defs] of Object.entries(RAPIDO)) for (const [k, v] of Object.entries(defs)) Object.assign(HERO_SKILLS[h][k], v);

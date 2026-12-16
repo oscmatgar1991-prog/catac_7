@@ -182,6 +182,7 @@ export function upgradeKyraTails(hero) {
   /* ---------- estado del cuerpo (para la física) ---------- */
   const body = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), acc: new THREE.Vector3(), yaw: 0, yawRate: 0, init: false, air: false, flashT: 0, mixT: 0, scale: 1 };
   const q = new THREE.Quaternion(), e = new THREE.Euler(), tmp = new THREE.Vector3(), lv = new THREE.Vector3();
+  const gv = new THREE.Vector3(), gd = new THREE.Vector3(), bv = new THREE.Vector3(), ev = new THREE.Vector3();
   let parent = null;
 
   function attach() {
@@ -335,6 +336,36 @@ export function upgradeKyraTails(hero) {
           fx.rot(b, T.side.x, T.side.y, T.side.z, Math.cos(ph) * 0.13 * F.conv);
         });
       });
+      // DANZA: cada cola traza sus propios círculos, con su ritmo y su sentido
+      if (F && F.dance) tails.forEach((T, ti) => {
+        const n = T.chain.length, w = 4.2 + ti * 0.8, sg = ti % 2 ? -1 : 1;
+        T.chain.forEach((b, i) => {
+          const ph = F.clock * w * sg + ti * 1.9 - i * 0.65, A = F.dance * (0.13 + 0.035 * i);
+          fx.rot(b, T.lift.x, T.lift.y, T.lift.z, Math.sin(ph) * A);
+          fx.rot(b, T.side.x, T.side.y, T.side.z, Math.cos(ph) * A);
+        });
+      });
+      // FUSIÓN: las puntas buscan un mismo punto girando en hélice (cinemática inversa) y las colas se entrelazan
+      if (F && F.core && F.conv > 0) {
+        root.updateMatrixWorld(true);
+        hero.body.getWorldQuaternion(q).invert();
+        tails.forEach((T, ti) => {
+          const a = F.spin + ti * Math.PI / 2;
+          const goal = gv.copy(F.core); goal.x += Math.cos(a) * F.helix; goal.y += Math.sin(a) * F.helix; goal.z += Math.sin(a + 1.2) * F.helix * 0.6;
+          for (let it = 0; it < 3; it++) for (let i = T.chain.length - 1; i >= 0; i--) {
+            const b = T.chain[i];
+            b.getWorldPosition(bv);
+            T.end.getWorldPosition(ev).sub(bv); gd.copy(goal).sub(bv);
+            if (ev.lengthSq() < 1e-8 || gd.lengthSq() < 1e-8) continue;
+            ev.normalize(); gd.normalize();
+            const ang = Math.acos(THREE.MathUtils.clamp(ev.dot(gd), -1, 1));
+            if (ang < 0.01) continue;
+            ev.cross(gd).normalize().applyQuaternion(q); // eje en el espacio del cuerpo
+            fx.rot(b, ev.x, ev.y, ev.z, Math.min(ang, 0.55) * F.conv * 0.7);
+            b.updateWorldMatrix(false, true);
+          }
+        });
+      }
       // energía sobre el pelaje: entra y sale suavemente
       const P = hero.furPower;
       fur.uPow.value += (((P && P.k) || 0) - fur.uPow.value) * (1 - Math.exp(-6 * dt));

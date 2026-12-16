@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Audio3D as audio } from './audio.js';
 
 // CONGELACIÓN MASIVA (Aurora Polar de Kira): todos los personajes de la escena (enemigos, jefe, compañeros del
 // equipo y personas a rescatar) se van parando poco a poco hasta quedar inmóviles, cubiertos por una capa fina
@@ -16,6 +17,7 @@ export class FrostFreeze {
     this.T = 0; this.dur = 0; this.k = 0;
     this.fin = FADE_IN; this.fout = FADE_OUT;
     this.items = new Map();  // raíz del personaje → { overlays, crystals, shell, box }
+    this.broken = new Set();
     // ESTATUA DE HIELO: capa de hielo casi opaca, azulada y brillante que cubre todo el cuerpo (se ve como una escultura)
     this.mat = new THREE.MeshStandardMaterial({ color: 0xcfeeff, emissive: 0x3a9ee0, emissiveIntensity: 0.3, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.cMat = new THREE.MeshStandardMaterial({ color: 0xbfeaff, emissive: 0x3ab8e0, emissiveIntensity: 0.25, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85, flatShading: true });
@@ -30,6 +32,8 @@ export class FrostFreeze {
   start(dur, { fin = FADE_IN, fout = FADE_OUT, area = null } = {}) {
     if (this.T > 0) { this.T = Math.max(this.T, dur); this.dur = Math.max(this.dur, dur); if (area) this.area = area; return; }
     this.T = dur; this.dur = dur; this.fin = fin; this.fout = fout; this.area = area;
+    this.broken = new Set(); this.crujido = false;
+    if (area && area.speed) { area.max = area.r; area.r = 0.6; } // la onda crece desde quien la lanza
     this.scenery = area ? this.sceneryList() : [];
   }
   // OBJETOS DEL ESCENARIO congelables (una vez por lanzamiento): coches y vehículos que flotan en la inundación
@@ -48,7 +52,21 @@ export class FrostFreeze {
     return out;
   }
   // multiplicador del tiempo de un personaje (1 normal … 0 congelado): solo para los que están dentro del hielo
-  factor(root) { return root && this.items.has(root) ? 1 - this.k : 1; }
+  factor(root) {
+    const it = root && this.items.get(root);
+    if (!it) return 1;
+    return 1 - (it.k ?? this.k) * (it.boss ? (this.area && this.area.bossK) ?? 1 : 1); // los jefes solo se ralentizan
+  }
+  // FRACTURA (Convergencia de las Estaciones): el hielo de este personaje estalla y recupera su tiempo al instante
+  break(root) {
+    const it = root && this.items.get(root);
+    if (!it) return false;
+    this.unfrost(it);
+    this.items.delete(root);
+    this.broken.add(root);
+    if (it.ent && it.ent.frozenUntil) it.ent.frozenUntil = 0;
+    return true;
+  }
   // ¿esta raíz está congelada ahora mismo? (para la rotura en cristales al destruirla)
   isFrozen(root) { return this.k > 0.35 && this.items.has(root); }
   // golpe a un enemigo congelado: el hielo se agrieta y destella (más cuanto más golpes recibe)
@@ -125,6 +143,7 @@ export class FrostFreeze {
   }
   unfrost(it) {
     for (const q of it.overlays) q.parent.remove(q.m);
+    if (it.mat) it.mat.dispose();
     for (const c of it.crystals) this.g.scene.remove(c);
     if (it.shell) { this.g.scene.remove(it.shell); it.shell.material.dispose(); }
   }
@@ -138,22 +157,36 @@ export class FrostFreeze {
     this.k = e(Math.min(kin, kout));
     const thawing = kout < 1;
     // añadir a los que aún no estén (p. ej. un esbirro que aparece mientras dura la aurora)
-    if (!thawing) for (const e of this.roots()) {
-      if (this.items.has(e.root) || !this.inArea(e)) continue;
-      this.items.set(e.root, this.frost(e.root));
+    const A = this.area, wave = !!(A && A.speed);
+    if (wave) A.r = Math.min(A.max, 0.6 + A.speed * t);
+    const cerrada = wave && t > A.max / A.speed + 0.25; // pasada la onda, nadie más se congela
+    if (!thawing && !cerrada) for (const e of this.roots()) {
+      if (this.items.has(e.root) || this.broken.has(e.root) || !this.inArea(e)) continue;
+      const it = this.frost(e.root);
+      it.ent = e.ent; it.boss = !!(e.ent && e.ent === this.g.boss);
+      if (wave) { it.born = t; it.k = 0; it.mat = this.mat.clone(); for (const q of it.overlays) q.m.material = it.mat; }
+      this.items.set(e.root, it);
       // orcos y vehículos: además quedan bloqueados hasta el deshielo (igual que los demás)
       if (e.ent && e.ent.freeze && (e.ent.orc || !e.ent.update)) e.ent.freeze(Math.max(0.1, this.T - this.fout));
     }
     this.mat.opacity = (this.area ? 0.86 : 0.5) * this.k;   // con la Aurora Polar: estatuas de hielo
     this.mat.emissiveIntensity = 0.14 + (this.area ? 0.3 : 0.2) * this.k;
     const fx = this.g.fx;
+    // AL RECUPERAR EL MOVIMIENTO: el hielo se rompe en fragmentos (una sola vez)
+    if (thawing && wave && !this.crujido && this.items.size) {
+      this.crujido = true; audio.sfx('snap');
+      if (fx) for (const it of this.items.values()) { const b = it.box; for (let i = 0; i < 16; i++) fx.iceShard(b.min.x + Math.random() * (b.max.x - b.min.x), b.min.y + Math.random() * (b.max.y - b.min.y), b.min.z + Math.random() * (b.max.z - b.min.z), 1.2); }
+    }
     for (const [r, it] of this.items) {
-      for (const c of it.crystals) c.scale.setScalar(Math.max(0.0001, c.userData.s * this.k));
+      // cada uno se congela cuando le alcanza la onda: la escarcha recorre su cuerpo desde ese momento
+      const k = it.born === undefined ? this.k : e(Math.min(1, (t - it.born) / this.fin, kout));
+      if (it.born !== undefined) { it.k = k; it.mat.opacity = 0.86 * k * (it.boss ? 0.6 : 1); it.mat.emissiveIntensity = 0.14 + 0.3 * k; }
+      for (const c of it.crystals) c.scale.setScalar(Math.max(0.0001, c.userData.s * k));
       // el bloque crece desde los pies (primero ancho, luego alto) y al deshelar se encoge y se vuelve transparente
-      const sh = it.shell, gy = e(Math.min(1, this.k * 1.15));
-      sh.scale.set(sh.userData.sx * (0.6 + 0.4 * this.k), Math.max(0.0001, sh.userData.sy * gy), sh.userData.sx * (0.6 + 0.4 * this.k));
+      const sh = it.shell, gy = e(Math.min(1, k * 1.15));
+      sh.scale.set(sh.userData.sx * (0.6 + 0.4 * k), Math.max(0.0001, sh.userData.sy * gy), sh.userData.sx * (0.6 + 0.4 * k));
       it.flash = Math.max(0, it.flash - real * 4);
-      sh.material.opacity = 0.32 * this.k + 0.25 * it.flash;
+      sh.material.opacity = (0.32 * k + 0.25 * it.flash) * (it.boss ? 0.5 : 1);
       sh.material.emissiveIntensity = 0.3 + 0.35 * it.crack + 1.4 * it.flash + 0.08 * Math.sin(t * 3);
       // pequeños cristales y destellos helados alrededor del cuerpo (pocos: no saturan la pantalla)
       const b = it.box;

@@ -421,7 +421,9 @@ export class Game {
     // siempre (tickTap). Así nunca salen los dos a la vez ni se confunden.
     const tap = !this._tapBypass && this.hero && a.hs && (HERO_SKILLS[this.hero.id] || {})[a.key] && HERO_SKILLS[this.hero.id][a.key].doubleTap;
     if (tap && !(a.hs && this.skills.canRecast(a.key))) {
-      return this.dosToques(a, tap.window, tap.variant ? { forced: { ...a, key: tap.double, dbl: null, variant: true } } : { fire: tap.double });
+      const set = HERO_SKILLS[this.hero.id];
+      const propia = tap.ownCd ? { id: 'hs:' + tap.double, cd: set[tap.double].cd, name: set[tap.double].name, icon: set[tap.double].icon } : null;
+      return this.dosToques(a, tap.window, tap.variant ? { forced: { ...a, ...propia, key: tap.double, dbl: null, variant: true }, propia: !!propia } : { fire: tap.double });
     }
     // BOTÓN CON DOS HABILIDADES: 1 clic = la 1.ª (sale ya) · 2 clics = la 2.ª. Si la 2.ª está cargada y espera
     // otra pulsación (Solsticio), esa pulsación es para ella.
@@ -467,7 +469,7 @@ export class Game {
     this._tapBypass = true;
     try { ok = this.useAbility(); } finally { this._tapBypass = false; }
     // si el 1.º no pudo salir (recargando), un botón de dos habilidades aún deja pedir la 2.ª
-    this.tapPending = ok || a.alt ? { a, t: now, win, snap: ok ? snap : null } : null;
+    this.tapPending = ok || a.alt || segundo.propia ? { a, t: performance.now(), win, snap: ok ? snap : null } : null; // desde que termina de lanzar: un tirón no se come la ventana
     if (this.tapPending) ui.tapWait(this.abIndex);
     return ok;
   }
@@ -503,6 +505,9 @@ export class Game {
   // la ventana se cerró sin segunda pulsación
   tickTap() {
     const P = this.tapPending;
+    // los dos primeros fotogramas tras el lanzamiento no cuentan: si compilar un efecto congela la imagen,
+    // el jugador no pierde su segunda pulsación
+    if (P && (P.f = (P.f || 0) + 1) <= 2) { P.t = performance.now(); return; }
     if (P && performance.now() - P.t > P.win * 1000) this.tapPending = null;
   }
   // segunda pulsación a tiempo → poder de doble pulsación (con su propia recarga: duración + `rec`)

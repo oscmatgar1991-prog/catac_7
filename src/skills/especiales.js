@@ -7,6 +7,7 @@ import { GEOS, COLORS } from '../characters/kyratails.js';
 import { V, ease, clamp, lerp } from './base.js';
 import { Skill } from './base.js';
 import { LeafStorm } from './magicfx.js';
+import { glowSprite } from '../blobfx.js';
 import { BUTTON_TIMES } from './config.js';
 import { Audio3D as audio } from '../audio.js';
 import { ui } from '../ui.js';
@@ -193,29 +194,127 @@ function blinkOnda(BlinkSkill) {
 
 /* ---------- KYRA: CONGELACIÓN + FUSIÓN DE LAS CUATRO COLAS ---------- */
 const ESTACIONES = [['pink', 'spring', 0xff8ad0], ['red', 'summer', 0xff5a2a], ['orange', 'autumn', 0xffa030], ['blue', 'winter', 0x6ad0ff]];
-function fusionColas(AuroraSkill) {
-  return class FusionColasSkill extends AuroraSkill {
+// cinta de luz que deja la punta de una cola: el arco de su color en el aire
+function cinta(scene, color, n = 26) {
+  const pos = new Float32Array(n * 2 * 3), col = new Float32Array(n * 2 * 3), ix = [], c = new THREE.Color(color), pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = 1 - i / (n - 1);
+    for (let j = 0; j < 2; j++) col.set([c.r * a, c.g * a, c.b * a], (i * 2 + j) * 3);
+    if (i < n - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setIndex(ix);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 6; scene.add(mesh);
+  return {
+    add(p, ancho) {
+      pts.unshift(p.clone()); if (pts.length > n) pts.pop();
+      for (let i = 0; i < n; i++) { const q = pts[Math.min(i, pts.length - 1)], w = ancho * (1 - i / n); pos.set([q.x, q.y - w, q.z, q.x, q.y + w, q.z], i * 6); }
+      geo.attributes.position.needsUpdate = true;
+    },
+    opacidad(o) { mat.opacity = o; },
+    kill() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
+  };
+}
+// núcleo cristalino de las cuatro estaciones
+function nucleo(scene) {
+  const g = new THREE.Group();
+  const geo = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), P = geo.attributes.position, col = new Float32Array(P.count * 3), c = new THREE.Color();
+  for (let f = 0; f < P.count; f += 3) {
+    const a = Math.atan2(P.getZ(f) + P.getZ(f + 1) + P.getZ(f + 2), P.getX(f) + P.getX(f + 1) + P.getX(f + 2));
+    c.setHex(ESTACIONES[Math.floor((a / TAU + 0.5) * 4) % 4][2]);
+    for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (f + k) * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const cristal = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, toneMapped: false }));
+  const jaula = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  jaula.scale.setScalar(1.18);
+  const halo = glowSprite(0xfff0e0); halo.scale.setScalar(2.6); halo.material.opacity = 0.55; halo.visible = true;
+  const aros = ESTACIONES.map(([, , col], i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(1.5 + i * 0.16, 0.035, 6, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.rotation.set(i * 0.8, i * 1.3, 0); g.add(m); return m; });
+  g.add(cristal, jaula, halo);
+  g.traverse((o) => { o.userData.own = true; });
+  scene.add(g);
+  return {
+    g,
+    update(dt, escala) { g.scale.setScalar(Math.max(0.001, escala)); cristal.rotation.y += dt * 3; jaula.rotation.y -= dt * 2; jaula.rotation.x += dt; aros.forEach((m, i) => { m.rotation.x += dt * (2 + i); m.rotation.y += dt * (1.5 + i * 0.7); }); },
+    kill() { scene.remove(g); geo.dispose(); cristal.material.dispose(); jaula.material.dispose(); halo.material.dispose(); for (const m of aros) { m.geometry.dispose(); m.material.dispose(); } },
+  };
+}
+// fragmentos cristalinos que estallan al fracturarse el hielo
+function fragmentos(vfx, at, n) {
+  const inst = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xd8f4ff, emissive: 0x2a86c0, roughness: 0.12, metalness: 0.2 }), n);
+  const P = Array.from({ length: n }, () => ({ a: rnd(0, TAU), v: rnd(1.5, 6), vy: rnd(2, 8), s: rnd(0.05, 0.15), w: rnd(4, 12) })), o = new THREE.Object3D(), c = at.clone();
+  inst.frustumCulled = false; inst.userData.temp = true;
+  vfx.add(inst, 1.1, (it) => {
+    const t = it.t;
+    P.forEach((q, i) => {
+      o.position.set(c.x + Math.cos(q.a) * q.v * t, c.y + q.vy * t - 10 * t * t, c.z + Math.sin(q.a) * q.v * t);
+      o.rotation.set(t * q.w, q.a, t * q.w * 0.6); o.scale.set(q.s, q.s * 2, q.s).multiplyScalar(Math.max(0.001, 1 - t / 1.1)); o.updateMatrix();
+      inst.setMatrixAt(i, o.matrix);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+  });
+}
+
+function fusionColas(Skill) {
+  return class FusionColasSkill extends Skill {
+    begin() { this.start(); return true; }
     build() {
       const d = this.def;
       return [
         { name: 'despertar', dur: d.wakeT, enter: this.enterWake, tick: this.tickWake },
-        { name: 'convergencia', dur: d.convT, tick: this.tickConv },
+        { name: 'danza', dur: d.danceT, enter: () => this.sfx('shimmer'), tick: this.tickDance },
+        { name: 'convergencia', dur: d.convT, enter: this.enterConv, tick: this.tickConv },
+        { name: 'nucleo', dur: d.coreT, enter: this.enterCore, tick: this.tickCore },
         { name: 'explosion', dur: d.blastT, enter: this.enterBlast, tick: this.tickBlast },
-        ...super.build(),
+        { name: 'recuperacion', dur: d.backT, tick: this.tickBack, exit: this.soltar },
       ];
     }
     tips() {
       const kt = this.p.model.kyraTails, p = this.p;
       return ESTACIONES.map(([color], i) => {
         const T = kt && kt.tails.find((t) => t.color === color);
-        return T ? T.tip : V(p.pos.x + Math.cos(i * TAU / 4), p.pos.y + p.H, p.pos.z + Math.sin(i * TAU / 4));
+        return T ? T.tip.clone() : V(p.pos.x + Math.cos(i * TAU / 4), p.pos.y + p.H, p.pos.z + Math.sin(i * TAU / 4));
       });
+    }
+    // punto de unión: detrás y por encima de ella, al alcance de las cuatro colas
+    punto() {
+      const p = this.p, kt = p.model.kyraTails;
+      let L = p.H * 0.7;
+      const T = kt && kt.tails[0];
+      if (T) { const a = new THREE.Vector3(), b = new THREE.Vector3(); let s = 0; T.chain[0].getWorldPosition(a); for (const bone of [...T.chain.slice(1), T.end]) { bone.getWorldPosition(b); s += a.distanceTo(b); a.copy(b); } if (s > 0.1) L = s; }
+      return V(p.pos.x - Math.sin(p.facing) * L * 0.55, p.pos.y + p.H * 0.35 + L * 0.75, p.pos.z - Math.cos(p.facing) * L * 0.55);
+    }
+    camara(on) {
+      const ch = this.g.chase;
+      if (on) {
+        if (this.distAntes === undefined) { this.distAntes = ch.distTarget; this.pitchAntes = ch.pitch; }
+        ch.distTarget = this.p.cam.dist * 0.72;
+      } else if (this.distAntes !== undefined) { ch.distTarget = this.distAntes; ch.pitch = this.pitchAntes; this.distAntes = undefined; }
+    }
+    // giro suave hasta verla de tres cuartos por detrás, donde las cuatro colas se ven enteras
+    encuadrar(dt) {
+      const ch = this.g.chase, k = Math.min(1, dt * 3.5), want = this.p.facing + Math.PI + 0.75;
+      ch.yaw += Math.atan2(Math.sin(want - ch.yaw), Math.cos(want - ch.yaw)) * k;
+      ch.pitch = lerp(ch.pitch, 0.22, k);
     }
     enterWake() {
       this.lock(true);
       this.fur = { k: 0.2, col: 0xffffff, rain: true };
-      this.fuse = this.p.model.tailFuse = { rise: {}, conv: 0, spin: 0 };
-      this.woke = 0; this.orbe = null;
+      this.fuse = this.p.model.tailFuse = { rise: {}, conv: 0, spin: 0, dance: 0, clock: 0, helix: 0.5, core: null };
+      this.woke = 0;
+      this.amb = this.v2.ambience({ color: '#3a2a5a', alpha: 0.14, blend: 'multiply', exposure: 0.88, dur: 3.6, fin: 0.4, fout: 0.8 });
+      this.cintas = ESTACIONES.map(([, , col]) => this.track(cinta(this.g.scene, col)));
+      // brazos ligeramente abiertos, torso y cabeza acompañan
+      this.setBones((B, dt, t, fx) => {
+        const s = this.stageName, k = ease(this.stageK);
+        const abre = s === 'despertar' ? k : s === 'recuperacion' ? 1 - k : s === 'explosion' ? 1.4 : 1;
+        fx.rot(B.upper_arm_L, 0, 0, 1, 0.5 * abre); fx.rot(B.upper_arm_R, 0, 0, 1, -0.5 * abre);
+        fx.rot(B.chest, 1, 0, 0, s === 'convergencia' ? -0.12 * k : s === 'nucleo' ? -0.12 - 0.08 * k : s === 'explosion' ? 0.18 * (1 - k) : 0);
+        fx.rot(B.head, 1, 0, 0, s === 'convergencia' || s === 'nucleo' ? -0.15 : 0);
+      });
+      this.camara(true);
       this.sfx('shimmer');
     }
     estela(i, at, n = 1) {
@@ -224,40 +323,69 @@ function fusionColas(AuroraSkill) {
       if (i === 1 && Math.random() < 0.4) fx.flame(at.x, at.y, at.z, 0.5, 0.15);
       if (i === 3 && Math.random() < 0.25) fx.iceShard(at.x, at.y, at.z, 0.5);
     }
-    tickWake(dt, k) {
+    arcos(o = 1) {
       const tips = this.tips();
+      this.cintas.forEach((c, i) => { c.add(tips[i], 0.045 * o); c.opacidad(0.75 * o); });
+      return tips;
+    }
+    tickWake(dt, k) {
+      this.encuadrar(dt);
+      const tips = this.arcos(k);
       ESTACIONES.forEach(([color, , col], i) => {
         const u = ease(clamp(k * 4.6 - i, 0, 1)); // una cola tras otra
         this.fuse.rise[color] = u;
         if (u > 0.3) this.estela(i, tips[i], 1);
         if (u > 0.5 && this.woke === i) { this.woke++; this.vfx.orb(tips[i].clone(), { r: 0.28, color: col, life: 0.3 }); this.sfx('chime'); }
       });
-      this.fur.k = 0.25 + 0.45 * k;
+      this.fur.k = 0.25 + 0.3 * k;
       this.pose.dy = 0.08 * k;
     }
+    tickDance(dt, k) {
+      this.encuadrar(dt);
+      const F = this.fuse;
+      F.clock += dt; F.dance = ease(clamp(k * 3, 0, 1));
+      const tips = this.arcos(1);
+      tips.forEach((at, i) => this.estela(i, at, 2));
+      this.fur.k = 0.55 + 0.2 * k;
+      this.pose.dy = 0.08 + 0.08 * k;
+    }
+    enterConv() { this.core = this.punto(); this.orbe = this.track(nucleo(this.g.scene)); this.orbe.g.position.copy(this.core); this.orbe.update(0, 0); this.sfx('aurora'); }
+    // LAS CUATRO COLAS SE ENROSCAN: la hélice se cierra poco a poco sobre el punto de unión
     tickConv(dt, k) {
-      const p = this.p, e = ease(k), tips = this.tips(), F = this.fuse;
-      F.conv = e; F.spin += dt * (5 + 14 * e);
-      this.fur.k = 0.7 + 0.3 * e;
-      this.pose.dy = 0.08 + 0.22 * e; this.pose.sy = 1 - 0.08 * e;
-      // punto de unión: detrás y por encima de ella; las cuatro energías viajan hasta él
-      const core = V(p.pos.x - Math.sin(p.facing) * 0.55, p.pos.y + p.H * 1.25, p.pos.z - Math.cos(p.facing) * 0.55);
-      this.core = core;
-      ESTACIONES.forEach(([, , col], i) => {
-        const a = F.spin + i * TAU / 4, u = (this.t * 2.4 + i * 0.25) % 1, at = tips[i].clone().lerp(core, u), r = 0.35 * Math.sin(u * Math.PI);
-        at.x += Math.cos(a) * r; at.y += Math.sin(a) * r;
-        this.estela(i, at, 2);
-        if (Math.random() < dt * 14) this.vfx.bolt(tips[i], core, { color: col, life: 0.12, jag: 0.25 });
-      });
-      if (Math.random() < dt * 16) this.vfx.orb(core.clone(), { r: 0.12 + 0.4 * e, color: ESTACIONES[Math.floor(Math.random() * 4)][2], life: 0.18, opacity: 0.6 });
+      this.encuadrar(dt);
+      const F = this.fuse, e = ease(k);
+      F.clock += dt; F.dance = 1 - ease(clamp(k * 1.6, 0, 1));
+      F.spin += dt * (3 + 9 * e); F.helix = lerp(0.55, 0.05, e) * (this.p.H / 1.5); F.conv = ease(clamp(k * 1.5, 0, 1));
+      this.core = this.punto(); F.core = this.core;
+      this.orbe.g.position.copy(this.core); this.orbe.update(dt, 0.01 + 0.09 * ease(clamp((k - 0.6) / 0.4, 0, 1)));
+      const tips = this.arcos(1);
+      if (Math.random() < 0.3) { const i = Math.floor(Math.random() * 4); this.estela(i, tips[i], 1); }
+      if (Math.random() < dt * 3 * k) this.vfx.bolt(tips[Math.floor(Math.random() * 4)], this.core, { color: ESTACIONES[Math.floor(Math.random() * 4)][2], life: 0.12, jag: 0.25 });
+      this.fur.k = 0.55 - 0.3 * e;
+      this.pose.dy = 0.16 + 0.16 * e; this.pose.sy = 1 - 0.06 * e;
+    }
+    enterCore() {
+      this.vfx.orb(this.core.clone(), { r: 0.9, color: 0xffffff, life: 0.25, opacity: 0.8, grow: 2.5 });
+      for (const [, , col] of ESTACIONES) this.vfx.ring(this.core.x, this.core.y, this.core.z, { r0: 0.2, r1: 2.2 + Math.random(), dur: 0.35, color: col });
+      this.shake(0.2); this.sfx('chime');
+    }
+    tickCore(dt, k) {
+      this.encuadrar(dt);
+      const F = this.fuse;
+      F.spin += dt * 12; this.core = this.punto(); F.core = this.core;
+      this.orbe.g.position.copy(this.core); this.orbe.update(dt, 0.1 + 0.17 * ease(k) + 0.015 * Math.sin(this.t * 34));
+      this.arcos(1 - 0.5 * k);
+      this.pose.dy = 0.32; this.pose.sy = 0.94 - 0.05 * ease(k);
     }
     enterBlast() {
-      const d = this.def, p = this.p, c = p.pos.clone(), R = d.blastR, vfx = this.vfx;
+      const d = this.def, p = this.p, c = p.pos.clone(), R = d.blastR, vfx = this.vfx, frost = this.g.frost;
       const core = this.core || V(c.x, c.y + p.H, c.z);
-      this.shake(0.55);
+      this.orbe.kill();
+      this.shake(0.6);
       this.sfx('boom');
       this.sfx('aurora');
-      vfx.orb(core.clone(), { r: 1.3, color: 0xffffff, life: 0.35, opacity: 0.95, grow: 6 });
+      this.g.slowT = Math.max(this.g.slowT || 0, 0.08);
+      vfx.orb(core.clone(), { r: 1.3, color: 0xffffff, life: 0.3, opacity: 0.9, grow: 5 });
       // ONDA ÚNICA de cuatro colores entrelazados (cúpula que gira)
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
@@ -275,14 +403,8 @@ function fusionColas(AuroraSkill) {
       dome.position.set(c.x, c.y, c.z); dome.renderOrder = 7;
       dome.userData.temp = true;
       vfx.add(dome, 1.1, (it) => { const u = clamp(it.t / 1.1, 0, 1), r = 0.6 + (R - 0.6) * (1 - (1 - u) ** 3); dome.scale.set(r, r * 0.5, r); mat.uniforms.uT.value = it.t; mat.uniforms.uA.value = 1 - ease(clamp((u - 0.45) / 0.55, 0, 1)); });
-      ESTACIONES.forEach(([, , col], i) => {
-        vfx.ring(c.x, null, c.z, { r0: 0.4, r1: R * (1 - i * 0.12), dur: 0.55 + i * 0.12, color: col, opacity: 0.85 });
-        const hoop = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 6, 64), new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-        hoop.position.set(c.x, c.y + p.H * 0.6, c.z);
-        hoop.userData.temp = true;
-        vfx.add(hoop, 1.2, (it) => { const u = it.t / 1.2; hoop.scale.setScalar(0.5 + (R * 0.6) * ease(Math.min(1, u))); hoop.rotation.set(Math.PI / 2 + 0.55 * Math.sin(i * 1.7 + it.t * 3), i * TAU / 4 + it.t * 4, 0); hoop.material.opacity = 0.9 * (1 - u); });
-      });
-      // REMOLINO natural: pétalos, llamas, hojas y copos mezclados, en espiral hacia fuera
+      ESTACIONES.forEach(([, , col], i) => vfx.ring(c.x, null, c.z, { r0: 0.4, r1: R * (1 - i * 0.12), dur: 0.55 + i * 0.12, color: col, opacity: 0.85 }));
+      // REMOLINO natural: pétalos, destellos, hojas y copos mezclados, en espiral hacia fuera
       const n = navigator.maxTouchPoints > 0 ? 26 : 48, o = new THREE.Object3D(), tmpC = new THREE.Color();
       ESTACIONES.forEach(([, season], i) => {
         const inst = new THREE.InstancedMesh(GEOS[season](), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), n);
@@ -301,29 +423,51 @@ function fusionColas(AuroraSkill) {
           inst.instanceMatrix.needsUpdate = true;
         });
       });
-      for (let i = 0; i < 10; i++) { const a = i * TAU / 10, x = c.x + Math.cos(a) * R * 0.55, z = c.z + Math.sin(a) * R * 0.55; this.g.fx.iceShard(x, p.floorY(x, z, c.y + 1.5) + 0.3, z, 1.4); this.g.fx.flame(x, c.y + 0.3, z, 1.1, 0.3); }
-      // IMPACTO: una sola vez por enemigo, proporcional a su categoría
+      // IMPACTO: una sola vez por enemigo, proporcional a su categoría. A los congelados les estalla el hielo.
+      this.fracturas = 0;
       for (const t of this.combat.inCircle(c.x, c.z, R)) {
         const kind = rango(t), { dx, dz } = this.awayFrom(t, c.x, c.z);
-        this.hit(t, d.blast[kind]);
+        const root = t.group || (t.model && t.model.root);
+        const helado = !t.prop && !!frost && frost.isFrozen(root);
+        if (helado) {
+          this.fracturas++;
+          frost.break(root);
+          fragmentos(vfx, V(t.pos.x, t.pos.y + 0.8, t.pos.z), navigator.maxTouchPoints > 0 ? 18 : 34);
+          vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.2, r1: 2.4, dur: 0.4, color: 0xd8f4ff });
+          this.sfx('snap');
+        }
+        this.hit(t, Math.round(d.blast[kind] * (helado ? d.frozenMul : 1)));
         if (t.prop || t.dead) continue;
-        this.combat.push(t, dx, dz, kind === 'soldado' ? 9 : 5);
+        this.combat.push(t, dx, dz, kind === 'soldado' ? 11 : 5);
         this.vfx.orb(V(t.pos.x, t.pos.y + 1, t.pos.z), { r: 0.7, color: 0xfff0d0, life: 0.3 });
         if (kind !== 'jefe') retener(this.combat, t, kind === 'soldado' ? 0.9 : 0.55, { lift: kind === 'soldado' ? 0.8 : 0.35, giro: kind === 'soldado' ? 5 : 0 });
       }
     }
     tickBlast(dt, k) {
       const F = this.fuse;
-      F.spin += dt * 8 * (1 - k); F.conv = 1 - ease(k);
-      for (const [color] of ESTACIONES) F.rise[color] = 1 - ease(k);
-      this.pose.dy = 0.3 * (1 - k); this.pose.sy = lerp(1.1, 1, k);
-      this.fur.k = 1 - 0.6 * k;
-      if (k >= 1) this.soltar();
+      F.spin += dt * 8 * (1 - k); F.conv = 1 - ease(k); F.helix = 0.05 + 0.8 * ease(k);
+      this.arcos(0.5 * (1 - k));
+      this.pose.dy = 0.32 * (1 - k); this.pose.sy = lerp(1.1, 1, k);
+      this.fur.k = 1 - 0.5 * k;
     }
-    tickCall(dt, k) { this.soltar(); this.fur.k = 0.4; return super.tickCall(dt, k); }
-    tickZone(dt) { if (this.fur) this.fur.k = Math.max(0, this.fur.k - dt * 0.14); return super.tickZone(dt); }
+    // las colas se separan y recuperan su forma, una detrás de otra
+    tickBack(dt, k) {
+      const F = this.fuse;
+      F.conv = 0; F.core = null; F.dance = 0.35 * Math.sin(k * Math.PI);
+      F.clock += dt;
+      ESTACIONES.forEach(([color], i) => { F.rise[color] = 1 - ease(clamp(k * 1.6 - i * 0.2, 0, 1)); });
+      this.cintas.forEach((c) => c.opacidad(0));
+      const tips = this.tips();
+      if (Math.random() < 1 - k) { const i = Math.floor(Math.random() * 4); this.estela(i, tips[i], 1); }
+      this.fur.k = 0.5 * (1 - k);
+      if (k > 0.5) { this.camara(false); this.lock(false); }
+    }
     soltar() { if (this.fuse && this.p.model.tailFuse === this.fuse) this.p.model.tailFuse = null; }
-    cleanup() { this.soltar(); if (super.cleanup) super.cleanup(); }
+    cleanup() {
+      this.soltar(); this.camara(false);
+      this.pose.dy = 0; this.pose.sy = 1;
+      if (this.amb && this.amb.kill) this.amb.kill();
+    }
   };
 }
 
@@ -832,5 +976,5 @@ export class LeafWardSkill extends Skill {
 }
 
 export function especiales(S, base) {
-  return { blinkonda: blinkOnda(base.BlinkSkill), fusion: fusionColas(base.AuroraSkill), atrapacola: atrapaCola(base.Skill), vueloarena: vueloArena(base.FlightSkill) };
+  return { blinkonda: blinkOnda(base.BlinkSkill), fusion: fusionColas(base.Skill), atrapacola: atrapaCola(base.Skill), vueloarena: vueloArena(base.FlightSkill) };
 }

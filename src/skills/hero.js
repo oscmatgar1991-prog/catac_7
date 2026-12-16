@@ -1,3 +1,4 @@
+import { TrenzasSkill, Trenza } from './trenzas.js';
 import { especiales, LeafWardSkill, leafDome } from './especiales.js';
 import { OjoDesierto } from './ojodesierto.js';
 import * as THREE from 'three';
@@ -1466,7 +1467,7 @@ Object.defineProperties(TailSkill.prototype, Object.getOwnPropertyDescriptors(Sw
 Object.defineProperties(TongueSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, ...ANIMESP_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
 Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill, AuroraSkill: SKILLS.aurora, FlightSkill: SKILLS.ears, Skill }));
-Object.assign(SKILLS, { leafward: LeafWardSkill }); // variantes de doble clic (skills/especiales.js)
+Object.assign(SKILLS, { leafward: LeafWardSkill, trenzas: TrenzasSkill }); // variantes de doble clic (skills/especiales.js)
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */
@@ -1546,6 +1547,7 @@ export class HeroSkills {
         add(ice, () => ice.geometry.dispose());
         if (g.frost) { const sh = new THREE.Mesh(g.frost.sGeo, g.frost.sMat); add(sh); const cr = new THREE.Mesh(g.frost.cGeo, g.frost.cMat); add(cr); bodyPass(() => g.frost.mat); }
       }
+      if (id === 'voya') { const tr = new Trenza(g.scene); tr.goal.forEach((v, i) => v.copy(p.pos).add(V(0, i * 0.03, 0))); tr.seguir(1); tr.dibujar(0); temps.push(() => tr.dispose()); }
       if (id === 'kairo') { const d = cometDisc(g.scene); d.set(p.pos, 1, 1, 0); temps.push(() => d.dispose()); }
       if (id === 'jago') {
         const rock = propModel('roca');
@@ -1659,7 +1661,7 @@ export class HeroSkills {
   // DOBLE CLIC: foto de lo que hay en marcha y vuelta atrás (retira solo lo lanzado después de la foto)
   mark() { return { set: new Set([this.cur, ...this.bg].filter(Boolean)), cur: this.cur }; }
   rollback(m) {
-    for (const s of [this.cur, ...this.bg]) if (s && !m.set.has(s)) s.dispose();
+    for (const s of [this.cur, ...this.bg]) if (s && !m.set.has(s)) { if (s.undo) s.undo(); s.dispose(); }
     this.bg = this.bg.filter((s) => m.set.has(s));
     this.cur = this.cur && m.set.has(this.cur) ? this.cur : null;
     const i = this.bg.indexOf(m.cur);
