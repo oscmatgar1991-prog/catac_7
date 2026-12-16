@@ -113,7 +113,16 @@ function clamp01(v, N) {
 /* ------------------------------------------------------------------ */
 /*  Selección aleatoria de puntos de rescate                           */
 /* ------------------------------------------------------------------ */
-const PEOPLE = ['hombre', 'mujer', 'nino', 'anciano', 'abuela', 'bombero', 'nina_rizos', 'nino_rojo', 'nina_cyber'];
+const PEOPLE = ['hombre', 'mujer', 'nino', 'nina', 'anciano', 'abuela', 'bombero', 'nina_rizos', 'nino_rojo', 'nina_cyber'];
+// Ningún personaje se repite en un mundo mientras haya modelos sin usar. Los mundos con más de 10 personas solo repiten
+// a estos (nunca a la abuela ni al abuelo de la silla de ruedas).
+const PEOPLE_REPEAT = ['bombero', 'hombre', 'mujer', 'nino_rojo'];
+export function peopleKinds(n, rng) {
+  const out = shuffle(PEOPLE.slice(), rng).slice(0, n);
+  const extra = shuffle(PEOPLE_REPEAT.slice(), rng);
+  for (let i = 0; out.length < n; i++) out.push(extra[i % extra.length]);
+  return out;
+}
 const ANIMALS = ['perro', 'gato', 'ciervo'];
 const NEW_ANIMALS = ['collie', 'zorro', 'lince']; // Perro (border collie), Fox y Lince pequeño
 // Animales de cada mundo (todos con modelo 3D): se reparten según el entorno y se mezclan en cada misión.
@@ -196,7 +205,7 @@ export function generateRescues(world, params) {
   const animalPool = shuffle((WORLD_ANIMALS[world.sc && world.sc.id] || ANY_ANIMALS).slice(), rng);
   const animalKinds = Array(nAnimals).fill(0).map((_, i) => animalPool[i % animalPool.length]);
   // las PERSONAS se colocan primero: su número es exacto aunque algún animal no encontrara sitio
-  const kinds = [...Array(count - nAnimals).fill(0).map((_, i) => PEOPLE[(i + Math.floor(rng.next() * PEOPLE.length)) % PEOPLE.length]), ...animalKinds];
+  const kinds = [...peopleKinds(count - nAnimals, rng), ...animalKinds];
 
   const chosen = [];
   let sep = minSep;

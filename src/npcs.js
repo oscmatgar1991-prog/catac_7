@@ -30,6 +30,7 @@ export const VICTIM_KINDS = {
   hombre: { label: 'Hombre', animal: false, scale: 1.25, icon: '👨' },
   mujer: { label: 'Mujer', animal: false, scale: 1.2, icon: '👩' },
   nino: { label: 'Niño', animal: false, scale: 0.95, icon: '👧' },
+  nina: { label: 'Niña', animal: false, scale: 0.95, icon: '👧' },
   anciano: { label: 'Anciano', animal: false, scale: 1.15, icon: '👴' },
   // rescatables nuevos con modelo 3D propio
   abuela: { label: 'Abuela', animal: false, scale: 1, icon: '👵' },
@@ -291,7 +292,8 @@ const GLB_ANIMALS = {
 const GLB_PEOPLE = {
   hombre: [{ file: 'props/espeleologo_anim.glb', bones: 'persona', h: 1.75 }],  // CHARACTER: espeleólogo (sustituye al hombre hecho con piezas)
   mujer: [{ file: 'props/mujer_anim.glb', bones: 'persona_falda', h: 1.65 }],        // CHARACTER: sustituye a la mujer hecha con piezas
-  nino: [{ file: 'props/nino_rig.glb', h: 1.1, rig: true }, { file: 'props/nina_rig.glb', h: 1.1, rig: true }],
+  nino: [{ file: 'props/nino_rig.glb', h: 1.1, rig: true }],
+  nina: [{ file: 'props/nina_rig.glb', h: 1.1, rig: true }],
   anciano: [{ file: 'props/silla_rig.glb', h: 1.35, seated: true, rig: true }],
   abuela: [{ file: 'props/abuela_rig.glb', h: 1.5, rig: true }],
   bombero: [{ file: 'props/bombero_rig.glb', h: 1.75, rig: true }],
@@ -473,7 +475,7 @@ function animateGLB(p, mode, t, dt) {
 export function createVictim(kind, seed = 1) {
   const info = VICTIM_KINDS[kind];
   const gp = GLB_PEOPLE[kind] ? glbPerson(kind, seed) : null; // si el modelo no ha cargado, se usa el de piezas de antes
-  const parts = GLB_ANIMALS[kind] ? (glbAnimal(kind, seed) || (kind.startsWith('gato') ? cat(seed) : dog(seed))) : gp ? gp : kind === 'ciervo' ? deer(seed) : kind === 'abuela' || kind === 'bombero' ? human(kind === 'abuela' ? 'anciano' : 'hombre', seed) : kind === 'nina_rizos' || kind === 'nino_rojo' || kind === 'nina_cyber' ? human('nino', seed) : kind === 'perro' ? dog(seed) : kind === 'gato' ? cat(seed) : kind === 'ciervo' ? deer(seed) : human(kind, seed);
+  const parts = GLB_ANIMALS[kind] ? (glbAnimal(kind, seed) || (kind.startsWith('gato') ? cat(seed) : dog(seed))) : gp ? gp : kind === 'ciervo' ? deer(seed) : kind === 'abuela' || kind === 'bombero' ? human(kind === 'abuela' ? 'anciano' : 'hombre', seed) : kind === 'nina' || kind === 'nina_rizos' || kind === 'nino_rojo' || kind === 'nina_cyber' ? human('nino', seed) : kind === 'perro' ? dog(seed) : kind === 'gato' ? cat(seed) : kind === 'ciervo' ? deer(seed) : human(kind, seed);
   const root = new THREE.Group();
   root.add(parts.root);
   parts.root.scale.setScalar(parts.glb && parts.h ? 1 : info.scale); // los modelos 3D ya vienen a su altura
