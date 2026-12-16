@@ -1064,6 +1064,7 @@ export class AuroraSkill extends Skill {
     }
     const spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.16, 1, 5), new THREE.MeshStandardMaterial({ color: 0xd8f4ff, emissive: 0x2a86c0, roughness: 0.15, transparent: true, opacity: 0.9 }), 42);
     const o = new THREE.Object3D(), c0 = p.pos.clone();
+    spikes.userData.temp = true;
     this.vfx.add(spikes, 1.7, (it) => {
       for (let i = 0; i < 42; i++) {
         const a = i * 2.39996, r = 1.2 + (d.radius - 1.4) * ((i % 7) / 6), born = (r / d.radius) * 0.4, u = clamp((it.t - born) / 0.18, 0, 1) * (1 - clamp((it.t - 1.2) / 0.5, 0, 1));

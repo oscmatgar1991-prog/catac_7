@@ -21,6 +21,7 @@ export function retener(combat, t, secs, { lift = 0.9, giro = 0, onUpdate, onRel
   const h = {
     life: secs,
     update(dt) {
+      if (done) return; // ya soltado: no volver a levantarlo
       if (t.dead) { this.life = 0; return; }
       age += dt;
       const up = ease(clamp(age / 0.45, 0, 1)), down = ease(clamp((secs - age) / 0.25, 0, 1));
@@ -124,6 +125,7 @@ function blinkOnda(BlinkSkill) {
       });
       const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.12, 1, 64, 1, true), mat);
       wall.position.set(c.x, c.y + 0.7, c.z); wall.renderOrder = 6;
+      wall.userData.temp = true;
       this.vfx.add(wall, d.waveT + 0.25, (it) => {
         const u = clamp(it.t / d.waveT, 0, 1), r = 0.6 + (d.waveR - 0.6) * (1 - (1 - u) * (1 - u));
         wall.scale.set(r, 1.2 * (1 - 0.6 * u), r); wall.position.y = c.y + wall.scale.y * 0.5;
@@ -267,11 +269,13 @@ function fusionColas(AuroraSkill) {
       });
       const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20, 0, TAU, 0, Math.PI / 2), mat);
       dome.position.set(c.x, c.y, c.z); dome.renderOrder = 7;
+      dome.userData.temp = true;
       vfx.add(dome, 1.1, (it) => { const u = clamp(it.t / 1.1, 0, 1), r = 0.6 + (R - 0.6) * (1 - (1 - u) ** 3); dome.scale.set(r, r * 0.5, r); mat.uniforms.uT.value = it.t; mat.uniforms.uA.value = 1 - ease(clamp((u - 0.45) / 0.55, 0, 1)); });
       ESTACIONES.forEach(([, , col], i) => {
         vfx.ring(c.x, null, c.z, { r0: 0.4, r1: R * (1 - i * 0.12), dur: 0.55 + i * 0.12, color: col, opacity: 0.85 });
         const hoop = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 6, 64), new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
         hoop.position.set(c.x, c.y + p.H * 0.6, c.z);
+        hoop.userData.temp = true;
         vfx.add(hoop, 1.2, (it) => { const u = it.t / 1.2; hoop.scale.setScalar(0.5 + (R * 0.6) * ease(Math.min(1, u))); hoop.rotation.set(Math.PI / 2 + 0.55 * Math.sin(i * 1.7 + it.t * 3), i * TAU / 4 + it.t * 4, 0); hoop.material.opacity = 0.9 * (1 - u); });
       });
       // REMOLINO natural: pétalos, llamas, hojas y copos mezclados, en espiral hacia fuera
@@ -281,6 +285,7 @@ function fusionColas(AuroraSkill) {
         const P = Array.from({ length: n }, (_, j) => ({ a: rnd(0, TAU), r: rnd(0.25, 1), y: rnd(0, 1), s: rnd(0.14, 0.3), w: rnd(3, 6), h: rnd(0.4, 3.2), j }));
         P.forEach((q, j) => inst.setColorAt(j, tmpC.setHex(COLORS[season][j % 4])));
         inst.frustumCulled = false;
+        inst.userData.temp = true;
         vfx.add(inst, 2.0, (it) => {
           const u = it.t / 2;
           for (const q of P) {
@@ -549,16 +554,19 @@ function vueloArena(FlightSkill) {
       });
       const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.18, 1, 64, 1, true), mat);
       wall.position.set(c.x, c.y, c.z); wall.renderOrder = 6;
+      wall.userData.temp = true;
       vfx.add(wall, 0.85, (it) => { const u = clamp(it.t / 0.7, 0, 1), r = 0.6 + (R - 0.6) * (1 - (1 - u) * (1 - u)), h = 1.9 * (1 - 0.6 * u); wall.scale.set(r, h, r); wall.position.y = c.y + h * 0.5; mat.uniforms.uT.value = it.t; mat.uniforms.uA.value = 1 - ease(clamp((it.t - 0.4) / 0.45, 0, 1)); });
       // calima: cúpula tenue que ondula (simula la distorsión del aire caliente)
       const haze = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
       haze.position.copy(c);
+      haze.userData.temp = true;
       vfx.add(haze, 0.9, (it) => { const u = it.t / 0.9, r = 0.5 + R * 0.8 * ease(Math.min(1, u)); haze.scale.set(r * (1 + 0.04 * Math.sin(it.t * 40)), r * 0.35 * (1 + 0.15 * Math.sin(it.t * 31)), r * (1 + 0.04 * Math.cos(it.t * 37))); haze.material.opacity = 0.2 * (1 - u); });
       for (let i = 0; i < 3; i++) vfx.ring(c.x, null, c.z, { r0: 0.3, r1: R * (1 - i * 0.22), dur: 0.45 + i * 0.12, color: [0xffe8b0, 0xd8a050, 0xfff6d8][i], opacity: 0.8 });
       // PIEDRECILLAS que saltan y vuelven a caer
       const N = 34, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.95, flatShading: true }), N), o = new THREE.Object3D();
       const P = Array.from({ length: N }, () => ({ a: rnd(0, TAU), v: rnd(3, R * 1.3), up: rnd(3, 7), s: rnd(0.07, 0.2), w: rnd(4, 12) }));
       rocks.frustumCulled = false;
+      rocks.userData.temp = true;
       vfx.add(rocks, 1.3, (it) => {
         P.forEach((q, i) => {
           const t = it.t, air = Math.min(t, q.up / 9), y = Math.max(0.05, q.up * t - 9 * t * t);

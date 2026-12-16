@@ -55,6 +55,8 @@ export class Vfx {
     if (!it || it.dead) return;
     it.dead = true;
     this.group.remove(it.obj);
+    // efectos de un solo uso (userData.temp): liberan también su geometría y material en la GPU
+    if (it.obj.userData.temp) it.obj.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     it.obj.traverse((o) => { if (o.material && o.material.dispose && o.userData.own) o.material.dispose(); });
   }
   update(dt) {
@@ -179,6 +181,7 @@ export class Vfx {
     const grp = new THREE.Group();
     grp.add(l1, l2);
     l1.userData.own = l2.userData.own = true;
+    grp.userData.temp = true; // geometría propia de cada rayo: se libera al apagarse
     return this.add(grp, life, (it) => { const k = 1 - it.t / life; l1.material.opacity = k; l2.material.opacity = k * 0.9; });
   }
 
