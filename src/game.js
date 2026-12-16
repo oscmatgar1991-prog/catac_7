@@ -309,7 +309,7 @@ export class Game {
     const set = HERO_SKILLS[this.hero.id] || {};
     for (const a of this.abilities) { // segunda habilidad de cada botón (solo para pintarla): agrupada o de doble pulsación ya existente
       const k = a.alt ? a.alt.key : a.id === 'power' ? (SPEED_DOUBLE[this.hero.id] || {}).double : ((set[a.key] || {}).doubleTap || {}).double;
-      if (k && set[k]) a.dbl = { key: k, name: set[k].name };
+      if (k && set[k]) a.dbl = { key: k, name: set[k].name, variant: !!((set[a.key] || {}).doubleTap || {}).variant };
     }
     this.actT = {}; this.actMax = {}; this._wasAct = [];
     for (const id of Save.items) {
@@ -367,6 +367,7 @@ export class Game {
     if (!a) return false;
     if (a.hs && this.skills.canRecast(a.key)) return this.skills.recast(a.key); // la 2.ª pulsación vale aunque el poder guíe al héroe (picado de Ámbar)
     if (a.alt && this.skills.canRecast(a.alt.key)) return this.skills.recast(a.alt.key);
+    if (a.dbl && a.dbl.variant && this.skills.canRecast(a.dbl.key)) return this.skills.recast(a.dbl.key);
     // segunda pulsación (Fata Morgana, aterrizar, salir de la roca); colgado de la cola o la lengua sí se puede
     // lanzar la otra herramienta (encadenar balanceos)
     if (this.player.scripted && !(a.hs && this.skills.swinging)) return false;
@@ -424,7 +425,13 @@ export class Game {
     const tap = !this._tapBypass && this.hero && a.hs && (HERO_SKILLS[this.hero.id] || {})[a.key] && HERO_SKILLS[this.hero.id][a.key].doubleTap;
     if (tap && !(a.hs && this.skills.canRecast(a.key))) {
       const P = this.tapPending, now = performance.now();
-      if (P && P.a === a && now - P.t <= tap.window * 1000) { this.tapPending = null; return this.fireDouble(tap.double); }
+      if (P && P.a === a && now - P.t <= tap.window * 1000) {
+        this.tapPending = null;
+        if (!tap.variant) return this.fireDouble(tap.double);
+        // VARIANTE de la misma habilidad: mismo coste de energía, misma casilla y misma recarga
+        this._forced = { ...a, key: tap.double, dbl: null }; this._tapBypass = true;
+        try { return this.useAbility(); } finally { this._forced = null; this._tapBypass = false; }
+      }
       this.tapPending = { a, t: now, win: tap.window };
       ui.tapWait(this.abIndex);
       return true;
@@ -2348,7 +2355,7 @@ export class Game {
       if (gg) ui.setGauge(gg);
       else ui.setWater(world.waterY, 8, this.victims);
       ui.setCarry(player.carrying, player.capacity);
-      const act = this.abilities.map((ab) => Math.max(this.abilityActive(ab), ab.alt ? this.abilityActive(ab.alt) : 0));
+      const act = this.abilities.map((ab) => Math.max(this.abilityActive(ab), ab.alt ? this.abilityActive(ab.alt) : 0, ab.dbl && ab.dbl.variant ? this.abilityActive({ ...ab, key: ab.dbl.key }) : 0));
       ui.setAbilityStates(this.abilities.map((ab) => ({
         noen: !ab.tool && ab.role !== 'arma' && this.energy.cost(this.hero.id, ab.key || 'power', ab.role) > this.energy.v, // agotada: falta energía
         altCd: !!ab.dbl && (this.toolCd['hs:' + ab.dbl.key] || 0) > 0,

@@ -926,7 +926,7 @@ export class BossBase {
   syncTransform() {
     const gy = this.groundY(this.pos.x, this.pos.z) + this.flyHeight - (this.riseY || 0); // riseY: entrada desde abajo (arena de Apocalia)
     if (this.rigVivo) { this.tintMats(); return; } // la posición y la postura las pone el rig (updateAnim)
-    this.model.root.position.set(this.pos.x, gy, this.pos.z);
+    this.model.root.position.set(this.pos.x, gy + (this.liftY || 0), this.pos.z); // liftY: retenido por una burbuja o una cola
     this.model.root.rotation.y = this.facing;
     // REACCIÓN AL IMPACTO (skills/impactfx.js): retrocede en la dirección del golpe y se echa hacia atrás un instante
     const pk = this.punch > 0 ? this.punch * this.punch : 0;

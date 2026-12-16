@@ -73,6 +73,7 @@ export function abilityIcon(hero, role, color = '#7ad0ff') {
 
 // distintivo de la SEGUNDA habilidad de un botón (la del doble clic)
 const MINI = {
+  blinkonda: '<circle cx="24" cy="24" r="17" fill="#8ad8ff" fill-opacity=".35" stroke="#e8fbff" stroke-width="4"/><circle cx="17" cy="17" r="4" fill="#fff"/>',
   penumbra: '<path d="M31 8A18 18 0 1 0 40 36A14 14 0 0 1 31 8Z" fill="#cfd8ff"/>',
   skill: '<g fill="#ff8ac8"><circle cx="24" cy="11" r="8"/><circle cx="37" cy="21" r="8"/><circle cx="32" cy="36" r="8"/><circle cx="16" cy="36" r="8"/><circle cx="11" cy="21" r="8"/></g><circle cx="24" cy="25" r="7" fill="#ffe27a"/>',
   slide: '<g fill="none" stroke-width="6"><path d="M4 38A20 20 0 0 1 44 38" stroke="#ff5a6a"/><path d="M10 38A14 14 0 0 1 38 38" stroke="#ffd24a"/><path d="M16 38A8 8 0 0 1 32 38" stroke="#4ac8ff"/></g>',

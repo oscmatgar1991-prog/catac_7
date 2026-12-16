@@ -244,6 +244,15 @@ export const HERO_SKILLS = {
       trailTime: 3.6, trailWidth: 2.0,
       trailSlowF: 0.5, trailSlowT: 1.6, trailForce: 4,
       minClear: 0.6,                // holgura al buscar un destino libre
+      // DOBLE CLIC: el mismo Blink seguido de una onda hidráulica que encierra a los enemigos en burbujas
+      doubleTap: { window: 0.25, double: 'blinkonda', variant: true },
+    },
+    blinkonda: {
+      id: 'blinkonda', name: 'Blink + Onda Hidráulica', icon: '🫧', cd: 2.5,
+      vanishT: 0.2, travelT: 0.12, appearT: 0.3, recover: 0.2, distance: 9.5,
+      trailTime: 3.6, trailWidth: 2.0, trailSlowF: 0.5, trailSlowT: 1.6, trailForce: 4, minClear: 0.6,
+      chargeT: 0.3, waveT: 0.65, waveR: 8.5,
+      damage: { soldado: 8, capitan: 9, jefe: 10 }, hold: { soldado: 3.4, capitan: 2.4, jefe: 1.5 },
     },
     // TSUNAMI: una ola enorme se forma detrás de la Nutria y arrasa hacia delante
     tsunami: {

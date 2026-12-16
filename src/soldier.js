@@ -109,7 +109,20 @@ export class Soldier {
     return best;
   }
 
+  // RETENIDO (burbuja, cola): no decide ni ataca; sus extremidades se agitan mientras cuelga
+  heldUpdate(dt) {
+    this.t += dt; this.state = 'move'; this.stateT = 0; this.atkCd = Math.max(this.atkCd || 0, 0.8);
+    tickStatus(this.st, dt);
+    this.pos.y = terrainH(this.pos.x, this.pos.z);
+    this.speed = this.cat.speed * 1.1;
+    this.facing += (this.liftSpin ? 0.6 : 0) * dt;
+    this.group.position.copy(this.pos); this.group.position.y += this.liftY || 0;
+    this.group.rotation.set(0, this.facing, Math.sin(this.t * 7) * 0.18);
+    this.punch = Math.max(0, (this.punch || 0) - dt * 6);
+    this.animate(dt * 1.6);
+  }
   update(dt) {
+    if (this.group.rotation.z) this.group.rotation.z = 0;
     if (this.dead) return;
     this.t += dt; this.stateT += dt;
     tickStatus(this.st, dt);
