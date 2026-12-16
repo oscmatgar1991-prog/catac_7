@@ -385,6 +385,9 @@ HERO_SKILLS.halley.vueloarena = {
   gatherT: 0.34, strikeT: 0.13, settleT: 0.45, blastR: 8, blast: { soldado: 20, capitan: 16, jefe: 14 },
 };
 
+// KYRA · ESCUDO (1 clic): vórtice de hojas otoñales que la protege (2 clics: Escudo de Primavera)
+HERO_SKILLS.kyra.leafward = { id: 'leafward', name: 'Vórtice Otoñal', icon: '🍂', cd: 12, ownShield: true, radius: 2.1, rise: 0.5, leave: 1.2 };
+
 // KYRA · doble clic en Especial: la misma Congelación precedida por la FUSIÓN de las cuatro colas
 HERO_SKILLS.kyra.fusion = {
   ...HERO_SKILLS.kyra.aurora, id: 'fusion', name: 'Fusión de las Cuatro Estaciones', icon: '🌈', doubleTap: undefined,
@@ -424,7 +427,7 @@ export const BUTTON_TIMES = {
 export const POWER_BUFF = 1.25;
 // DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
 // 2 rápidas = habilidad extra. Dona: cola muelle · Voya: puños telescópicos (claves de HERO_SKILLS).
-export const SPEED_DOUBLE = { lira: { window: 0.25, double: 'spring' }, voya: { window: 0.25, double: 'fists' }, kyra: { window: 0.25, double: 'slide' } };
+export const SPEED_DOUBLE = { lira: { window: 0.25, double: 'spring' }, voya: { window: 0.25, double: 'fists' } };
 // HABILIDADES AGRUPADAS: dos habilidades de la misma categoría comparten botón (1 clic = la 1.ª · 2 clics = la 2.ª)
 export const PAIR_WINDOW = 0.25; // s que se espera la segunda pulsación
 
@@ -436,7 +439,7 @@ export const HERO_BUTTONS = {
   kairo: [['lava', 'poder'], ['geyser', 'escudo'], ['hammer', 'arma'], ['skill', 'especial']],
   halley: [['skill', 'poder'], ['mirage', 'escudo'], ['spear', 'arma'], ['ears', 'especial']],
   nilo: [['tsunami', 'poder'], ['maelstrom', 'escudo'], ['boomerang', 'arma'], ['skill', 'especial']],
-  kyra: [['special', 'poder'], ['solstice', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']],
+  kyra: [['slide', 'poder'], ['solstice', 'poder'], ['leafward', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']],
   lira: [['blood', 'poder'], ['umbra', 'escudo'], ['penumbra', 'escudo'], ['scythe', 'arma'], ['vision', 'especial']],
   ambar: [['storm', 'poder'], ['overload', 'escudo'], ['disc', 'arma'], ['fusion', 'especial']],
   voya: [['rift', 'poder'], ['regen', 'escudo'], ['staff', 'arma'], ['saturn', 'especial']], // el Anillo Astral y la Órbita de Saturno siguen definidos arriba

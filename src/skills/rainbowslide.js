@@ -128,6 +128,34 @@ function makeBoard(scene, H) {
   return { root, mesh, mat, L, W, dispose() { scene.remove(root); geo.dispose(); mat.dispose(); } };
 }
 
+// LLUVIA DE PRIMAVERA que acompaña al tobogán: gotas finas y pétalos a su alrededor (solo visual)
+function makeRain(scene) {
+  const N = navigator.maxTouchPoints > 0 ? 70 : 150, o = new THREE.Object3D(), col = new THREE.Color();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false });
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, N);
+  const P = Array.from({ length: N }, (_, i) => {
+    const petal = i % 6 === 0;
+    mesh.setColorAt(i, col.setHex(petal ? [0xff9ad0, 0xffc0e0, 0xfff0f6][i % 3] : 0x6ab8ff));
+    return { petal, x: (Math.random() - 0.5) * 11, z: (Math.random() - 0.5) * 11, y: Math.random() * 5.5, v: petal ? 1.2 + Math.random() : 8 + Math.random() * 4 };
+  });
+  mesh.frustumCulled = false; scene.add(mesh);
+  return {
+    mesh,
+    update(dt, c, k, t) {
+      P.forEach((q, i) => {
+        q.y -= q.v * dt; if (q.y < 0) q.y += 5.5;
+        const sway = q.petal ? Math.sin(t * 3 + i) * 0.35 : 0;
+        o.position.set(c.x + q.x + sway, c.y + q.y, c.z + q.z);
+        if (q.petal) { o.rotation.set(t * 2 + i, i, t + i); o.scale.set(0.12 * k + 1e-4, 0.015, 0.09 * k + 1e-4); }
+        else { o.rotation.set(0, 0, 0); o.scale.set(0.022 * k + 1e-4, 0.4, 0.022 * k + 1e-4); }
+        o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true; mat.opacity = 0.75 * k;
+    },
+    dispose() { scene.remove(mesh); mesh.geometry.dispose(); mat.dispose(); mesh.dispose(); },
+  };
+}
+
 export class RainbowSlideSkill extends Skill {
   static background = true; // el jugador sigue controlando a Kyra (dirección, salto) y puede usar otros poderes
   begin() {
@@ -146,13 +174,14 @@ export class RainbowSlideSkill extends Skill {
     this.camD = this.g.chase.distTarget;
     this.ribbon = makeRibbon(g.scene);
     this.board = makeBoard(g.scene, p.H || 1.6);
+    this.rain = makeRain(g.scene); this.rainK = 0;
     this.formT = 0; this.dissolve = -1; this.boardOn = true;
     // altura del tobillo sobre la planta (reposo): la tabla se coloca bajo los tobillos reales de cada fotograma
     const bn = p.model.bones || {};
     this.feet = bn.foot_L && bn.foot_R ? [bn.foot_L, bn.foot_R] : null;
     if (this.feet) { p.model.root.updateMatrixWorld(true); this.ankle = clamp(this.feet[0].getWorldPosition(new THREE.Vector3()).y - p.model.root.position.y, 0.02, 0.4); }
     this.board.mesh.onBeforeRender = () => this.placeBoard();
-    this.track({ kill: () => { this.ribbon.dispose(); this.board.dispose(); if (this.p.model) { this.p.model.skate = 0; this.p.model.surf = 0; } } });
+    this.track({ kill: () => { this.ribbon.dispose(); this.board.dispose(); this.rain.dispose(); if (this.p.model) { this.p.model.skate = 0; this.p.model.surf = 0; } } });
     this.start();
     return true;
   }
@@ -196,6 +225,7 @@ export class RainbowSlideSkill extends Skill {
     if (p.grounded && !p.fly && !p.swimming) { p.vy = 3.4; p.grounded = false; p.support = null; }
   }
   endTick(dt) {
+    this.rainK = Math.max(0, this.rainK - dt * 1.1); this.rain.update(dt, this.p.pos, this.rainK, this.t); // escampa
     if (this.dissolve < 0) return;
     this.dissolve += dt / 0.45;
     const a = clamp(1 - this.dissolve, 0, 1);
@@ -270,6 +300,7 @@ export class RainbowSlideSkill extends Skill {
     this.stance = lerp(this.stance, w, 1 - Math.exp(-8 * dt));
     if (m) { m.skate = Math.max(m.skate || 0, 0.9 * this.stance); m.surf = this.stance; } // sobre la tabla: sin zancadas
     this.formT += dt;
+    this.rainK = Math.min(1, this.rainK + dt * 2); this.rain.update(dt, p.pos, this.rainK, this.t);
     // giro: velocidad angular suavizada → inclinación hacia la curva
     const dYaw = Math.atan2(Math.sin(p.facing - this.lastYaw), Math.cos(p.facing - this.lastYaw));
     this.lastYaw = p.facing;

@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { mkSplashFront } from '../eventos.js';
 import { GEOS, COLORS } from '../characters/kyratails.js';
 import { V, ease, clamp, lerp } from './base.js';
+import { Skill } from './base.js';
+import { LeafStorm } from './magicfx.js';
+import { BUTTON_TIMES } from './config.js';
 import { Audio3D as audio } from '../audio.js';
 import { ui } from '../ui.js';
 
@@ -589,6 +592,70 @@ function vueloArena(FlightSkill) {
       }
     }
   };
+}
+
+/* ---------- KYRA · ESCUDO: VÓRTICE DE HOJAS OTOÑALES ----------
+   Las hojas suben desde el suelo y giran a su alrededor (ella se mueve libre). Al recibir un golpe o un proyectil se
+   compactan un instante en una barrera, estallan y vuelven al remolino. Al acabar se van en espiral ascendente. */
+export class LeafWardSkill extends Skill {
+  static background = true;
+  begin() { this.start(); return true; }
+  build() {
+    const d = this.def;
+    return [
+      { name: 'alzar', dur: d.rise, enter: this.enterRise, tick: (dt, k) => this.girar(dt, 0.6 + (d.radius - 0.6) * ease(k), 0.4 + 2.2 * ease(k), ease(k), 0) },
+      { name: 'escudo', dur: Math.max(0.5, BUTTON_TIMES.escudo.act - d.rise), tick: (dt) => this.girar(dt, d.radius, 2.6, 1, 0) },
+      { name: 'dispersar', dur: d.leave, enter: () => { this.open = false; this.g.onShieldBlock = null; this.sfx('shimmer'); }, tick: (dt, k) => this.girar(dt, d.radius + 1.6 * k, 2.6 + 2.5 * k, 1 - ease(k), 3.2 * k * k) },
+    ];
+  }
+  enterRise() {
+    const mob = navigator.maxTouchPoints > 0, p = this.p;
+    this.storm = new LeafStorm(this.g.scene, { n: mob ? 240 : 420, spare: mob ? 140 : 240, height: 2.6 });
+    // BARRERA: las mismas hojas apretadas en una pared alrededor de ella (solo se ve al recibir un golpe)
+    const N = 150, mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7, emissive: 0x6a3000, emissiveIntensity: 0.6, transparent: true });
+    const wall = new THREE.InstancedMesh(GEOS.autumn(), mat, N), o = new THREE.Object3D(), col = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      const a = i * 2.39996, y = (i + 0.5) / N * 2.2, r = this.def.radius * (0.82 + 0.1 * Math.sin((y / 2.2) * Math.PI));
+      o.position.set(Math.cos(a) * r, y + 0.1, Math.sin(a) * r); o.rotation.set(rnd(-0.5, 0.5), -a + Math.PI / 2, rnd(-1.4, 1.4)); o.scale.setScalar(rnd(0.11, 0.18)); o.updateMatrix();
+      wall.setMatrixAt(i, o.matrix); wall.setColorAt(i, col.setHex(COLORS.autumn[i % 4]));
+    }
+    wall.frustumCulled = false; wall.visible = false; this.g.scene.add(wall);
+    this.wall = wall; this.hard = 0; this.open = true;
+    const storm = this.storm, scene = this.g.scene;
+    this.track({ kill: () => { storm.dispose(); scene.remove(wall); wall.geometry.dispose(); mat.dispose(); wall.dispose(); } });
+    this.g.onShieldBlock = (from) => this.golpe(from);
+    this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.3, r1: this.def.radius * 1.3, dur: 0.6, color: 0xffb040 });
+    this.sfx('wind'); audio.whoosh();
+  }
+  // golpe recibido o proyectil desviado: las hojas se compactan, estallan hacia el atacante y regresan
+  golpe(from) {
+    if (!this.open || this.hard > 0.25) return;
+    this.hard = 0.45;
+    const p = this.p, c = p.pos;
+    let dx = from ? from.x - c.x : rnd(-1, 1), dz = from ? from.z - c.z : rnd(-1, 1);
+    const l = Math.hypot(dx, dz) || 1, x = c.x + (dx / l) * this.def.radius, z = c.z + (dz / l) * this.def.radius;
+    this.storm.burst(x, c.y + 1, z, 34, 0.9);
+    this.vfx.orb(V(x, c.y + 1, z), { r: 0.45, color: 0xffd86a, life: 0.25 });
+    for (let i = 0; i < 12; i++) this.g.fx.sparkle(x + rnd(-0.5, 0.5), c.y + rnd(0.3, 1.8), z + rnd(-0.5, 0.5), 0xffd86a, 1.1);
+    this.shake(0.08); this.sfx('stick');
+  }
+  girar(dt, r, h, k, sube) {
+    const p = this.p, c = V(p.pos.x, p.pos.y + sube, p.pos.z);
+    this.hard = Math.max(0, (this.hard || 0) - dt);
+    const comp = clamp(this.hard / 0.3, 0, 1);
+    this.storm.update(dt, c, { r: r * (1 - 0.12 * comp), h: h * (1 - 0.1 * comp), k: k * (1 - 0.35 * comp) });
+    for (const m of this.storm.cores) m.material.opacity *= 0.45; // el embudo, tenue: Kyra se sigue viendo
+    this.wall.visible = comp > 0.01;
+    this.wall.position.set(p.pos.x, p.pos.y, p.pos.z); this.wall.rotation.y += dt * 2.5;
+    this.wall.material.opacity = comp; this.wall.scale.setScalar(1 + 0.25 * (1 - comp));
+    if (this.open) {
+      const n = this.combat.projectiles.filter((q) => q.owner === 'boss' && !q.dead && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < this.def.radius + 0.4);
+      if (n.length) this.golpe(n[0].pos);
+      this.combat.deflect(p.pos.x, p.pos.z, this.def.radius);
+    }
+    if (Math.random() < 0.5 * k) { const a = rnd(0, TAU), rr = r * rnd(0.5, 1); this.g.fx.sparkle(c.x + Math.cos(a) * rr, c.y + rnd(0.2, h), c.z + Math.sin(a) * rr, 0xffd86a, 0.8); }
+  }
+  cleanup() { this.g.onShieldBlock = null; }
 }
 
 export function especiales(S, base) {

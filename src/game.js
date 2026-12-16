@@ -504,7 +504,8 @@ export class Game {
   // Temporizadores INDEPENDIENTES de los botones VELOCIDAD, PODER y ESCUDO (BUTTON_TIMES): cada uno dura activo
   // `act` s y después recarga `rec` s. No pausan nada ni bloquean al héroe. Devuelve false si el botón no tiene papel.
   armButton(key) {
-    const a = this.abilities.find((x) => x.hs && x.key === key);
+    const b = this.abilities.find((x) => x.hs && (x.key === key || (x.alt && x.alt.key === key))); // también la 2.ª habilidad del botón
+    const a = b && (b.key === key ? b : b.alt);
     const T = a && BUTTON_TIMES[a.role];
     if (!T) return false;
     const p = this.player, def = HERO_SKILLS[this.hero.id][key];
@@ -1500,6 +1501,7 @@ export class Game {
   }
   // Golpe detenido por el escudo: destello azul, anillo y texto «BLOQUEADO»
   shieldBlock(from) {
+    if (this.onShieldBlock) this.onShieldBlock(arguments[0]); // el escudo activo reacciona al golpe
     if (this.blockT > 0) return;
     this.blockT = 0.35; this.player.blockT = 0.35; // el héroe también reacciona al golpe parado (gigante de roca)
     const p = this.player.pos, H = this.player.H;
