@@ -5,6 +5,7 @@ import { mkSplashFront } from '../eventos.js';
 import { GEOS, COLORS } from '../characters/kyratails.js';
 import { V, ease, clamp, lerp } from './base.js';
 import { Audio3D as audio } from '../audio.js';
+import { ui } from '../ui.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
@@ -17,7 +18,7 @@ export function retener(combat, t, secs, { lift = 0.9, giro = 0, onUpdate, onRel
   if (!t || t.prop || t.dead || t.held) return false;
   t.held = true;
   let age = 0, done = false;
-  combat.linger({
+  const h = {
     life: secs,
     update(dt) {
       if (t.dead) { this.life = 0; return; }
@@ -36,11 +37,12 @@ export function retener(combat, t, secs, { lift = 0.9, giro = 0, onUpdate, onRel
       t.held = false; t.liftY = 0; t.liftSpin = 0;
       if (onRelease) onRelease();
     },
-  });
+  };
+  combat.linger(h);
   // interrumpe lo que estaba haciendo
   if (t.heavy) { if (['idle', 'recover', 'tg_charge', 'tg_slam', 'guard', 'charge'].includes(t.state) && !(t.introHold > 0)) { t.state = 'stagger'; t.stateT = 0; if (t.ringMesh) t.ringMesh.visible = false; if (t.arrowMesh) t.arrowMesh.visible = false; } }
   else if (t.setState) t.setState('move');
-  return true;
+  return h; // poner h.life = 0 lo suelta antes
 }
 
 /* ---------- BURBUJA de agua: borde brillante, cáusticas que se mueven y grietas luminosas al romperse ---------- */
@@ -316,6 +318,184 @@ function fusionColas(AuroraSkill) {
   };
 }
 
+/* ---------- KOMODO: COLETAZO ATRAPADOR ---------- */
+// piel de la cola: escamas naranjas sobre fondo oscuro, como las placas de Kairo
+let _escamas = null;
+function escamasTex() {
+  if (_escamas) return _escamas;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2a1608'; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y <= 8; y++) for (let x = 0; x <= 8; x++) {
+    const cx = x * 16 + (y % 2) * 8, cy = y * 16, col = (x * 3 + y * 5) % 7;
+    g.fillStyle = col === 0 ? '#3f7a22' : col < 3 ? '#c2560f' : '#e8821c';
+    g.beginPath(); g.ellipse(cx, cy, 7, 9, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,210,120,0.35)'; g.beginPath(); g.ellipse(cx - 2, cy - 3, 3, 3, 0, 0, TAU); g.fill();
+  }
+  _escamas = new THREE.CanvasTexture(c);
+  _escamas.wrapS = _escamas.wrapT = THREE.RepeatWrapping; _escamas.colorSpace = THREE.SRGBColorSpace;
+  return _escamas;
+}
+function atrapaCola(Skill) {
+  const N = 48;
+  return class AtrapaColaSkill extends Skill {
+    begin() {
+      const d = this.def, p = this.p;
+      const t = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, d.coneDeg * Math.PI / 180, d.range);
+      if (!t || t.prop || t.held) { ui.banner('find', '🦎', 'No hay ningún enemigo al alcance de la cola'); return false; }
+      this.target = t;
+      this.kind = rango(t);
+      this.start();
+      return true;
+    }
+    build() {
+      const d = this.def;
+      return [
+        { name: 'preparar', dur: d.prep, enter: this.enterPrep, tick: this.tickPrep },
+        { name: 'lanzar', dur: d.throwT, enter: () => { audio.whoosh(); this.sfx('flap'); }, tick: (dt, k) => { this.reach = ease(k); this.wrap = 0; this.dibujar(); } },
+        { name: 'atrapar', dur: d.wrapT, enter: this.enterCatch, tick: (dt, k) => { this.reach = 1; this.wrap = ease(k); this.dibujar(); } },
+        { name: 'levantar', dur: d.liftT, enter: () => { this.sfx('flap'); }, tick: (dt, k) => { this.alza = ease(k); this.acercar(ease(k)); this.dibujar(); this.pose.rx = -0.3 * ease(k); } },
+        // SUSPENSIÓN: el enemigo queda en el aire, visible y retenido, antes del golpe final
+        { name: 'suspension', dur: d.holdT, enter: () => { this.sfx('stick'); const t = this.target; this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 2, r1: 0.4, dur: d.holdT, color: 0xbfe070, opacity: 0.6 }); }, tick: (dt, k) => { this.alza = 1 + 0.06 * Math.sin(k * Math.PI * 4); this.dibujar(1 - 0.18 * Math.sin(k * Math.PI)); this.pose.rx = -0.3; } },
+        { name: 'torsion', dur: d.twistT, enter: this.enterTwist, tick: this.tickTwist },
+        { name: 'azotar', dur: d.slamT, enter: () => audio.whoosh(), tick: (dt, k) => { this.alza = 1 - k * k; this.dibujar(); this.pose.rx = lerp(-0.2, 0.45, k); if (k >= 1) this.impacto(); } },
+        { name: 'retraccion', dur: d.retractT, enter: () => this.impacto(), tick: (dt, k) => { this.wrap = 1 - ease(Math.min(1, k * 2)); this.reach = 1 - ease(clamp((k - 0.3) / 0.7, 0, 1)); this.dibujar(); this.pose.spin = lerp(this.spinEnd, TAU, ease(k)); this.pose.rx = 0.45 * (1 - k); } },
+        { name: 'recuperacion', dur: d.recover, enter: () => { this.tubo.kill(); this.clearBones(); this.lock(false); }, tick: () => { this.pose.spin = 0; } },
+      ];
+    }
+    enterPrep() {
+      const t = this.target, p = this.p;
+      this.lock(true);
+      this.face(t.pos.x, t.pos.z);
+      this.reach = 0; this.wrap = 0; this.alza = 0; this.spinEnd = Math.PI; this.swing = 0;
+      this.pts = Array.from({ length: N }, () => new THREE.Vector3());
+      const tube = this.v2.tube({ n: N, radial: 9, r0: 0.19, r1: 0.08, rough: 0.7, map: escamasTex(), uvRepeat: 9 });
+      // cresta de púas verdes a lo largo de la cola
+      const puas = new THREE.InstancedMesh(new THREE.ConeGeometry(0.07, 0.22, 5), new THREE.MeshStandardMaterial({ color: 0x4f9a2a, roughness: 0.6 }), 22);
+      puas.frustumCulled = false; puas.visible = false; this.g.scene.add(puas);
+      this.puas = puas;
+      const scene = this.g.scene;
+      this.tubo = { tube, kill() { if (!this.dead) { this.dead = true; tube.kill(); scene.remove(puas); puas.geometry.dispose(); puas.material.dispose(); } } };
+      this.track(this.tubo);
+      tube.show(false);
+      const cadena = this.chain('tail_');
+      // la cola del modelo se prepara y apunta: barrido lateral creciente y punta en alto
+      this.setBones((bones, dt, time, fx) => cadena.forEach((b, i) => {
+        const w = (i + 1) / cadena.length, s = this.stageName;
+        const lado = s === 'preparar' ? Math.sin(this.stageK * Math.PI * 1.5) * 0.3 : s === 'torsion' ? 0.3 * Math.sin(this.stageK * Math.PI) : 0;
+        const alto = s === 'preparar' ? 0.16 * this.stageK : /lanzar|atrapar|levantar|suspension|torsion/.test(s) ? 0.2 : s === 'azotar' ? 0.2 - 0.34 * this.stageK : 0.05;
+        fx.rot(b, 0, 1, 0, lado * w); fx.rot(b, 1, 0, 0, alto * w);
+      }));
+    }
+    tickPrep(dt, k) {
+      const t = this.target;
+      if (t.dead) return this.abortar();
+      this.face(t.pos.x, t.pos.z);
+      this.pose.spin = Math.PI * ease(k); // se gira: la cola queda hacia el enemigo
+      this.pose.sy = 1 - 0.08 * Math.sin(k * Math.PI);
+    }
+    abortar() { this.soltar(); this.i = this.stages.length - 2; this.next(); }
+    // origen: la punta de la cola real del modelo
+    origen() {
+      const b = this.p.model && this.p.model.bones && (this.p.model.bones.tail_4 || this.p.model.bones.tail_end);
+      if (b) { this.p.model.root.updateMatrixWorld(true); return b.getWorldPosition(new THREE.Vector3()); }
+      return this.center(0.35);
+    }
+    medida() { const t = this.target; return { h: t.heavy ? t.S.height : t.barH || 1.6, r: (t.radius || 0.5) * (t.heavy ? 0.85 : 0.95) + 0.12 }; }
+    // traza la cola: arco desde la grupa hasta el enemigo + espiral que lo envuelve
+    dibujar(apriete = 1) {
+      if (this.tubo.dead) return;
+      const t = this.target, { h, r } = this.medida(), o = this.origen(), base = t.pos.y + (t.liftY || 0);
+      const ang0 = Math.atan2(o.z - t.pos.z, o.x - t.pos.x), y0 = base + h * (t.heavy ? 0.18 : 0.38);
+      const start = V(t.pos.x + Math.cos(ang0) * r, y0, t.pos.z + Math.sin(ang0) * r);
+      const end = o.clone().lerp(start, this.reach);
+      const c1 = o.clone(), c2 = end.clone(); const L = o.distanceTo(end);
+      c1.x -= this.fwd.x * -0.2; c1.y += 0.5 + L * 0.16; c2.y += 0.3 + L * 0.2;
+      const nArc = this.wrap > 0.02 ? 24 : N;
+      for (let i = 0; i < N; i++) {
+        const q = this.pts[i];
+        if (i < nArc) {
+          const u = i / (nArc - 1), v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, e = u * u * u;
+          q.set(o.x * a + c1.x * b + c2.x * c + end.x * e, o.y * a + c1.y * b + c2.y * c + end.y * e, o.z * a + c1.z * b + c2.z * c + end.z * e);
+        } else {
+          const u = (i - nArc + 1) / (N - nArc), a = ang0 + u * TAU * 2.1 * this.wrap, rr = r * apriete;
+          q.set(t.pos.x + Math.cos(a) * rr, y0 + u * h * (t.heavy ? 0.14 : 0.3) * this.wrap, t.pos.z + Math.sin(a) * rr);
+        }
+      }
+      this.tubo.tube.set(this.pts);
+      this.tubo.tube.show(this.reach > 0.02);
+      const o2 = this._o || (this._o = new THREE.Object3D()), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), lado = new THREE.Vector3();
+      for (let j = 0; j < 22; j++) {
+        const i = 1 + j * 2, q = this.pts[i];
+        dir.subVectors(this.pts[i + 1], this.pts[i - 1]).normalize();
+        lado.copy(up).addScaledVector(dir, -dir.y); if (lado.lengthSq() < 1e-4) lado.set(1, 0, 0); lado.normalize();
+        const k = 1 - (i / N) * 0.55;
+        o2.position.copy(q).addScaledVector(lado, 0.19 * k); o2.quaternion.setFromUnitVectors(up, lado); o2.scale.setScalar(k); o2.updateMatrix();
+        this.puas.setMatrixAt(j, o2.matrix);
+      }
+      this.puas.instanceMatrix.needsUpdate = true; this.puas.visible = this.reach > 0.02;
+    }
+    enterCatch() {
+      const t = this.target, d = this.def, kind = this.kind;
+      if (t.dead) return this.abortar();
+      const total = d.wrapT + d.liftT + d.holdT + d.twistT + d.slamT + 0.4;
+      this.presa = retener(this.combat, t, total, { lift: 0, onUpdate: () => { t.liftY = d.lift[kind] * this.alza; t.liftSpin = this.swing; } });
+      this.sfx('stick'); this.shake(0.12);
+      this.vfx.sparks(t.pos.x, t.pos.y + this.medida().h * 0.5, t.pos.z, 0xbfe070, 10, 2);
+      t.punch = 1;
+    }
+    libre(x, z, y) { const w = this.g.world, t = this.target; return !w.solidsNear || !w.solidsNear(x - 0.4, x + 0.4, z - 0.4, z + 0.4, []).some((s) => s.y1 > y + 0.6 && s.y0 < y + (t.barH || 1.6)); }
+    mover(x, z) { const t = this.target; if (this.libre(x, z, t.pos.y)) { t.pos.x = x; t.pos.z = z; } }
+    // recoge la presa hasta una distancia segura (sin meterse dentro del héroe ni de los muros)
+    acercar(k) {
+      const t = this.target, p = this.p, d = this.def;
+      if (t.heavy || t.dead) return;
+      if (!this.from0) this.from0 = { x: t.pos.x, z: t.pos.z };
+      const dx = this.from0.x - p.pos.x, dz = this.from0.z - p.pos.z, l = Math.hypot(dx, dz) || 1, to = Math.min(l, d.holdDist);
+      const r = lerp(l, to, k);
+      this.mover(p.pos.x + (dx / l) * r, p.pos.z + (dz / l) * r);
+    }
+    enterTwist() {
+      const t = this.target, p = this.p;
+      this.ang = Math.atan2(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
+      this.rad = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
+      this.sfx('snap');
+    }
+    tickTwist(dt, k) {
+      const t = this.target, p = this.p, e = ease(k), giro = t.heavy ? 0 : Math.PI * 0.75;
+      this.pose.spin = Math.PI + giro * e; this.spinEnd = this.pose.spin;
+      this.pose.rx = -0.2;
+      this.alza = 1 + 0.15 * Math.sin(k * Math.PI);
+      this.swing = e * (t.heavy ? 0 : 2.6);
+      if (!t.heavy && !t.dead) { const a = this.ang + giro * e; this.mover(p.pos.x + Math.sin(a) * this.rad, p.pos.z + Math.cos(a) * this.rad); }
+      this.dibujar();
+    }
+    impacto() {
+      if (this.golpe) return;
+      this.golpe = true;
+      const t = this.target, d = this.def, kind = this.kind;
+      this.soltar();
+      if (t.dead) return;
+      this.shake(kind === 'jefe' ? 0.45 : 0.35);
+      audio.noiseBurst(0.45, 300, 0.8, 'lowpass'); this.sfx('boom');
+      const x = t.pos.x, z = t.pos.z, y = t.pos.y;
+      this.vfx.ring(x, null, z, { r0: 0.3, r1: d.splashR + 0.5, dur: 0.4, color: 0xd8c080 });
+      this.vfx.ring(x, null, z, { r0: 0.2, r1: d.splashR * 0.6, dur: 0.3, color: 0xffffff });
+      this.vfx.dust(x, y + 0.2, z, 18, 2.2);
+      this.hit(t, d.damage[kind]);
+      for (const o of this.combat.inCircle(x, z, d.splashR)) {
+        if (o === t || o.held) continue;
+        this.hit(o, d.splash);
+        const { dx, dz } = this.awayFrom(o, x, z);
+        this.combat.push(o, dx, dz, 6);
+      }
+      if (!t.dead && !t.heavy) { const { dx, dz } = this.awayFrom(t, this.p.pos.x, this.p.pos.z); this.combat.push(t, dx, dz, 6); this.combat.root(t, 0.6); }
+    }
+    soltar() { if (this.presa) { this.presa.life = 0; this.presa.end(); this.presa = null; } }
+    cleanup() { this.soltar(); if (this.tubo) this.tubo.kill(); }
+  };
+}
+
 export function especiales(S, base) {
-  return { blinkonda: blinkOnda(base.BlinkSkill), fusion: fusionColas(base.AuroraSkill) };
+  return { blinkonda: blinkOnda(base.BlinkSkill), fusion: fusionColas(base.AuroraSkill), atrapacola: atrapaCola(base.Skill) };
 }

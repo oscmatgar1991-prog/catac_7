@@ -45,6 +45,7 @@ export class Staged {
     }
     return this.i >= this.stages.length;
   }
+  get stageK() { const s = this.stages[this.i]; return s ? Math.min(1, this.t / Math.max(0.001, s.dur)) : 1; }
   get stageName() { return this.stages[this.i] ? this.stages[this.i].name : 'fin'; }
   // Fuerza el final de la etapa actual (p. ej. la embestida choca antes de tiempo)
   endStage() { const s = this.stages[this.i]; if (s) s.dur = this.t; }

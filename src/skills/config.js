@@ -218,6 +218,7 @@ export const HERO_SKILLS = {
     },
     skill: {
       id: 'tongue', name: 'Lengua Camaleónica', icon: '👅', cd: 6.5,
+      doubleTap: { window: 0.25, double: 'atrapacola', variant: true }, // DOBLE CLIC: coletazo atrapador
       prep: 0.14, recover: 0.2,
       delay: 0.22,                  // espera de activación (s): igual que la cola de Jaglion (antes 0,5 s)
       range: 15, coneDeg: 40,
@@ -368,6 +369,13 @@ export const HERO_SKILLS = {
     // + DETENCIÓN DEL TIEMPO: el entorno y el cronómetro de la misión se paran timeStop s (fijo, no se alarga ni se acumula)
     vision: { id: 'vision', name: 'Tapetum Lucidum', icon: '👁️', cd: 16, prep: 0.25, exec: 4.5, recover: 0.15, range: 130, weakMul: 1.5, timeStop: 5 }, // 5 s EXACTOS: se detiene el entorno y el CRONÓMETRO REAL de la misión
   },
+};
+
+// KOMODO · doble clic en Especial: su cola atrapa, levanta, sostiene y azota
+HERO_SKILLS.kairo.atrapacola = {
+  id: 'atrapacola', name: 'Coletazo Atrapador', icon: '🦎', cd: 6.5, range: 10, coneDeg: 60, holdDist: 3.4,
+  prep: 0.35, throwT: 0.25, wrapT: 0.3, liftT: 0.4, holdT: 0.55, twistT: 0.35, slamT: 0.18, retractT: 0.3, recover: 0.2,
+  lift: { soldado: 2.4, capitan: 1.4, jefe: 0.35 }, damage: { soldado: 26, capitan: 22, jefe: 20 }, splash: 8, splashR: 3,
 };
 
 // KYRA · doble clic en Especial: la misma Congelación precedida por la FUSIÓN de las cuatro colas

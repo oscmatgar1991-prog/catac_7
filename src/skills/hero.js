@@ -1156,6 +1156,14 @@ class TongueSkill extends Skill {
     { const set = this.tongue.set; this._tipNow = V(); this.tongue.set = (a, b, o) => { this._tipNow.copy(b); set(a, b, o); }; } // recuerda la punta
     this.mouthOff = this.measureMouth();
     if (this.mode === 'swing') this.fork = this.makeFork();
+    // ANTICIPACIÓN: la cabeza se echa hacia atrás al preparar y se lanza hacia delante al disparar (el modelo no
+    // tiene hueso de mandíbula: la apertura se sugiere con este cabeceo)
+    { const head = this.p.model && this.p.model.bones && this.p.model.bones.head;
+      if (head) this.setBones((bones, dt, t, fx) => {
+        const s = this.stageName, k = this.stageK ?? 0;
+        const a = s === 'preparacion' ? -0.38 * ease(k) : s === 'extension' ? lerp(-0.38, 0.3, ease(Math.min(1, k * 3))) : /retraccion|agarre/.test(s) ? 0.3 * (1 - ease(Math.min(1, k * 2))) : 0;
+        if (a) fx.rot(head, 1, 0, 0, a);
+      }); }
     this.start();
     return true;
   }
@@ -1248,7 +1256,7 @@ class TongueSkill extends Skill {
     else if (this.mode === 'propel') {
       const away = this.dest.distanceTo(this.p.pos);
       st.push({ name: 'impulso', dur: Math.max(0.1, away / d.propelSpeed), enter: this.enterPropel, tick: this.tickPropel, exit: this.exitPropel });
-    } else st.push({ name: 'retraccion', dur: d.retractT, tick: (dt, k) => { const m = this.mouth(), t = this.tip(); this.tongue.set(m, t.clone().lerp(m, ease(k)), { wobble: wob * 0.8 * Math.sin(k * Math.PI), phase: this.t * 28, waves: 3 }); } });
+    } else st.push({ name: 'retraccion', dur: d.retractT * 0.7, tick: (dt, k) => { const m = this.mouth(), t = this.tip(); this.tongue.set(m, t.clone().lerp(m, ease(k)), { wobble: wob * 0.8 * Math.sin(k * Math.PI), phase: this.t * 28, waves: 3 }); } });
     if (this.mode !== 'whiff') st.push({ name: 'giro-de-cola', dur: d.spinT, enter: () => { this.spun = false; this.tongue.kill(); this.sfx('snap'); }, tick: this.tickSpin });
     st.push({ name: 'recuperacion', dur: d.recover, tick: (dt, k) => { this.tongue.kill(); pose.spin = 0; pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } });
     return st;
@@ -1279,6 +1287,9 @@ class TongueSkill extends Skill {
     this.vfx.ring(t.x, t.y, t.z, { r0: 0.1, r1: 1.1, dur: 0.3, color: 0xff7aa0 });
     this.vfx.sparks(t.x, t.y, t.z, 0xffa0c0, 10, 2.4);
     this.vfx.orb(t, { r: 0.35, color: 0xff6a9a, life: 0.25, grow: 1 });
+    // REACCIÓN DEL IMPACTO: el enemigo acusa el lametazo
+    const v = this.target;
+    if (v && !v.dead) { this.shake(0.12); if (v.punch !== undefined || !v.heavy) v.punch = 1; const { dx, dz } = this.awayFrom(v, this.p.pos.x, this.p.pos.z); if (!v.heavy) this.combat.push(v, dx, dz, 2.5); }
   }
   tickPull(dt, k) {
     const t = this.target, p = this.p, f = this.fwd;
@@ -1453,7 +1464,7 @@ class BlinkSkill extends Skill {
 Object.defineProperties(TailSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 Object.defineProperties(TongueSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, ...ANIMESP_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
-Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill, AuroraSkill: SKILLS.aurora })); // variantes de doble clic (skills/especiales.js)
+Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill, AuroraSkill: SKILLS.aurora, Skill })); // variantes de doble clic (skills/especiales.js)
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */
