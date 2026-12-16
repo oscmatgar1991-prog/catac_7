@@ -14,7 +14,7 @@ export const HERO_SKILLS = {
       hitDamage: 10, hitForce: 12, hitEvery: 0.6, // golpe al arrollar (por objetivo, cada hitEvery s)
       shake: 0.08,
       // 1 pulsación = transformación en roca · 2 pulsaciones rápidas = ROCA EMERGENTE (pillar)
-      doubleTap: { window: 0.5, double: 'pillar' },
+      doubleTap: { window: 0.9, double: 'pillar' },
     },
     // ROCA EMERGENTE (doble pulsación del botón de la roca; antes era de Dona): una roca sale del suelo y lo eleva
     pillar: {
@@ -94,7 +94,7 @@ export const HERO_SKILLS = {
     // VUELO DE OREJAS: despega con sus enormes orejas, vuela un tiempo limitado
     ears: {
       id: 'ears', name: 'Vuelo de Orejas', icon: '👂', cd: 14,
-      doubleTap: { window: 0.5, double: 'vueloarena', variant: true }, // DOBLE CLIC: el mismo vuelo + impacto de arena al aterrizar
+      doubleTap: { window: 0.9, double: 'vueloarena', variant: true }, // DOBLE CLIC: el mismo vuelo + impacto de arena al aterrizar
       chargeT: 0.8,                 // CARGA: 0,8 s en que las orejas se preparan y acumulan energía (antes 3 s: tardaba demasiado)
       takeoffT: 0.5, flyT: 13,      // despegue y tiempo de vuelo: 13 s (3 s más que antes; luego desciende suave hasta el suelo)
       speed: 11.5, climb: 5.5, sink: 1.1, ceil: 8.4, ceil2: 13, // velocidad de vuelo 11,5 m/s (más rápida que andar: 7,8) · nivel 1 (el de siempre) y NIVEL 2 (SALTAR otra vez arriba; V/Ctrl baja) // velocidad, subida (mantén SALTAR), descenso suave y altura máxima (algo más alta: 7,5 → 8,4 m; Ámbar llega a 24 m)
@@ -138,7 +138,7 @@ export const HERO_SKILLS = {
     // AURORA POLAR: cortinas de aurora en el cielo y una zona de energía polar que congela
     aurora: {
       id: 'aurora', name: 'Aurora Polar', icon: '🌌', cd: 20,
-      doubleTap: { window: 0.5, double: 'fusion', variant: true }, // DOBLE CLIC: fusión de las cuatro colas
+      doubleTap: { window: 0.9, double: 'fusion', variant: true }, // DOBLE CLIC: fusión de las cuatro colas
       prep: 0.5, exec: 3.2, recover: 0.5,    // la aurora responde antes (prep 0,7 → 0,5 s)
       radius: 8, tick: 0.5,         // zona y frecuencia de los pulsos
       slowF: 0.35, damage: 2.5, freezeEvery: 2.0, freezeT: 1.1, // ralentiza, daña y congela cada cierto tiempo
@@ -220,7 +220,7 @@ export const HERO_SKILLS = {
     },
     skill: {
       id: 'tongue', name: 'Lengua Camaleónica', icon: '👅', cd: 6.5,
-      doubleTap: { window: 0.5, double: 'atrapacola', variant: true }, // DOBLE CLIC: coletazo atrapador
+      doubleTap: { window: 0.9, double: 'atrapacola', variant: true }, // DOBLE CLIC: coletazo atrapador
       prep: 0.14, recover: 0.2,
       delay: 0.22,                  // espera de activación (s): igual que la cola de Jaglion (antes 0,5 s)
       range: 15, coneDeg: 40,
@@ -249,7 +249,7 @@ export const HERO_SKILLS = {
       trailSlowF: 0.5, trailSlowT: 1.6, trailForce: 4,
       minClear: 0.6,                // holgura al buscar un destino libre
       // DOBLE CLIC: el mismo Blink seguido de una onda hidráulica que encierra a los enemigos en burbujas
-      doubleTap: { window: 0.5, double: 'blinkonda', variant: true },
+      doubleTap: { window: 0.9, double: 'blinkonda', variant: true },
     },
     blinkonda: {
       id: 'blinkonda', name: 'Blink + Onda Hidráulica', icon: '🫧', cd: 2.5,
@@ -407,7 +407,7 @@ HERO_SKILLS.voya.trenzas = {
   lift: { soldado: 2.3, capitan: 1.3, jefe: 0.3 }, damage: { soldado: 30, capitan: 26, jefe: 22 },
 };
 // ownCd: la habilidad de 2 clics tiene su propia recarga (se puede lanzar aunque la de 1 clic esté recargando)
-HERO_SKILLS.voya.rift.doubleTap = { window: 0.5, double: 'trenzas', variant: true, ownCd: true };
+HERO_SKILLS.voya.rift.doubleTap = { window: 0.9, double: 'trenzas', variant: true, ownCd: true };
 HERO_SKILLS.kyra.aurora.doubleTap.ownCd = true;
 
 // TIEMPOS DE LOS BOTONES (temporizadores independientes; nunca pausan el juego ni bloquean el movimiento).
@@ -442,7 +442,7 @@ export const BUTTON_TIMES = {
 export const POWER_BUFF = 1.25;
 // DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
 // 2 rápidas = habilidad extra. Dona: cola muelle · Voya: puños telescópicos (claves de HERO_SKILLS).
-export const SPEED_DOUBLE = { lira: { window: 0.5, double: 'spring' }, voya: { window: 0.5, double: 'fists' } };
+export const SPEED_DOUBLE = { lira: { window: 0.9, double: 'spring' }, voya: { window: 0.9, double: 'fists' } };
 // HABILIDADES AGRUPADAS: dos habilidades de la misma categoría comparten botón (1 clic = la 1.ª · 2 clics = la 2.ª)
 export const PAIR_WINDOW = 0.5; // s que se espera la segunda pulsación
 
