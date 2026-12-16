@@ -74,6 +74,7 @@ export function abilityIcon(hero, role, color = '#7ad0ff') {
 // distintivo de la SEGUNDA habilidad de un botón (la del doble clic)
 const MINI = {
   atrapacola: '<path d="M6 40q18 4 22-10t-8-16q-9 0-8 8t12 8q14 0 18-18" fill="none" stroke="#8fc46a" stroke-width="6" stroke-linecap="round"/>',
+  vueloarena: '<path d="M4 38q20-12 40 0" fill="none" stroke="#ffd890" stroke-width="5" stroke-linecap="round"/><path d="M10 44q14-7 28 0" fill="none" stroke="#d8a050" stroke-width="4" stroke-linecap="round"/><path d="M24 4v22m-9-8 9 10 9-10" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
   fusion: '<path d="M24 24 12 6q14-2 12 18z" fill="#ff8ad0"/><path d="M24 24 42 12q2 14-18 12z" fill="#ff5a2a"/><path d="M24 24 36 42q-14 2-12-18z" fill="#ffa030"/><path d="M24 24 6 36q-2-14 18-12z" fill="#6ad0ff"/><circle cx="24" cy="24" r="5" fill="#fff"/>',
   blinkonda: '<circle cx="24" cy="24" r="17" fill="#8ad8ff" fill-opacity=".35" stroke="#e8fbff" stroke-width="4"/><circle cx="17" cy="17" r="4" fill="#fff"/>',
   penumbra: '<path d="M31 8A18 18 0 1 0 40 36A14 14 0 0 1 31 8Z" fill="#cfd8ff"/>',

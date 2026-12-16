@@ -496,6 +496,93 @@ function atrapaCola(Skill) {
   };
 }
 
+/* ---------- FENECO: VUELO DE OREJAS + IMPACTO DE ARENA AL ATERRIZAR (el vuelo es el mismo) ---------- */
+function vueloArena(FlightSkill) {
+  return class VueloArenaSkill extends FlightSkill {
+    build() {
+      const d = this.def;
+      const stages = super.build();
+      const fin = stages.pop(); // el aterrizaje original se sustituye por el golpe contra el suelo
+      return [...stages,
+        { name: 'recoger', dur: d.gatherT, enter: () => { fin.enter.call(this); this.prepImpacto(); }, tick: this.tickRecoger },
+        { name: 'golpe', dur: d.strikeT, tick: (dt, k) => { this.pose.dy = 0.55 * (1 - k * k); this.pose.sy = lerp(1.08, 0.74, k); this.pose.rx = lerp(0.1, 0.35, k); }, exit: this.impacto },
+        { name: 'aterrizaje', dur: d.settleT, tick: (dt, k) => { this.pose.sy = k < 0.3 ? 0.74 : lerp(0.74, 1, ease((k - 0.3) / 0.7)); this.pose.rx = 0.35 * (1 - ease(k)); this.pose.dy = 0; } },
+      ];
+    }
+    tickFly(dt) {
+      // bajando cerca del suelo: la arena empieza a levantarse bajo sus patas
+      const p = this.p, f = p.fly;
+      if (f && p.vy < 0) { const gy = p.floorY(p.pos.x, p.pos.z, p.pos.y); if (p.pos.y - gy < 3 && Math.random() < 0.5) this.g.fx.dustPuff(p.pos.x + rnd(-1, 1), gy + 0.1, p.pos.z + rnd(-1, 1), 1); }
+      super.tickFly(dt);
+    }
+    prepImpacto() {
+      const ears = this.earB;
+      this.lock(true);
+      this.sfx('wind');
+      // orejas recogidas hacia atrás mientras se encoge
+      if (ears) this.setBones((bones, dt, t, fx) => {
+        const s = this.stageName, k = this.stageK, q = s === 'recoger' ? ease(k) : s === 'golpe' ? 1 : 1 - ease(k);
+        [...ears.L, ...ears.R].forEach((b, i) => fx.rot(b, 1, 0, 0, 0.55 * q * (i % ears.L.length === 0 ? 1 : 0.4)));
+      });
+    }
+    tickRecoger(dt, k) {
+      const p = this.p, pose = this.pose, fx = this.g.fx;
+      pose.dy = 0.55 * Math.sin(k * Math.PI * 0.5); pose.sy = 1 - 0.16 * Math.sin(k * Math.PI); pose.rx = -0.2 * k;
+      for (let i = 0; i < 4; i++) { const a = rnd(0, TAU), r = 2.6 * (1 - k) + 0.3; fx.dustPuff(p.pos.x + Math.cos(a) * r, p.pos.y + 0.05 + k * 0.3, p.pos.z + Math.sin(a) * r, 0.8); fx.sparkle(p.pos.x + Math.cos(a) * r, p.pos.y + 0.15, p.pos.z + Math.sin(a) * r, 0xffd890, 0.6); }
+    }
+    impacto() {
+      const d = this.def, p = this.p, c = p.pos.clone(), R = d.blastR, vfx = this.vfx, fx = this.g.fx;
+      this.shake(0.4);
+      this.sfx('boom'); audio.noiseBurst(0.6, 700, 0.7, 'lowpass');
+      this.lock(false);
+      // ANILLO DE ARENA que se levanta y avanza
+      const mat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        uniforms: { uT: { value: 0 }, uA: { value: 1 } },
+        vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: `uniform float uT; uniform float uA; varying vec2 vU;
+          float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+          void main(){ float top = 0.62 + sin(vU.x*88.0 + uT*7.0)*0.14 + sin(vU.x*37.0 - uT*5.0)*0.16; if (vU.y > top) discard;
+            float g = h(floor(vec2(vU.x*260.0 - uT*30.0, vU.y*22.0 - uT*16.0)));
+            vec3 col = mix(vec3(0.72,0.5,0.22), vec3(1.0,0.86,0.55), g);
+            gl_FragColor = vec4(col, (0.3 + 0.5*g) * (1.0 - vU.y/top*0.6) * uA); }`,
+      });
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.18, 1, 64, 1, true), mat);
+      wall.position.set(c.x, c.y, c.z); wall.renderOrder = 6;
+      vfx.add(wall, 0.85, (it) => { const u = clamp(it.t / 0.7, 0, 1), r = 0.6 + (R - 0.6) * (1 - (1 - u) * (1 - u)), h = 1.9 * (1 - 0.6 * u); wall.scale.set(r, h, r); wall.position.y = c.y + h * 0.5; mat.uniforms.uT.value = it.t; mat.uniforms.uA.value = 1 - ease(clamp((it.t - 0.4) / 0.45, 0, 1)); });
+      // calima: cúpula tenue que ondula (simula la distorsión del aire caliente)
+      const haze = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
+      haze.position.copy(c);
+      vfx.add(haze, 0.9, (it) => { const u = it.t / 0.9, r = 0.5 + R * 0.8 * ease(Math.min(1, u)); haze.scale.set(r * (1 + 0.04 * Math.sin(it.t * 40)), r * 0.35 * (1 + 0.15 * Math.sin(it.t * 31)), r * (1 + 0.04 * Math.cos(it.t * 37))); haze.material.opacity = 0.2 * (1 - u); });
+      for (let i = 0; i < 3; i++) vfx.ring(c.x, null, c.z, { r0: 0.3, r1: R * (1 - i * 0.22), dur: 0.45 + i * 0.12, color: [0xffe8b0, 0xd8a050, 0xfff6d8][i], opacity: 0.8 });
+      // PIEDRECILLAS que saltan y vuelven a caer
+      const N = 34, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.95, flatShading: true }), N), o = new THREE.Object3D();
+      const P = Array.from({ length: N }, () => ({ a: rnd(0, TAU), v: rnd(3, R * 1.3), up: rnd(3, 7), s: rnd(0.07, 0.2), w: rnd(4, 12) }));
+      rocks.frustumCulled = false;
+      vfx.add(rocks, 1.3, (it) => {
+        P.forEach((q, i) => {
+          const t = it.t, air = Math.min(t, q.up / 9), y = Math.max(0.05, q.up * t - 9 * t * t);
+          o.position.set(c.x + Math.cos(q.a) * (0.6 + q.v * air), c.y + y, c.z + Math.sin(q.a) * (0.6 + q.v * air));
+          o.rotation.set(air * q.w, air * q.w * 0.7, 0); o.scale.setScalar(q.s * (1 - clamp((t - 0.9) / 0.4, 0, 1)) + 1e-4); o.updateMatrix();
+          rocks.setMatrixAt(i, o.matrix);
+        });
+        rocks.instanceMatrix.needsUpdate = true;
+      });
+      for (let i = 0; i < 28; i++) { const a = i * TAU / 28 + rnd(-0.1, 0.1), r = rnd(1, R * 0.75), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r; fx.dustPuff(x, p.floorY(x, z, c.y + 1.5) + 0.2, z, rnd(1.4, 2.6)); }
+      vfx.sand(c.x, c.y + 0.2, c.z, 14);
+      // DAÑO y EMPUJE una sola vez por enemigo, según su categoría
+      for (const t of this.combat.inCircle(c.x, c.z, R)) {
+        const kind = rango(t), { dx, dz } = this.awayFrom(t, c.x, c.z);
+        this.hit(t, d.blast[kind]);
+        fx.dustPuff(t.pos.x, t.pos.y + 0.6, t.pos.z, 1.8);
+        if (t.prop || t.dead || kind === 'jefe') continue;
+        this.combat.push(t, dx, dz, kind === 'soldado' ? 12 : 6);
+        retener(this.combat, t, kind === 'soldado' ? 0.8 : 0.45, { lift: kind === 'soldado' ? 0.9 : 0.3, giro: kind === 'soldado' ? 7 : 0 });
+      }
+    }
+  };
+}
+
 export function especiales(S, base) {
-  return { blinkonda: blinkOnda(base.BlinkSkill), fusion: fusionColas(base.AuroraSkill), atrapacola: atrapaCola(base.Skill) };
+  return { blinkonda: blinkOnda(base.BlinkSkill), fusion: fusionColas(base.AuroraSkill), atrapacola: atrapaCola(base.Skill), vueloarena: vueloArena(base.FlightSkill) };
 }

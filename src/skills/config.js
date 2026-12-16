@@ -94,6 +94,7 @@ export const HERO_SKILLS = {
     // VUELO DE OREJAS: despega con sus enormes orejas, vuela un tiempo limitado
     ears: {
       id: 'ears', name: 'Vuelo de Orejas', icon: '👂', cd: 14,
+      doubleTap: { window: 0.25, double: 'vueloarena', variant: true }, // DOBLE CLIC: el mismo vuelo + impacto de arena al aterrizar
       chargeT: 0.8,                 // CARGA: 0,8 s en que las orejas se preparan y acumulan energía (antes 3 s: tardaba demasiado)
       takeoffT: 0.5, flyT: 13,      // despegue y tiempo de vuelo: 13 s (3 s más que antes; luego desciende suave hasta el suelo)
       speed: 11.5, climb: 5.5, sink: 1.1, ceil: 8.4, ceil2: 13, // velocidad de vuelo 11,5 m/s (más rápida que andar: 7,8) · nivel 1 (el de siempre) y NIVEL 2 (SALTAR otra vez arriba; V/Ctrl baja) // velocidad, subida (mantén SALTAR), descenso suave y altura máxima (algo más alta: 7,5 → 8,4 m; Ámbar llega a 24 m)
@@ -376,6 +377,12 @@ HERO_SKILLS.kairo.atrapacola = {
   id: 'atrapacola', name: 'Coletazo Atrapador', icon: '🦎', cd: 6.5, range: 10, coneDeg: 60, holdDist: 3.4,
   prep: 0.35, throwT: 0.25, wrapT: 0.3, liftT: 0.4, holdT: 0.55, twistT: 0.35, slamT: 0.18, retractT: 0.3, recover: 0.2,
   lift: { soldado: 2.4, capitan: 1.4, jefe: 0.35 }, damage: { soldado: 26, capitan: 22, jefe: 20 }, splash: 8, splashR: 3,
+};
+
+// FENECO · doble clic en Especial: el mismo vuelo; al aterrizar golpea el suelo y lanza una onda de arena
+HERO_SKILLS.halley.vueloarena = {
+  ...HERO_SKILLS.halley.ears, name: 'Vuelo + Impacto de Arena', doubleTap: undefined, cls: 'vueloarena', // id 'ears': mismo vuelo
+  gatherT: 0.34, strikeT: 0.13, settleT: 0.45, blastR: 8, blast: { soldado: 20, capitan: 16, jefe: 14 },
 };
 
 // KYRA · doble clic en Especial: la misma Congelación precedida por la FUSIÓN de las cuatro colas

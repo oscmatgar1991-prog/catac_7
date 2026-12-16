@@ -1464,7 +1464,7 @@ class BlinkSkill extends Skill {
 Object.defineProperties(TailSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 Object.defineProperties(TongueSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, ...ANIMESP_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
-Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill, AuroraSkill: SKILLS.aurora, Skill })); // variantes de doble clic (skills/especiales.js)
+Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill, AuroraSkill: SKILLS.aurora, FlightSkill: SKILLS.ears, Skill })); // variantes de doble clic (skills/especiales.js)
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */
@@ -1615,7 +1615,7 @@ export class HeroSkills {
   use(key) {
     const g = this.g, hero = g.hero && g.hero.id, def = HERO_SKILLS[hero] && HERO_SKILLS[hero][key];
     if (!def) return false;
-    const Cls = SKILLS[def.id];
+    const Cls = SKILLS[def.cls || def.id]; 
     if (!Cls) return false;
     if (Cls.background) {
       if (this.bg.some((b) => b.key === key)) return false;
