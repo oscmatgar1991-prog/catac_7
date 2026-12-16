@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { medalsFor } from './medals.js';
 import { HEROES, ELEMENTS, getHeroModel } from './heroes.js';
 import { createVictim } from './npcs.js';
+import { dialogo } from './voces/director.js';
 import { CFG, terrainH } from './terrain.js';
 import { Audio3D as audio } from './audio.js';
 import { ui } from './ui.js';
@@ -767,6 +768,8 @@ export class Game {
     this.eggWarned = false;
     this.kindTotal = { people: this.victims.filter((v) => !v.info.animal).length, animals: this.victims.filter((v) => v.info.animal).length };
     this.stats.people = 0; this.stats.animals = 0; this.refreshMissionHud();
+    dialogo.callar();
+    dialogo.cargar().then(() => dialogo.decir(def.id, 'inicio', { espera: 2.5 }));
     // vida del héroe (se conserva entre partidas) y objetos de recuperación del mapa
     this.life = { id: def.id, hp: Save.heroHp(def.id, HEALTH.max), max: HEALTH.max, ko: false };
     this.hpSaveT = 0; this.hpDirty = false; this.dotAcc = 0; this.blockT = 0; this.bossFxDone = false;
@@ -1118,6 +1121,7 @@ export class Game {
     this.refreshMissionHud();
     ui.setScore(this.score);
     ui.setCarry(player.carrying, player.capacity);
+    if (byPlayer) dialogo.decir(this.hero.id, 'rescate', { espera: 1.2 });
     ui.banner('good', byPlayer ? '❤️ ¡Rescate completado!' : '❤️ ¡El clon rojo ha completado el rescate!', `${v.info.label} está a salvo${urgentBonus ? ' · ¡bonus por urgencia!' : ''}`);
     audio.success();
     const p = at || player.pos;
@@ -1245,6 +1249,9 @@ export class Game {
     this.bossIntroT = TEAM.introT;
     this.lastBossAction = '';
     ui.bossIntro(this.boss.name, this.boss.slamName ? `${this.boss.chargeName} · ${this.boss.slamName}` : '');
+    const jefe = this.boss.name.toLowerCase(), heroe = this.hero.id;
+    dialogo.decir(jefe, 'aparece');
+    setTimeout(() => { if (this.boss) dialogo.decir(heroe, 'jefe'); }, 3200);
     ui.fade(false);
     this.spawnFormation();
     setTimeout(() => { if (this.boss) ui.bossFight(true); }, 1500);
@@ -1460,6 +1467,8 @@ export class Game {
       const r = this.team.hit(n);
       this.playerHitT = 0.9;
       this.floatAt(this.player.pos, this.player.H + 0.3, `-${n}`, 'taken');
+      dialogo.decir(this.boss.name.toLowerCase(), 'golpea');
+      this.vozDanio();
       ui.hurtTeamCard(idx);
       ui.battleLog(`💥 ${this.boss.name} golpea a ${who}: −${n}`, 'hit');
       this.chase.shake(0.22);
@@ -1508,8 +1517,13 @@ export class Game {
     if (L.hp <= 0) this.heroDefeated();
     return true;
   }
+  vozDanio() {
+    const h = this.hpRef;
+    dialogo.decir(this.hero.id, h && h.hp > 0 && h.hp < (h.max || 100) * 0.3 ? 'poca_vida' : 'danio');
+  }
   hurtFeedback(n, dot) {
     const p = this.player;
+    if (!dot) this.vozDanio();
     if (!dot) p.hurtAnim = 0.4; // animación de impacto del héroe (solo visual)
     if (dot) {
       this.dotAcc += n;
@@ -1996,6 +2010,7 @@ export class Game {
       this.vfx.ring(bp.x, null, bp.z, { r0: 0.5, r1: 6, dur: 1.4, color: b.color || 0xff6a1a });
       this.chase.shake(0.5);
       ui.bossDefeatedFx();
+      dialogo.decir(b.name.toLowerCase(), 'vencido');
     }
     this.blockT = Math.max(0, (this.blockT || 0) - real);
     if (this.state === 'playing') this.pickups.update(dtg, player, (p) => this.onPickup(p), (p) => this.onPickupFull(p));
@@ -2437,6 +2452,7 @@ export class Game {
     this.teamLost = !success && !!this.boss && this.team.on && !this.team.anyAlive; // derrota del equipo ante el jefe
     this.state = 'ending';
     this.endT = 0;
+    dialogo.decir(this.hero.id, success ? 'victoria' : 'derrota', { espera: this.boss ? 2.6 : 0.4 });
     this.skills.reset();
     ui.bossFight(false);
     this.player.locked = true;

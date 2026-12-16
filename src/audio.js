@@ -8,6 +8,7 @@ let musicBuf = null;
 let musicSrc = null;
 let musicLoading = false;
 const MUSIC_URL = '/audio/melodia.mp3';
+let hablando = 0; // frases sonando ahora mismo
 const MUSIC_VOL = 0.6; // única fuente de sonido
 
 // Crea el contexto y el volumen maestro (idempotente). Se llama desde un gesto del usuario.
@@ -119,6 +120,19 @@ const VOZ = {
 const VOZ_BASE = [740, 820, 900, 980, 1060, 1150, 880, 960, 1040];
 
 export const Audio3D = {
+  // VOCES grabadas (src/voces/director.js): pasan por el mismo volumen maestro y bajan la música mientras suenan
+  descodificar(ab) { return ensureCtx() ? ctx.decodeAudioData(ab) : Promise.reject(new Error('sin audio')); },
+  hablar(buffer, vol = 1) {
+    if (muted || !ensureCtx()) return null;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buffer; g.gain.value = vol * 1.3;
+    src.connect(g); g.connect(master);
+    hablando++;
+    if (musicSrc) musicGain.gain.setTargetAtTime(MUSIC_VOL * 0.3, ctx.currentTime, 0.12);
+    src.onended = () => { hablando--; if (!hablando && musicSrc) musicGain.gain.setTargetAtTime(MUSIC_VOL, ctx.currentTime, 0.5); g.disconnect(); };
+    src.start();
+    return src;
+  },
   // voz de Xochi: sonidos propios (VOZ) y una «sílaba» por letra (la letra decide el tono; humor: 0 normal, 1 pregunta, 2 exclamación)
   voz(name) { try { if (!muted && VOZ[name]) VOZ[name](); } catch (e) { /* sin audio */ } },
   vozLetra(code, humor = 0) {

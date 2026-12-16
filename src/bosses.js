@@ -1,3 +1,4 @@
+import { dialogo } from './voces/director.js';
 import * as THREE from 'three';
 import { LongRig } from './longrig.js';
 import { clamp, damp, TAU } from './utils.js';
@@ -683,6 +684,7 @@ export class BossBase {
     const newPhase = this.hp <= this.hpMax * 0.33 ? 3 : this.hp <= this.hpMax * 0.66 ? 2 : 1;
     if (newPhase !== this.phase) {
       this.phase = newPhase;
+      dialogo.decir(this.name.toLowerCase(), 'fase');
       this.cancelSig();
       this.state = 'enrage';
       this.stateT = 0;

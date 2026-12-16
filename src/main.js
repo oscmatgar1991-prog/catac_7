@@ -1,3 +1,4 @@
+import { dialogo } from './voces/director.js';
 import { heroTheme } from './herothemes.js';
 import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
@@ -364,6 +365,7 @@ function goFullscreen() {
 function pauseGame() {
   if (mode !== 'playing' || game.state === 'ending' || game.state === 'done') return;
   mode = 'paused';
+  dialogo.callar();
   input.releaseLock();
   ui.showScreen('pause');
   ui.clickHint(false);
@@ -660,6 +662,14 @@ function toggleSound() {
   $('btn-sound2').textContent = label;
 }
 
+// Voces y subtítulos (src/voces/director.js), desde la pausa
+const NIVELES_VOZ = [[1, 'Altas'], [0.5, 'Bajas'], [0, 'No']];
+function labelVoces() {
+  const v = NIVELES_VOZ.find(([n]) => n === dialogo.ajustes.vol) || NIVELES_VOZ[0];
+  $('btn-voces').textContent = `🗣 Voces: ${v[1]}`;
+  $('btn-subs').textContent = `💬 Subtítulos: ${dialogo.ajustes.sub ? 'Sí' : 'No'}`;
+}
+
 // Ayudas de Emra (la ajolote guía): se activan o desactivan desde el menú y desde la pausa
 function labelGuia() {
   const t = `🪷 Ayudas de Emra: ${Save.guide.off ? 'No' : 'Sí'}`;
@@ -705,6 +715,10 @@ function bindUi() {
   $('btn-sound').onclick = toggleSound;
   $('btn-guia').onclick = toggleGuia;
   $('btn-guia2').onclick = toggleGuia;
+  $('btn-voces').onclick = () => { audio.click(); const i = NIVELES_VOZ.findIndex(([n]) => n === dialogo.ajustes.vol); dialogo.volumen(NIVELES_VOZ[(i + 1) % NIVELES_VOZ.length][0]); labelVoces(); };
+  $('btn-subs').onclick = () => { audio.click(); dialogo.subtitulos(!dialogo.ajustes.sub); labelVoces(); };
+  labelVoces();
+  dialogo.cargar();
   labelGuia();
   $('btn-sound2').onclick = toggleSound;
   $('btn-back').onclick = () => { audio.click(); enterMissions(); };

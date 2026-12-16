@@ -1,3 +1,4 @@
+import { dialogo } from './voces/director.js';
 import * as THREE from 'three';
 import { IS_TOUCH } from './platform.js';
 import { Save } from './save.js';
@@ -413,6 +414,7 @@ export class Guia {
       if (cu.ft > (cu.urgente ? 0.2 : 1.0)) this.x.ir(L.perch || 'hombro');
       if (cu.urgente ? cu.ft < 0.3 : (!(this.x.posada && cu.ft > 1.2) && cu.ft < 3.5)) return;
       cu.fase = 'escribe'; cu.ft = 0;
+      cu.grabada = dialogo.narrar('emra', cu.html); // con voz grabada no suenan las «burbujitas»
       const el = L.senala ? elementoDe(g, L.senala) : null;   // lección sobre un control: tras llamar la atención, se coloca junto a él y lo señala
       if (el) this.senalar(el);
       this.ax = null; this.cardSel = null; this.colocar(0.3); this.mostrar();
@@ -427,7 +429,7 @@ export class Guia {
         const letra = p.length === 1 ? p : '';
         const pausa = /[.!?¡¿]/.test(letra) ? 0.2 : /[,:;]/.test(letra) ? 0.1 : 0;
         cu.tt += (letra ? (IS_TOUCH ? 0.026 : 0.03) : 0.12) + pausa;
-        if (letra && /[a-záéíóúñü]/i.test(letra)) { cu.carga++; if (cu.carga % 2 === 0) { audio.vozLetra(letra.charCodeAt(0), cu.html.includes('?') ? 1 : cu.html.includes('!') ? 2 : 0); this.x.habla(); } }
+        if (letra && /[a-záéíóúñü]/i.test(letra)) { cu.carga++; if (cu.carga % 2 === 0) { if (!cu.grabada) audio.vozLetra(letra.charCodeAt(0), cu.html.includes('?') ? 1 : cu.html.includes('!') ? 2 : 0); this.x.habla(); } }
         if (pausa >= 0.2) this.x.gesto('asentir');
       }
       this.txt.innerHTML = cu.piezas.slice(0, cu.i).join('');

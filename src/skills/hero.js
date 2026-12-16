@@ -1,4 +1,5 @@
 import { TrenzasSkill, Trenza } from './trenzas.js';
+import { dialogo } from '../voces/director.js';
 import { especiales, LeafWardSkill, leafDome } from './especiales.js';
 import { OjoDesierto } from './ojodesierto.js';
 import * as THREE from 'three';
@@ -1623,6 +1624,8 @@ export class HeroSkills {
     if (!def) return false;
     const Cls = SKILLS[def.cls || def.id]; 
     if (!Cls) return false;
+    // la frase de la gravedad espera un momento: si llega el segundo clic, la sustituye la de las trenzas
+    if (hero === 'voya') { const voz = { rift: 'gravedad', trenzas: 'trenzas', saturn: 'especial', regen: 'escudo' }[key]; if (voz) dialogo.decir(hero, voz, { espera: key === 'rift' ? 0.95 : 0 }); }
     if (Cls.background) {
       if (this.bg.some((b) => b.key === key)) return false;
     } else if (this.cur) {
