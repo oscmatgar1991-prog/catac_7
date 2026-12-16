@@ -149,11 +149,16 @@
           <svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="19"/><circle id="power-ring" class="fg" cx="22" cy="22" r="19"/></svg>
           <span id="power-key">Q</span>
         </div>
+        <div id="energy" class="energy panel" title="Energía para las habilidades: se recupera recogiendo Blobs">
+          <div class="en-top"><span class="en-ic">⚡</span><span class="en-label">ENERGÍA</span><b id="en-val">100</b></div>
+          <div class="en-bar"><div class="en-fill" id="en-fill"></div><div class="en-ticks"></div></div>
+          <div id="en-pop" class="en-pop"></div>
+        </div>
       </div>
       <div id="hud-power-name" class="hud-power-name">Impulso Ígneo</div>
 
       <div class="hud-top panel">
-        <div class="mission-title">RESCATES</div>
+        <div class="mission-title">PERSONAS</div>
         <div id="hud-rescued" class="mission-count">0<span>/10</span></div>
         <div id="hud-kinds" class="mission-kinds">👤 0/0 · 🐾 0/0</div>
         <div class="sep"></div>
@@ -294,6 +299,7 @@
         <div id="end-kicker" class="end-kicker">MISIÓN COMPLETADA</div>
         <h2 id="end-title">¡Buen trabajo, héroe!</h2>
         <div id="end-stars" class="end-stars"></div>
+        <div id="end-goal" class="end-goal"></div>
         <div class="end-stats">
           <div><span>❤️ Personas</span><b id="end-people">0</b></div>
           <div><span>🐾 Animales</span><b id="end-animals">0</b></div>

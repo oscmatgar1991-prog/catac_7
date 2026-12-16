@@ -34,6 +34,14 @@ import { SEE, enableSeeThrough } from './seethrough.js';
 import { ledgePos } from './ledge.js';
 import { spawnOrcs } from './orcs.js';
 import { EggGuard } from './guardia.js';
+import { Energy } from './energy.js';
+import { addExtra } from './skills/animesp.js';
+
+// duración (s) de cada tramo de la presentación de inicio
+const INTRO = { pan: 5.5, blend: 2.6, hold: 0.9, turn: 1.3, front: 1.8, back: 0.9 };
+// Voya posa en reposo de medio lado: en el plano frontal se compensa (solo en la presentación; el modelo no se toca)
+const INTRO_POSE_YAW = { voya: -0.6 };
+import { starsFor, missionState, need85, PASS_STARS } from './mission_rules.js';
 import { Vehicles } from './vehicles.js';
 const HERO_SKILLS_CD = (id) => (HERO_SKILLS[id] && HERO_SKILLS[id].flight ? HERO_SKILLS[id].flight.cd : 4);
 import { IS_TOUCH } from './platform.js';
@@ -368,12 +376,17 @@ export class Game {
       const p = this.player;
       if (p.fly) { ui.banner('find', a.icon, 'No disponible mientras vuelas'); return false; }
       const nEv = p.events.length;
+      const ch = p.etherChain;
+      const running = !!(ch && p.hero.power.type === 'ether' && ch.n < 3 && (ch.win > 0 || p.dashT > 0)); // 2.º y 3.er salto de Éter: misma activación, no se cobra
+      const cost = running ? 0 : this.energy.cost(this.hero.id, 'power', 'velocidad');
+      if (!this.energy.require(cost)) return false;
       let used = p.usePower(this.fx);
       // Los poderes de agua/hielo solo funcionan sobre agua; en un combate de jefe no pueden dejar al héroe sin ataque.
       if (!used && this.boss && p.cd <= 0) {
         p.events.length = nEv; // descarta el aviso "este poder funciona sobre el agua"
         used = this.bossStrike();
       }
+      if (used) this.energy.spend(cost);
       if (used && this.boss) {
         this.boss.onPlayerAttack(p.pos);
         ui.battleLog(`⚡ ${this.hero.name}: ${a.name}`, 'hero');
@@ -407,8 +420,11 @@ export class Game {
       return false;
     }
     if (a.hs) { // habilidad propia del héroe (skills/hero.js)
+      const cost = this.energy.cost(this.hero.id, a.key, a.role);
+      if (!this.energy.require(cost)) return false;
       const res = this.skills.use(a.key);
       if (!res) return false;
+      this.energy.spend(cost);
       if (a.role === 'arma') this.weaponStrikeObstacles();
       const hd = (HERO_SKILLS[this.hero.id] || {})[a.key] || {};
       if (hd.holdCd) { const p = this.player, t = BUTTON_TIMES.escudo.act; p.shieldT = Math.max(p.shieldT, t); p.shieldOwnT = Math.max(p.shieldOwnT, t); } // recarga al terminar (la pone la propia habilidad)
@@ -443,7 +459,10 @@ export class Game {
     const def = (HERO_SKILLS[this.hero.id] || {})[key], id = 'hs:' + key;
     if (!def) return false;
     if ((this.toolCd[id] || 0) > 0) { ui.banner('find', def.icon, 'Recargando…'); return false; }
+    const cost = this.energy.cost(this.hero.id, key, 'poder');
+    if (!this.energy.require(cost)) return false;
     if (!this.skills.use(key)) return false;
+    this.energy.spend(cost);
     const sk = this.skills.bg.find((b) => b.key === key) || this.skills.cur;
     this.toolCd[id] = (((sk && sk.dur) || 0) + (def.rec ?? 0)) * this.player.cdMul;
     if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${def.name}`, 'hero');
@@ -677,16 +696,19 @@ export class Game {
 
     // generación dinámica de rescates: zonas, puntos válidos, colisiones y accesibilidad
     const difficulty = 1 + ((level.d ?? level.n) - 1) * 0.15;
-    const slots = world.generateRescues({ count: level.victims, animalRatio: level.animalRatio, minSep: level.minSep, minStart: level.minStart, tools, difficulty });
+    const slots = world.generateRescues({ people: level.people, animals: level.animals, minSep: level.minSep, minStart: level.minStart, tools, difficulty });
     world.scatterObstacles(level.obstacles, tools);
     this.spawnVictims(slots);
     spawnOrcs(this); // campamentos de orcos en algunos tableros (orcs.js)
     this.guard = null; // se crea cuando el escenario del mundo ya está montado
     this.vehicles.setup(); // vehículos conducibles del mundo (se quedan donde los deja el jugador durante la partida)
     enableSeeThrough(this.world.mats); // lo que tape al héroe o a los enemigos se vuelve transparente (ver bossCamera)
-    this.total = this.victims.length;
+    this.total = this.victims.filter((v) => !v.info.animal).length; // solo las PERSONAS cuentan para la misión y las estrellas
+    this.energy = this.energy || new Energy(ui, audio);
+    this.energy.reset(); // cada misión empieza con la energía llena
+    this.eggWarned = false;
     this.kindTotal = { people: this.victims.filter((v) => !v.info.animal).length, animals: this.victims.filter((v) => v.info.animal).length };
-    ui.setRescueKinds(0, this.kindTotal.people, 0, this.kindTotal.animals);
+    this.stats.people = 0; this.stats.animals = 0; this.refreshMissionHud();
     // vida del héroe (se conserva entre partidas) y objetos de recuperación del mapa
     this.life = { id: def.id, hp: Save.heroHp(def.id, HEALTH.max), max: HEALTH.max, ko: false };
     this.hpSaveT = 0; this.hpDirty = false; this.dotAcc = 0; this.blockT = 0; this.bossFxDone = false;
@@ -727,6 +749,7 @@ export class Game {
 
     ui.setHero(def);
     ui.setRescued(0, this.total);
+    this.refreshMissionHud();
     ui.setScore(0);
     ui.setCarry([], player.capacity);
     ui.setTime(this.missionTime);
@@ -743,44 +766,29 @@ export class Game {
     if (sp) player.reset(sp.x, sp.z);
     const lk = world.sc.startLook;
     const face = lk ? Math.atan2(lk.x - this.spawn.x, lk.z - this.spawn.z) : this.spawn.yaw + Math.PI;
-    player.facing = face;
-    // PRESENTACIÓN DE INICIO (INTRO_MAPA → ENFOQUE_HEROE → HEROE_DE_ESPALDAS → GIRO_HEROE → JUGABILIDAD): el héroe empieza de cara al portal
-    // (de espaldas a la cámara) y, tras el sobrevuelo, se gira 180° hacia el recorrido del mapa: el primer paso hacia delante nunca es hacia el domo
-    this.introFace = face; this.introFaceEnd = face + Math.PI; this.introFly = null; this.introPhase = 'INTRO_MAPA'; this.introTurnYaw0 = face + Math.PI;
-    const sy = face + Math.PI;
+    // PRESENTACIÓN DE INICIO: PANORAMA → ENFOQUE (de espaldas) → GIRO REAL de 180° → PLANO FRONTAL → vuelta → JUGABILIDAD.
+    // El héroe mira desde el principio hacia el recorrido (fuera del portal): el primer paso nunca es hacia el domo.
+    const route = face + Math.PI;
+    player.facing = route;
+    this.introLead = 0;
+    if (this._introOff) this._introOff();
+    this._introOff = player.model && player.model.bones ? addExtra(player.model, (B, dt, tt, fxm) => { const l = this.state === 'intro' ? this.introLead || 0 : 0; if (!l) return;
+      if (B.head) fxm.rot(B.head, 0, 1, 0, 0.55 * l); if (B.chest) fxm.rot(B.chest, 0, 1, 0, 0.22 * l); if (B.spine) fxm.rot(B.spine, 0, 1, 0, 0.12 * l); }) : null;
+    this.introRoute = route; this.introFly = null; this.introPhase = 'INTRO_MAPA'; this.introOut = 0; this.introBack = null;
+    const sy = route + Math.PI;
     chase.yaw = sy;
     chase.pitch = world.sc.startPitch ?? 0.14;
-    chase.distTarget = player.cam.dist; // cámara a la medida del héroe (scale.js)
-    chase.dist = player.cam.dist;
+    chase.distTarget = Math.min(player.cam.dist, 2.7); // plano de espaldas: delante del arco del portal
+    chase.dist = chase.distTarget;
     chase.aim = player.cam.aim;
-    // la cámara del inicio busca un ángulo despejado (sin edificios del refugio entre ella y el héroe)
-    {
-      let best = sy, bestS = -1e9;
-      const tgt = new THREE.Vector3(player.pos.x, player.pos.y + chase.aim, player.pos.z);
-      // objetos del refugio que pueden tapar la vista (carteles, tiendas, edificios), sin el portal ni su domo
-      const occl = [];
-      const so = world.sc.safeObj;
-      if (so && so.group) so.group.traverse((o) => { if (!o.isMesh) return; for (let q = o; q; q = q.parent) if (q.name === 'rescue-portal') return; occl.push(o); });
-      const rc = new THREE.Raycaster(), dir = new THREE.Vector3();
-      for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]) {
-        chase.snap(player.pos, sy + off);
-        const d = chase.pos.distanceTo(tgt);
-        dir.copy(chase.pos).sub(tgt).normalize();
-        rc.set(tgt, dir); rc.far = d;
-        const hidden = occl.length ? rc.intersectObjects(occl, false).length > 0 : false;
-        const score = d - (hidden ? 10 : 0) - Math.abs(off) * 0.4;
-        if (score > bestS) { bestS = score; best = sy + off; }
-        if (!hidden && d >= chase.dist * 0.92 && off === 0) break;
-      }
-      chase.snap(player.pos, best);
-    }
+    chase.snap(player.pos, sy);
     this.state = 'intro';
     this.flyHud = true; // presentación cinematográfica: sin marcadores hasta entregar el control
     if (this.flyHud) ui.hud(false); // sobrevuelo cinematográfico: sin marcadores en pantalla
     this.input.enabled = true;
     const amb = AMBIENCE[level.scenario] || [0.3, 0.3];
     audio.setIntensity(amb[0], amb[1]);
-    ui.banner('find', level.intro, `Rescata a ${this.total} personas y animales · ${level.introSub}`);
+    ui.banner('find', level.intro, `Rescata a ${this.total} personas y encuentra el huevo · ${level.introSub}`);
   }
 
   /* ---------- eventos del jugador ---------- */
@@ -816,7 +824,10 @@ export class Game {
           break;
         case 'airJump': { // ÁMBAR: doble salto en el aire = Vuelo Libre
           if (this.state !== 'playing' || (this.toolCd['hs:flight'] || 0) > 0) break;
+          const cost = this.energy.cost(this.hero.id, 'flight', 'velocidad');
+          if (!this.energy.require(cost)) break;
           const r = this.skills.use('flight');
+          if (r) this.energy.spend(cost);
           if (r) this.toolCd['hs:flight'] = (this.hero && HERO_SKILLS_CD(this.hero.id)) * this.player.cdMul;
           break;
         }
@@ -1044,8 +1055,7 @@ export class Game {
     if (v.info.animal) { this.stats.animals++; this.stats.eco += 10; } else { this.stats.people++; this.stats.eco += 5; }
     const urgentBonus = v.urgent ? 50 : 0;
     this.score += 100 + urgentBonus;
-    ui.setRescued(this.delivered, this.total);
-    if (this.kindTotal) ui.setRescueKinds(this.stats.people, this.kindTotal.people, this.stats.animals, this.kindTotal.animals);
+    this.refreshMissionHud();
     ui.setScore(this.score);
     ui.setCarry(player.carrying, player.capacity);
     ui.banner('good', byPlayer ? '❤️ ¡Rescate completado!' : '❤️ ¡El clon rojo ha completado el rescate!', `${v.info.label} está a salvo${urgentBonus ? ' · ¡bonus por urgencia!' : ''}`);
@@ -1058,10 +1068,41 @@ export class Game {
       player.celebrateTimer = 1.4;
       player.celebrate = true;
     }
-    if (this.delivered >= this.total) {
-      if (this.mission.boss && !this.bossDone) this.prepareBoss();
-      else this.end(true);
-    }
+    this.evaluate();
+  }
+
+  /* ---------- objetivos de la misión: personas, huevo y final ---------- */
+  hasEgg() { return !!(this.levelRt && this.levelRt.items.some((it) => it.kind === 'medal' && it.taken)); }
+  peopleAvailable() { return this.victims.filter((v) => !v.info.animal && (v.state === 'waiting' || v.state === 'carried')).length; }
+  refreshMissionHud() {
+    if (!this.kindTotal) return;
+    ui.setRescued(this.stats.people, this.total);
+    ui.setMission({ remaining: this.peopleAvailable(), lost: this.victims.filter((v) => !v.info.animal && v.state === 'lost').length, animals: this.stats.animals, animalTotal: this.kindTotal.animals, egg: this.hasEgg() });
+  }
+  // una persona muere o desaparece: deja de ser rescatable y NO cuenta como salvada (punto único para cualquier peligro que lo provoque)
+  loseVictim(v) {
+    if (this.ended || !v || (v.state !== 'waiting' && v.state !== 'carried')) return false;
+    v.state = 'lost'; v.root.visible = false; if (v.marker) v.marker.visible = false;
+    const i = this.player.carrying.indexOf(v); if (i >= 0) { this.player.carrying.splice(i, 1); ui.setCarry(this.player.carrying, this.player.capacity); }
+    this.evaluate();
+    return true;
+  }
+  // se llama tras cada rescate, pérdida o al recoger el huevo
+  evaluate() {
+    this.refreshMissionHud();
+    if (this.ended || this.boss || this.state !== 'playing') return;
+    const egg = this.hasEgg(), saved = this.stats.people;
+    const st = missionState({ saved, total: this.total, available: this.peopleAvailable(), egg: egg || !(this.levelRt && this.levelRt.items.some((it) => it.kind === 'medal')) });
+    if (st === 'win') this.goalReached();
+    else if (st === 'need_egg' && !this.eggWarned) {
+      this.eggWarned = true;
+      ui.banner('good', '🥚 ¡Buen trabajo!', 'Has salvado a suficientes personas para superar la misión, pero todavía te falta encontrar el huevo. ¡Búscalo antes de finalizar tu aventura!');
+      ui.alert('🥚 Busca el huevo antes de que acabe el tiempo', 6000);
+    } else if (st === 'fail') this.end(false, `¡Misión fallida! Ya no quedan personas por rescatar: salvaste ${saved} de ${this.total} y hacían falta al menos ${need85(this.total)}. ¡Vuelve a intentarlo y no dejes que más personas desaparezcan!`);
+  }
+  goalReached() {
+    if (this.mission.boss && !this.bossDone) this.prepareBoss();
+    else this.end(true);
   }
 
   /* ---------- combate contra el jefe de nivel ---------- */
@@ -1768,32 +1809,37 @@ export class Game {
     const introLocked = this.state === 'intro';
     if (introLocked) {
       this.introT += real;
-      const fly = this.introFlyData(), introDur = fly.dur, HOLD = 1.1, TURN = 1.8;
-      // el sobrevuelo se puede saltar moviéndose o saltando (va directo al final, detrás del héroe); el giro NO se salta
-      if (this.introT > 1 && this.introT < introDur - (fly.blend || 3)) {
-        const mv = input.peekSkip ? input.peekSkip() : false;
-        if (mv) this.introT = introDur - (fly.blend || 3) * 0.6;
-      }
+      const T = INTRO, D = T.pan + T.blend, t = this.introT;
+      // el panorama se puede saltar moviéndose o saltando; el giro y el plano frontal no
+      if (t > 1 && t < T.pan && input.peekSkip && input.peekSkip()) this.introT = T.pan;
       player.locked = true;
-      const tt = this.introT - introDur; // tiempo desde que la cámara llegó detrás del héroe
-      if (tt < 0) this.introPhase = this.introT > introDur - (fly.blend || 3) ? 'ENFOQUE_HEROE' : 'INTRO_MAPA';
-      else if (tt < HOLD) this.introPhase = 'HEROE_DE_ESPALDAS';
-      else if (tt < HOLD + TURN) {
+      chase.distTarget = chase.dist = Math.min(player.cam.dist, 2.7);
+      let k = this.introT - D; // tiempo desde que la cámara llegó a la espalda del héroe
+      const smooth = (u) => u * u * (3 - 2 * u);
+      player.introWalk = 0;
+      if (k < 0) this.introPhase = this.introT < T.pan ? 'INTRO_MAPA' : 'ENFOQUE_HEROE';
+      else if (k < T.hold) this.introPhase = 'HEROE_DE_ESPALDAS';
+      else if ((k -= T.hold) < T.turn) { // GIRO REAL: el cuerpo rota 180° sobre su eje, con pasos y con la cabeza por delante
         this.introPhase = 'GIRO_HEROE';
-        // giro natural de 180°: contragiro breve (preparación), giro con ligero sobrepaso, y la cámara rodea al héroe hasta quedar detrás de su nueva orientación
-        const u = clamp((tt - HOLD) / TURN, 0, 1), e = u < 0.12 ? -0.06 * Math.sin(u / 0.12 * Math.PI * 0.5) : (() => { const v = (u - 0.12) / 0.88, ee = v * v * (3 - 2 * v); return ee * 1.0 + 0.045 * Math.sin(v * Math.PI) * v; })();
-        player.facing = this.introFace + e * Math.PI;
-        player.introWalk = u > 0.1 && u < 0.85 ? 0.32 : 0;      // los pies dan pasos al girar (no es un cambio de golpe)
-        const ce = u < 0.15 ? 0 : (() => { const v = clamp((u - 0.15) / 0.85, 0, 1); return v * v * (3 - 2 * v); })();
-        chase.yaw = this.introTurnYaw0 + ce * Math.PI;
-        // al rodear al héroe la cámara se acerca para quedar delante del portal (no dentro de su arco): empuje suave de cámara
-        const nd = player.cam.dist, dd = nd + (Math.min(nd, 2.4) - nd) * ce; chase.dist = dd; chase.distTarget = dd; this.introOut = 12;
-        if (player.pose) player.pose.rz = 0.05 * Math.sin(u * Math.PI);
+        const u = k / T.turn;
+        player.facing = this.introRoute + smooth(u) * (Math.PI + (INTRO_POSE_YAW[this.hero.id] || 0));
+        player.introWalk = u > 0.08 && u < 0.9 ? 0.34 : 0;
+        this.introLead = Math.sin(u * Math.PI);
+      } else if ((k -= T.turn) < T.front) { // PLANO FRONTAL: quieto, de cara a la cámara
+        this.introPhase = 'PLANO_FRONTAL';
+        player.facing = this.introRoute + Math.PI + (INTRO_POSE_YAW[this.hero.id] || 0); this.introLead = 0;
+      } else if ((k -= T.front) < T.back) { // vuelve a mirar al recorrido mientras la cámara pasa a la de juego
+        this.introPhase = 'VUELTA';
+        const u = k / T.back;
+        const off = INTRO_POSE_YAW[this.hero.id] || 0;
+        player.facing = this.introRoute + Math.PI + off + smooth(u) * (Math.PI - off); // completa la vuelta en el mismo sentido
+        player.introWalk = u > 0.08 && u < 0.9 ? 0.34 : 0;
+        this.introLead = Math.sin(u * Math.PI);
       } else {
         this.introPhase = 'JUGABILIDAD';
         this.state = 'playing';
-        player.locked = false; player.introWalk = 0;
-        player.facing = this.introFaceEnd; chase.yaw = this.introFaceEnd + Math.PI;
+        player.locked = false; player.facing = this.introRoute; chase.yaw = this.introRoute + Math.PI;
+        this.introLead = 0; this.introOut = 12;
         if (this.flyHud) { this.flyHud = false; ui.hud(true); }
         this.tip('start');
       }
@@ -1989,8 +2035,7 @@ export class Game {
 
     if (this.state === 'playing' && this.t >= this.missionTime && !this.ended) {
       // a más dificultad (hz), más margen para aprobar: los niveles suben de dificultad pero siguen siendo superables
-      const need = clamp(0.7 - ((this.mission.hz || 1) - 1) * 0.06, 0.52, 0.7);
-      const enough = this.delivered >= Math.ceil(this.total * need);
+      const enough = starsFor(this.stats.people, this.total, this.hasEgg()) >= PASS_STARS;
       // JEFE OBLIGATORIO: si se acaba el tiempo con suficientes rescates, el mundo NO se da por superado sin pelear:
       // aparece el jefe de zona (antes se terminaba aquí con victoria y el combate no llegaba a ocurrir).
       // Haber vencido a este jefe en otra partida (Save.bossDefeated) no influye: cada rescate exige su combate.
@@ -2058,52 +2103,45 @@ export class Game {
     }
   }
 
-  // datos del sobrevuelo del mundo actual: el propio del escenario (Cenizara) o uno generado a partir de su terreno
+  // PANORAMA de entrada: un único paneo lateral corto, sin órbitas ni zooms, mirando hacia el recorrido (horizonte estable)
   introFlyData() {
     if (this.introFly) return this.introFly;
-    const sc = this.world.sc;
-    if (sc.flyover) { this.introFly = sc.flyover; return this.introFly; }
     const sp = this.spawn || { x: CFG.START.x, z: CFG.START.z, yaw: Math.PI };
-    const ox = Math.sin(sp.yaw), oz = Math.cos(sp.yaw), sx = oz, sz = -ox;
-    // recorrido: hacia fuera del portal, por el camino jugable, hasta donde llega el mapa (con margen)
-    let L = 92;
-    for (const [o, p] of [[ox, sp.x], [oz, sp.z]]) if (Math.abs(o) > 1e-3) L = Math.min(L, Math.max(30, ((o > 0 ? 112 - p : 112 + p)) / Math.abs(o)));
-    const at = (t, side, h) => { const x = clamp(sp.x + ox * t + sx * side, -116, 116), z = clamp(sp.z + oz * t + sz * side, -116, 116); return [x, terrainH(x, z) + h, z]; };
-    const lk = (t, side, h) => { const x = clamp(sp.x + ox * t + sx * side, -116, 116), z = clamp(sp.z + oz * t + sz * side, -116, 116); return [x, terrainH(x, z) + h, z]; };
-    const H = sc.flyH || 1;
-    this.introFly = { dur: 11.5, blend: 3, keys: [
-      [at(L, 26, 40 * H), lk(L * 0.55, 0, 2)],
-      [at(L * 0.78, -24, 26 * H), lk(L * 0.45, 0, 2)],
-      [at(L * 0.55, 22, 19 * H), lk(L * 0.25, 0, 2)],
-      [at(L * 0.34, -16, 13 * H), lk(L * 0.1, 0, 3)],
-      [at(L * 0.18, 8, 9 * H), lk(0, 0, 5)],
-      [at(14, 0, 6 * H), lk(0, 0, 3.5)],
-    ] };
+    const f = this.introRoute ?? sp.yaw, ox = Math.sin(f), oz = Math.cos(f), sx = oz, sz = -ox;
+    const at = (t, side) => { const x = clamp(sp.x + ox * t + sx * side, -116, 116), z = clamp(sp.z + oz * t + sz * side, -116, 116); return new THREE.Vector3(x, terrainH(x, z), z); };
+    const up = (v, h) => { v.y += h; return v; };
+    const a = at(30, -15), b = at(22, 9), top = Math.max(a.y, b.y, at(26, -3).y) + 12;
+    a.y = top + 1; b.y = top - 1.5;                                                  // altura estable por encima del relieve
+    const la = up(at(68, -8), 2), lb = up(at(60, 5), 2);
+    this.introFly = { a, b, la, lb };
     return this.introFly;
   }
 
   introCamera() {
-    const F = this.introFlyData();
-    if (this.introT >= F.dur) return;   // ya detrás del héroe: la cámara de seguimiento hace de cámara de presentación (sin salto)
-    return this.flyoverCamera(F);
-  }
-
-  // Sobrevuelo cinematográfico del escenario: la cámara sigue una curva suave por los puntos del escenario y, al
-  // final, se funde con la cámara normal detrás del héroe
-  flyoverCamera(fly) {
-    if (!fly.curves) {
-      fly.curves = [0, 1].map((j) => new THREE.CatmullRomCurve3(fly.keys.map((k) => new THREE.Vector3(...k[j])), false, 'centripetal'));
+    const T = INTRO, t = this.introT, cam = this.camera, p = this.player, F = this.introFlyData();
+    const smooth = (u) => u * u * (3 - 2 * u);
+    const pos = new THREE.Vector3(), look = new THREE.Vector3();
+    const H = p.H || 1.8, fx = Math.sin(this.introRoute), fz = Math.cos(this.introRoute);
+    // plano frontal: desde el lado del portal (donde ya estaba la cámara), un poco ladeado, a la altura del pecho
+    const d = Math.min(3.4, Math.max(1.7, H * 1.7)), side = d * 0.15;
+    const front = new THREE.Vector3(p.pos.x - fx * d + fz * side, p.pos.y + H * 0.82, p.pos.z - fz * d - fx * side);
+    const frontLook = new THREE.Vector3(p.pos.x, p.pos.y + H * 0.66, p.pos.z);
+    const D = T.pan + T.blend;
+    if (t < T.pan) {
+      const u = t / T.pan, e = u * 0.6 + smooth(u) * 0.4;
+      pos.lerpVectors(F.a, F.b, e); look.lerpVectors(F.la, F.lb, e);
+    } else if (t < D) { // retrocede sin girar hasta quedar detrás del héroe
+      const e = smooth((t - T.pan) / T.blend);
+      pos.lerpVectors(F.b, this.chase.pos, e); look.lerpVectors(F.lb, this.chase.look, e);
+    } else {
+      let k = t - D - T.hold;
+      if (k < 0) return;                                        // de espaldas: la cámara de seguimiento, quieta
+      if (k < T.turn) { const e = smooth(k / T.turn); pos.lerpVectors(this.chase.pos, front, e); look.lerpVectors(this.chase.look, frontLook, e); }
+      else if ((k -= T.turn) < T.front) { pos.copy(front); pos.x += fz * 0.12 * (k / T.front - 0.5); pos.z -= fx * 0.12 * (k / T.front - 0.5); look.copy(frontLook); }
+      else { const e = smooth(clamp((k - T.front) / T.back, 0, 1)); pos.lerpVectors(front, this.chase.pos, e); look.lerpVectors(frontLook, this.chase.look, e); }
     }
-    const B = fly.blend || 3, D = fly.dur, t = this.introT;
-    const u = clamp(t / (D - B * 0.4), 0, 1), e = u * u * (3 - 2 * u) * 0.35 + u * 0.65;
-    const pos = fly.curves[0].getPoint(e), look = fly.curves[1].getPoint(e);
-    if (t > D - B) {
-      const k = clamp((t - (D - B)) / B, 0, 1), s = k * k * (3 - 2 * k);
-      pos.lerp(this.chase.pos, s);
-      look.lerp(this.chase.look, s);
-    }
-    this.camera.position.copy(pos);
-    this.camera.lookAt(look);
+    cam.position.copy(pos);
+    cam.lookAt(look);
   }
 
   updatePrompt(inSafe) {
@@ -2324,6 +2362,7 @@ export class Game {
     this.saveHp(true);
     this.ended = true;
     this.success = success;
+    this.failReason = success ? '' : reason || '';
     this.teamLost = !success && !!this.boss && this.team.on && !this.team.anyAlive; // derrota del equipo ante el jefe
     this.state = 'ending';
     this.endT = 0;
@@ -2340,7 +2379,7 @@ export class Game {
       const bonus = Math.round(Math.max(0, this.missionTime - this.t)) * 2;
       this.score += bonus;
       ui.setScore(this.score);
-      ui.banner('good', '🏆 ¡MISIÓN COMPLETADA!', this.delivered >= this.total ? 'Todos están a salvo' : 'Has salvado a casi todos');
+      ui.banner('good', '🏆 ¡MISIÓN COMPLETADA!', this.stats.people >= this.total ? 'Todas las personas están a salvo' : 'Has salvado a casi todos');
       const p = this.player.pos;
       this.fx.confetti(p.x, p.y + 2, p.z);
     } else {
@@ -2355,16 +2394,16 @@ export class Game {
     this.input.releaseLock();
     ui.hud(false);
     const total = this.total;
-    const d = this.delivered;
-    const stars = d >= total ? 3 : d >= Math.ceil(total * 0.7) ? 2 : d >= Math.ceil(total * 0.4) ? 1 : 0;
+    const d = this.stats.people, egg = this.hasEgg();
+    const stars = this.success ? starsFor(d, total, egg) : 1;
     const learned = [...ui.tips.shown.values()];
     this.stats.eco += learned.length * 3;
-    const res = Save.completeLevel(this.mission, { success: this.success, stars: this.success ? Math.max(1, stars) : stars, score: this.score, people: this.stats.people, animals: this.stats.animals, eco: this.stats.eco });
+    const res = Save.completeLevel(this.mission, { success: this.success, stars, score: this.score, people: this.stats.people, animals: this.stats.animals, eco: this.stats.eco });
     Save.setHero(this.hero.id);
     const idx = LEVELS.findIndex((l) => l.id === this.mission.id);
     ui.showResults({
       level: this.mission, success: this.success, rescued: d, total, people: this.stats.people, animals: this.stats.animals,
-      score: this.score, eco: this.stats.eco, time: this.t, stars: this.success ? Math.max(1, stars) : stars, learned, heroName: this.hero.name,
+      score: this.score, eco: this.stats.eco, time: this.t, stars, egg, failReason: this.failReason, learned, heroName: this.hero.name,
       reward: res.newReward ? ITEMS[res.reward] : null, unlockedNext: res.unlockedNext, nextLevel: LEVELS[idx + 1] || null, newBadges: res.newBadges,
       hasNext: this.success && idx < LEVELS.length - 1, teamLost: !!this.teamLost,
     });

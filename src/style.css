@@ -1468,3 +1468,49 @@ body:has(#touch.driving) .weaponchip { display: none; }
 .guia-foco .gf-arrow { position: absolute; left: var(--ax, 0); top: var(--ay, 0); width: 28px; height: 28px; margin: -14px 0 0 -14px; display: grid; place-items: center; font-style: normal; font-size: 24px; line-height: 1; color: #ffe27a; text-shadow: 0 0 10px #ff9ad5, 0 2px 4px #000; transform: rotate(var(--ang, 0rad)); animation: gfFlecha .7s ease-in-out infinite alternate; }
 @keyframes gfPulso { 0%, 100% { transform: scale(1); opacity: .95; } 50% { transform: scale(1.18); opacity: .6; } }
 @keyframes gfFlecha { from { transform: rotate(var(--ang, 0rad)) translateX(-6px); } to { transform: rotate(var(--ang, 0rad)) translateX(8px); } }
+
+/* ENERGÍA de las habilidades: panel propio a la derecha de la tarjeta del héroe (la vida queda como estaba) */
+.energy { position: absolute; left: calc(100% + 10px); top: 0; width: 190px; padding: 9px 12px 11px; box-sizing: border-box; }
+.en-top { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #bfe6ff; }
+.en-top b { margin-left: auto; font-size: 16px; color: #fff; font-variant-numeric: tabular-nums; }
+.en-ic { font-size: 14px; }
+.en-bar { position: relative; height: 16px; margin-top: 6px; border-radius: 8px; background: rgba(0,0,0,.55); border: 1.5px solid rgba(150,215,255,.55); overflow: hidden; }
+.en-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: linear-gradient(180deg, #9fe4ff, #2a86ff 60%, #5a3aff); transition: width .45s cubic-bezier(.2,.8,.2,1); box-shadow: 0 0 10px #4ab0ff; }
+.en-ticks { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(0,0,0,.35) calc(10% - 1px) 10%); }
+.energy.low .en-fill { background: linear-gradient(180deg, #ffc58a, #ff6a2a); box-shadow: 0 0 10px #ff8a3a; }
+.energy.full .en-bar { border-color: #e6f8ff; }
+.en-pop { position: absolute; left: 0; right: 0; top: calc(100% + 4px); text-align: center; font-size: 13px; font-weight: 800; color: #9fe4ff; text-shadow: 0 1px 4px #000; opacity: 0; pointer-events: none; white-space: nowrap; }
+.energy.gain .en-pop { animation: enpop .9s ease-out; }
+.energy.charged { animation: enfull .9s ease-out; }
+.energy.denied { animation: enshake .45s; }
+.energy.denied .en-pop { color: #ffb0a0; animation: enpop .7s ease-out; }
+.energy.denied .en-bar { border-color: #ff6a5a; box-shadow: 0 0 10px #ff5a4a; }
+@keyframes enpop { 0% { opacity: 0; transform: translateY(6px); } 20% { opacity: 1; transform: translateY(0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-4px); } }
+@keyframes enfull { 30% { box-shadow: 0 0 22px 4px rgba(120,210,255,.85); } }
+@keyframes enshake { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-3px); } }
+.hud-kinds .egg.got, .mission-kinds .egg.got { color: #ffe27a; }
+.end-goal { margin: 2px 0 6px; font-size: 15px; text-align: center; }
+.end-stars span.on { display: inline-block; animation: starin .7s cubic-bezier(.2,1.6,.4,1) both; }
+.end-stars span.off { display: inline-block; }
+@keyframes starin { 0% { opacity: 0; transform: scale(.2) rotate(-70deg); } 70% { opacity: 1; transform: scale(1.35) rotate(8deg); filter: drop-shadow(0 0 18px #ffd84a); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+@media (max-width: 1000px), (max-height: 560px) {
+  .energy { width: 104px; padding: 5px 7px 7px; left: calc(100% + 5px); }
+  .en-label { display: none; }
+  .en-bar { height: 11px; margin-top: 3px; }
+  .en-top b { font-size: 13px; }
+}
+/* pantallas donde a la derecha de la tarjeta no cabe (el panel central llega hasta allí): la barra va justo debajo */
+@media (max-width: 1350px) {
+  .energy { left: 0; top: calc(100% + 24px); }
+  .energy .en-pop { left: calc(100% + 8px); right: auto; top: 8px; }
+}
+/* móvil: una sola fila fina bajo la tarjeta, sin tapar el medidor de peligro */
+@media (max-width: 1000px), (max-height: 560px) {
+  .energy { left: 0; top: calc(100% + 3px); width: 100%; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 9px; }
+  .energy .en-top { display: contents; }
+  .energy .en-ic { font-size: 11px; order: 0; }
+  .energy .en-bar { order: 1; flex: 1; height: 9px; margin: 0; }
+  .energy .en-top b { order: 2; margin: 0; font-size: 11px; }
+  .energy .en-pop { left: calc(100% + 6px); top: 0; font-size: 11px; }
+  .mission-kinds .an { display: none; }
+}

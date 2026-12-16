@@ -150,7 +150,7 @@ function clearAt(world, x, y, z) {
 export function generateRescues(world, params) {
   const rng = makeRng((Math.random() * 1e9) | 0);
   const {
-    count = 8, animalRatio = 0.4, minSep = 14, minStart = 24, tools = new Set(), difficulty = 1, toolSlotsMax = 2,
+    people = 8, animals = 0, minSep = 14, minStart = 24, tools = new Set(), difficulty = 1, toolSlotsMax = 2,
   } = params;
   const reach = world.reach || (world.reach = computeReach(world, { half: world.sc.bounds ?? 112 }));
   const S = CFG.SAFE, T = CFG.START;
@@ -192,10 +192,11 @@ export function generateRescues(world, params) {
   const zoneNames = shuffle([...zones.keys()], rng);
 
   // lista de tipos de rescatado
-  const nAnimals = Math.round(count * animalRatio);
+  const count = people + animals, nAnimals = animals;
   const animalPool = shuffle((WORLD_ANIMALS[world.sc && world.sc.id] || ANY_ANIMALS).slice(), rng);
   const animalKinds = Array(nAnimals).fill(0).map((_, i) => animalPool[i % animalPool.length]);
-  const kinds = shuffle([...Array(count - nAnimals).fill(0).map((_, i) => PEOPLE[(i + Math.floor(rng.next() * PEOPLE.length)) % PEOPLE.length]), ...animalKinds], rng);
+  // las PERSONAS se colocan primero: su número es exacto aunque algún animal no encontrara sitio
+  const kinds = [...Array(count - nAnimals).fill(0).map((_, i) => PEOPLE[(i + Math.floor(rng.next() * PEOPLE.length)) % PEOPLE.length]), ...animalKinds];
 
   const chosen = [];
   let sep = minSep;
@@ -230,6 +231,10 @@ export function generateRescues(world, params) {
         got = pickFrom(list, kind === 'ciervo' ? 'perro' : kind);
         if (got) break;
       }
+    }
+    if (!got) { // sin hueco con la separación pedida: cualquier punto válido libre (nunca falta una persona)
+      sep = 2.5;
+      for (const list of zones.values()) { got = pickFrom(list, kind === 'ciervo' ? 'perro' : kind); if (got) break; }
     }
     if (got) {
       if (got.needsTool) toolSlots++;

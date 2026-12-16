@@ -443,6 +443,23 @@ export const ui = {
     while (box.children.length > 5) box.removeChild(box.firstChild);
     setTimeout(() => d.remove(), 5200);
   },
+  /* ---------- energía de las habilidades ---------- */
+  setEnergy(v, max) {
+    $('en-val').textContent = Math.round(v);
+    $('en-fill').style.width = `${(v / max) * 100}%`;
+    $('energy').classList.toggle('low', v < 20);
+    $('energy').classList.toggle('full', v >= max);
+  },
+  _energyFx(cls, ms) { const el = $('energy'); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(this['_en' + cls]); this['_en' + cls] = setTimeout(() => el.classList.remove(cls), ms); },
+  energyGain(n, full) {
+    const p = $('en-pop'); p.textContent = full ? `+${n} · ¡CARGA COMPLETA!` : `+${n}`; this._energyFx('gain', 900); if (full) this._energyFx('charged', 900);
+  },
+  energyDenied(cost) { $('en-pop').textContent = `Falta energía (${cost})`; this._energyFx('denied', 700); },
+  // personas pendientes, animales y huevo bajo el contador principal
+  setMission({ remaining, lost, animals, animalTotal, egg }) {
+    const el = $('hud-kinds');
+    if (el) el.innerHTML = `${remaining ? `Faltan ${remaining}` : 'Completo'}${lost ? ` 💔${lost}` : ''}<span class="an"> · 🐾 ${animals}/${animalTotal}</span> <span class="egg${egg ? ' got' : ''}">🥚${egg ? '✔' : '—'}</span>`;
+  },
   /* ---------- vida del héroe ---------- */
   setHeroHp(hp, max) {
     const v = Math.max(0, Math.ceil(hp)), key = `${v}/${max}`;
@@ -909,12 +926,14 @@ export const ui = {
   /* ---------- resultados, recompensa e inventario ---------- */
   showResults(d) {
     $('end-mission').textContent = d.level ? `${d.level.icon} ${d.level.name}` : '';
-    $('end-kicker').textContent = d.success ? 'MISIÓN COMPLETADA' : d.teamLost ? 'DERROTA' : 'SE ACABÓ EL TIEMPO';
+    $('end-kicker').textContent = d.success ? 'MISIÓN COMPLETADA' : d.teamLost ? 'DERROTA' : d.failReason ? 'MISIÓN FALLIDA' : 'SE ACABÓ EL TIEMPO';
     $('end-kicker').classList.toggle('fail', !d.success);
     $('end-title').textContent = d.success
       ? (d.rescued >= d.total ? `¡Increíble, ${d.heroName}! Has salvado a todos.` : `¡Bien hecho, ${d.heroName}! Misión superada.`)
-      : d.teamLost ? 'Los tres héroes han caído ante el Jefe de Zona. ¡Inténtalo de nuevo!' : `${d.level ? d.level.failTitle : 'El tiempo se agotó'}. ¡Inténtalo de nuevo!`;
-    $('end-stars').innerHTML = [0, 1, 2].map((i) => `<span class="${i < d.stars ? '' : 'off'}">⭐</span>`).join('');
+      : d.teamLost ? 'Los tres héroes han caído ante el Jefe de Zona. ¡Inténtalo de nuevo!' : d.failReason || `${d.level ? d.level.failTitle : 'El tiempo se agotó'}. Necesitas 2 estrellas para superar el mundo.`;
+    $('end-stars').innerHTML = [0, 1, 2].map((i) => `<span class="${i < d.stars ? 'on' : 'off'}" style="animation-delay:${0.35 + i * 0.45}s">⭐</span>`).join('');
+    const pct = d.total ? Math.floor((d.rescued * 100) / d.total) : 0;
+    $('end-goal').innerHTML = `<b>${pct} %</b> de personas rescatadas (${d.rescued}/${d.total}) · Huevo: <b>${d.egg ? '🥚 conseguido' : 'no conseguido'}</b>${d.success ? '' : ' · hacen falta 2 estrellas'}`;
     $('end-people').textContent = String(d.people);
     $('end-animals').textContent = String(d.animals);
     $('end-score').textContent = d.score.toLocaleString('es-ES');

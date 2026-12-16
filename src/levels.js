@@ -1,11 +1,12 @@
 // Los 9 mundos oficiales de la campaña (orden y colores de la selección de mundos). Cada uno con su escenario 3D,
 // catástrofe y recompensa. `color`: color oficial del mundo (selección, indicadores); `d`: dificultad del escenario
 // (la que tenía en la campaña anterior, para no cambiar la jugabilidad). Apocalia es el mundo central.
+// people = personas que hay que rescatar (cuentan para las estrellas) · animals = animales (rescate extra) · time = segundos
 export const LEVELS = [
   {
     n: 1, id: 'campfire', scenario: 'campfire', icon: '🌲', kicker: 'MUNDO 1 · CAMP FIRE', name: 'Camp Fire', place: 'Paradise (California): pinos gigantes, el pueblo, el río y el campamento de rescate', color: '#E63946', d: 1,
     desc: 'El fuego avanza por los pinares que rodean Paradise. Explora el bosque, el río, la cascada, el pueblo y las laderas quemadas: encuentra a las personas y los animales en peligro y llévalos al campamento de rescate.',
-    time: 600, victims: 12, animalRatio: 0.45, minSep: 16, minStart: 22, hz: 0.9, obstacles: 0, best: ['agua', 'hielo', 'fuego'],
+    time: 600, people: 8, animals: 5, minSep: 16, minStart: 22, hz: 0.9, obstacles: 0, best: ['agua', 'hielo', 'fuego'],
     gauge: 'FUEGO', intro: '🌲 CAMP FIRE · PARADISE', introSub: 'Explora, rescata y lleva a todos al campamento · busca los Blobs y los lugares secretos',
     failTitle: 'El fuego ha alcanzado Paradise', reward: null,
     mechanic: 'El fuego se propaga por el bosque y el pueblo. Hay Blobs mágicos, plataformas, cuevas y 3 lugares secretos por descubrir.',
@@ -14,7 +15,7 @@ export const LEVELS = [
   {
     n: 2, id: 'sandstorm', scenario: 'sandstorm', icon: '🏜️', kicker: 'MUNDO 2 · DUST STORM', name: 'Dust Storm', place: 'Haboura: desierto con dunas, pueblo de adobe y oasis', color: '#D6A84F', d: 5,
     desc: 'Una gran tormenta de arena reduce la visibilidad a casi nada. Dunas que cambian las rutas y arena por todas partes.',
-    time: 330, victims: 10, animalRatio: 0.45, minSep: 16, minStart: 32, hz: 1.45, obstacles: 4, best: ['aire', 'tierra'],
+    time: 600, people: 9, animals: 5, minSep: 16, minStart: 32, hz: 1.45, obstacles: 4, best: ['aire', 'tierra'],
     gauge: 'ARENA', intro: '🏜️ ¡DUST STORM EN HABOURA!', introSub: 'Casi no se ve nada: guíate por las balizas',
     failTitle: 'La arena ha borrado los caminos de Haboura', reward: 'shield',
     mechanic: 'La visibilidad se reduce a oleadas y la arena frena tu avance.',
@@ -23,7 +24,7 @@ export const LEVELS = [
   {
     n: 3, id: 'quake', scenario: 'quake', icon: '🏚️', kicker: 'MUNDO 3 · EARTHQUAKE IMPACT', name: 'Earthquake Impact', place: 'Sismara: pueblo histórico dañado con canal y puente', color: '#795548', d: 2,
     desc: 'La tierra tiembla. Edificios dañados, grietas, escombros y calles bloqueadas alrededor de una plaza con iglesia.',
-    time: 360, victims: 8, animalRatio: 0.35, minSep: 12, minStart: 22, hz: 1.0, obstacles: 0, best: ['aire', 'tierra'],
+    time: 480, people: 11, animals: 3, minSep: 12, minStart: 22, hz: 1.0, obstacles: 0, best: ['aire', 'tierra'],
     gauge: 'SISMO', intro: '🏚️ ¡EARTHQUAKE IMPACT EN SISMARA!', introSub: 'Cuidado con los escombros y las réplicas',
     failTitle: 'Las réplicas han bloqueado Sismara', reward: 'axe',
     mechanic: 'Las réplicas hacen caer escombros y bloquean calles.',
@@ -32,7 +33,7 @@ export const LEVELS = [
   {
     n: 4, id: 'rockslide', scenario: 'rockslide', icon: '🪨', kicker: 'MUNDO 4 · ROCKSLIDE', name: 'Rockslide', place: 'Pedregal: valle minero entre paredes de roca', color: '#606C76', d: 4,
     desc: 'La montaña se viene abajo. Las rocas bajan rodando por las pedreras hasta el pueblo minero del fondo del valle: casas aplastadas, la mina, redes de contención reventadas y caminos cortados por los bloques.',
-    time: 340, victims: 10, animalRatio: 0.4, minSep: 15, minStart: 28, hz: 1.3, obstacles: 3, best: ['tierra', 'aire'],
+    time: 480, people: 10, animals: 4, minSep: 15, minStart: 28, hz: 1.3, obstacles: 3, best: ['tierra', 'aire'],
     gauge: 'ROCAS', intro: '🪨 ¡ROCKSLIDE EN PEDREGAL!', introSub: 'Las rocas bajan rodando por los canales: crúzalos rápido y no te quedes en su camino',
     failTitle: 'Las rocas han sepultado Pedregal', reward: 'flashlight',
     mechanic: 'Los desprendimientos lanzan rocas que ruedan por las pedreras y bloquean las calles; el poder de Tierra las frena.',
@@ -41,7 +42,7 @@ export const LEVELS = [
   {
     n: 5, id: 'hurricane', scenario: 'hurricane', icon: '🌀', kicker: 'MUNDO 5 · HURRICANE FORCE', name: 'Hurricane Force', place: 'Huravela: aldea costera tropical con manglar y faro, en el ojo del huracán', color: '#1565C0', d: 9,
     desc: 'Vientos brutales, olas enormes, palmeras que caen y objetos volando. La marejada inunda la costa.',
-    time: 380, victims: 12, animalRatio: 0.4, minSep: 20, minStart: 40, hz: 2.0, obstacles: 6, best: ['aire', 'tierra', 'agua'],
+    time: 540, people: 10, animals: 5, minSep: 20, minStart: 40, hz: 2.0, obstacles: 6, best: ['aire', 'tierra', 'agua'],
     gauge: 'VIENTO', intro: '🌀 ¡HURRICANE FORCE EN HURAVELA!', introSub: 'El viento te empuja y la marejada sube',
     failTitle: 'El huracán ha arrasado Huravela', reward: 'canteen',
     mechanic: 'El viento empuja al héroe, caen árboles y la marejada inunda la costa.',
@@ -50,7 +51,7 @@ export const LEVELS = [
   {
     n: 6, id: 'flood', scenario: 'flood', icon: '🌊', kicker: 'MUNDO 6 · TSUNAMI STRIKE', name: 'Tsunami Strike', place: 'Náufora: isla tropical de cúpulas con laguna, arrecifes y faro', color: '#00A6A6', d: 6,
     desc: 'Llueve sin parar y el río se desborda. Calles inundadas, puentes, coches flotando y personas atrapadas en tejados.',
-    time: 340, victims: 11, animalRatio: 0.4, minSep: 17, minStart: 34, hz: 1.6, obstacles: 4, best: ['agua', 'aire', 'hielo'],
+    time: 420, people: 11, animals: 4, minSep: 17, minStart: 34, hz: 1.6, obstacles: 4, best: ['agua', 'aire', 'hielo'],
     gauge: 'AGUA', intro: '🌊 ¡TSUNAMI STRIKE EN NÁUFORA!', introSub: 'El río se ha desbordado: sube a lugares altos y rescata a todos',
     failTitle: 'El agua ha cubierto Náufora', reward: 'wind',
     mechanic: 'El agua sube sin parar y crea corrientes en las calles.',
@@ -59,7 +60,7 @@ export const LEVELS = [
   {
     n: 7, id: 'fire', scenario: 'fire', icon: '🔥', kicker: 'MUNDO 7 · VOLCANO FURY', name: 'Volcano Fury', place: 'Cenizara: el volcán en erupción y la ciudad arrasada', color: '#F57C00', d: 3,
     desc: 'El volcán ha entrado en erupción: ríos de lava, ceniza y fuego en la ciudad arrasada. Cruza el río de lava, sube las terrazas volcánicas y entra en la cueva del jefe.',
-    time: 340, victims: 9, animalRatio: 0.45, minSep: 14, minStart: 26, hz: 1.15, obstacles: 2, best: ['agua', 'hielo', 'fuego'],
+    time: 420, people: 11, animals: 4, minSep: 14, minStart: 26, hz: 1.15, obstacles: 2, best: ['agua', 'hielo', 'fuego'],
     gauge: 'FUEGO', intro: '🌋 ¡VOLCANO FURY EN CENIZARA!', introSub: 'Evita las llamas y saca a todos del bosque',
     failTitle: 'El fuego ha devorado Cenizara', reward: 'rope',
     mechanic: 'El fuego se propaga con el viento; el calor te empuja lejos de las llamas.',
@@ -68,7 +69,7 @@ export const LEVELS = [
   {
     n: 8, id: 'ice', scenario: 'ice', icon: '🧊', kicker: 'MUNDO 8 · GLACIER COLLAPSE', name: 'Glacier Collapse', place: 'Nivoria: montañas nevadas, lago helado y refugio', color: '#9575CD', d: 8,
     desc: 'Nieve, viento y frío extremo en una estación de montaña con lago helado, bosque nevado y carreteras congeladas.',
-    time: 365, victims: 12, animalRatio: 0.45, minSep: 19, minStart: 38, hz: 1.9, obstacles: 5, best: ['fuego', 'hielo'],
+    time: 540, people: 9, animals: 5, minSep: 19, minStart: 38, hz: 1.9, obstacles: 5, best: ['fuego', 'hielo'],
     gauge: 'FRÍO', intro: '🧊 ¡GLACIER COLLAPSE EN NIVORIA!', introSub: 'Calienta junto a las hogueras y rescata a todos',
     failTitle: 'La ventisca ha cubierto Nivoria', reward: 'piolet',
     mechanic: 'El suelo resbala, la ventisca nubla la vista y el frío se acumula.',
@@ -77,7 +78,7 @@ export const LEVELS = [
   {
     n: 9, id: 'extreme', scenario: 'extreme', icon: '☄️', kicker: 'MUNDO 9 · APOCALIA', name: 'Apocalia', place: 'Ciudad flotante en ruinas sobre el abismo de energía, vigilada por un ojo gigante', color: '#212121', d: 10,
     desc: 'Todos los elementos se desequilibran a la vez sobre una ciudad flotante: terremotos, incendios, ceniza y viento. Al rescatar a todos, Leviatán se alza para el duelo final.',
-    time: 460, victims: 14, animalRatio: 0.45, minSep: 22, minStart: 44, hz: 2.3, obstacles: 7, best: ['aire', 'agua', 'tierra', 'fuego', 'hielo'],
+    time: 720, people: 14, animals: 6, minSep: 22, minStart: 44, hz: 2.3, obstacles: 7, best: ['aire', 'agua', 'tierra', 'fuego', 'hielo'],
     gauge: 'PELIGRO', intro: '☄️ ¡APOCALIA!', introSub: 'Terremoto, fuego, ceniza y viento: ¡todo a la vez!',
     failTitle: 'La catástrofe ha sido demasiado grande', reward: 'star',
     mechanic: 'Varias catástrofes se suman: usa todas tus herramientas.',
