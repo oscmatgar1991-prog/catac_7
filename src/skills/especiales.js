@@ -539,7 +539,8 @@ function vueloArena(FlightSkill) {
       for (let r = 6; r > 0; r -= 1.5) { const q = { x: p.pos.x + Math.sin(p.facing) * r, z: p.pos.z + Math.cos(p.facing) * r }; if (this.libre(q.x, q.z)) { this.aim = q; break; } }
       this.seal = new OjoDesierto(this.g.scene, d.blastR, (x, z) => this.suelo(x, z));
       this.camWas = this.camWas || { dist: ch.distTarget };
-      ch.distTarget = p.cam.dist + 4;
+      ch.distTarget = p.cam.dist + 7;
+      this.pitchAntes = ch.pitch;
       this.saltoAntes = true; this.aimT = 0;
       ui.banner('find', '👁️', 'Ojo del Desierto: mueve el sello · pulsa Especial para atacar · Saltar cancela');
       this.sfx('shimmer');
@@ -571,7 +572,7 @@ function vueloArena(FlightSkill) {
     tickAim(dt) {
       const d = this.def;
       this.aimT += dt;
-      const dir = this.inputDir();
+      const p0 = this.p.pos, dir = this.inputDir();
       if (dir) {
         // por ejes: si un lado está tapado, el sello resbala por el otro
         const sx = this.aim.x + dir.x * d.aimSpeed * dt, sz = this.aim.z + dir.z * d.aimSpeed * dt;
@@ -580,6 +581,10 @@ function vueloArena(FlightSkill) {
         else if (this.libre(this.aim.x, sz)) this.aim.z = sz;
       }
       this.flotar(dt);
+      // cámara alta y detrás del Feneco, mirando al sello: se ve entero el círculo y a quién alcanza
+      const ch = this.g.chase, k = Math.min(1, dt * 4), dx = this.aim.x - p0.x, dz = this.aim.z - p0.z;
+      ch.pitch = lerp(ch.pitch, 0.95, k);
+      if (Math.hypot(dx, dz) > 2) { const want = Math.atan2(-dx, -dz), d = Math.atan2(Math.sin(want - ch.yaw), Math.cos(want - ch.yaw)); if (!dir) ch.yaw += d * k * 0.6; }
       // en el último segundo el sello se intensifica: va a atacar solo
       this.seal.update(dt, this.aim.x, this.aim.z, this.aimT > d.aimT - 1.1 ? 1 : 0);
       const salto = this.saltoPulsado();
@@ -593,7 +598,10 @@ function vueloArena(FlightSkill) {
       ui.banner('find', '👁️', 'Ataque cancelado');
       this.endStage();
     }
-    quitarSello() { if (this.seal) { this.seal.dispose(); this.seal = null; } }
+    quitarSello() {
+      if (this.seal) { this.seal.dispose(); this.seal = null; }
+      if (this.pitchAntes !== undefined) { this.g.chase.pitch = this.pitchAntes; this.pitchAntes = undefined; }
+    }
     cleanup() { this.quitarSello(); }
     get canRecast() { return this.stageName === 'apuntar' || super.canRecast; }
     recast() {
