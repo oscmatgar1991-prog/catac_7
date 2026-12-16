@@ -445,14 +445,15 @@ export const ui = {
   },
   /* ---------- energía de las habilidades ---------- */
   setEnergy(v, max) {
-    $('en-val').textContent = Math.round(v);
-    $('en-fill').style.width = `${(v / max) * 100}%`;
-    $('energy').classList.toggle('low', v < 20);
-    $('energy').classList.toggle('full', v >= max);
+    // la energía es el anillo del círculo del héroe (mismo color y símbolo): se vacía al gastar y se rellena con los Blobs
+    const ring = $('power-ring');
+    ring.style.strokeDashoffset = String(119.4 * (1 - v / max));
+    ring.style.opacity = v > 0 ? '1' : '0';
+    $('power-btn').title = `Energía: ${Math.round(v)} / ${max}`;
   },
-  _energyFx(cls, ms) { const el = $('energy'); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(this['_en' + cls]); this['_en' + cls] = setTimeout(() => el.classList.remove(cls), ms); },
+  _energyFx(cls, ms) { const el = $('power-btn'); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(this['_en' + cls]); this['_en' + cls] = setTimeout(() => el.classList.remove(cls), ms); },
   energyGain(n, full) {
-    const p = $('en-pop'); p.textContent = full ? `+${n} · ¡CARGA COMPLETA!` : `+${n}`; this._energyFx('gain', 900); if (full) this._energyFx('charged', 900);
+    $('en-pop').textContent = `+${n}`; this._energyFx('gain', 900); if (full) this._energyFx('charged', 900);
   },
   energyDenied(cost) { $('en-pop').textContent = `Falta energía (${cost})`; this._energyFx('denied', 700); },
   // personas pendientes, animales y huevo bajo el contador principal
@@ -698,8 +699,7 @@ export const ui = {
   },
   setPower(ratio, ability) {
     // ratio: 0 = listo, 1 = recién usado
-    const ring = $('power-ring');
-    ring.style.strokeDashoffset = String(119.4 * ratio);
+    // (el anillo muestra la ENERGÍA; la recarga de cada habilidad se ve en su casilla de la barra)
     $('power-btn').classList.toggle('ready', ratio <= 0.001);
     if (ability && this._abKey !== ability.id) {
       this._abKey = ability.id;
