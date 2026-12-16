@@ -1,4 +1,5 @@
-import { especiales, LeafWardSkill } from './especiales.js';
+import { especiales, LeafWardSkill, leafDome } from './especiales.js';
+import { OjoDesierto } from './ojodesierto.js';
 import * as THREE from 'three';
 import { LeafStorm, iceMaterials, cometDisc, auroraShield, frostArea } from './magicfx.js';
 import { petrifyMaterial } from './powers.js';
@@ -1538,6 +1539,7 @@ export class HeroSkills {
         const S = new LeafStorm(null, { n: 8, spare: 4 });
         S.update(1 / 60, p.pos.clone(), { r: 1, k: 1 });
         add(S.root, () => S.dispose());
+        const dm = leafDome(1); add(dm.mesh, () => dm.dispose()); // envolvente del Vórtice Otoñal
         const sh = auroraShield(g.scene); sh.set(p.pos.clone(), 1, 1, 0.5, 0); temps.push(() => sh.dispose());
         const ar = frostArea(g.scene, 8); ar.set(p.pos.x, p.pos.y, p.pos.z, 1, 0); temps.push(() => ar.dispose());
         const ice = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), iceMaterials()[0]);
@@ -1551,6 +1553,7 @@ export class HeroSkills {
         const U = { uRise: { value: 0 }, uAmt: { value: 1 }, uFeet: { value: 0 }, uHt: { value: 1 }, uGlow: { value: 0 } };
         bodyPass((m) => petrifyMaterial(m, U, 6));
       }
+      if (id === 'halley') { const ojo = new OjoDesierto(g.scene, 4, () => p.pos.y); ojo.update(0.1, p.pos.x, p.pos.z, 0); temps.push(() => ojo.dispose()); }
       if (id === 'halley') { const U = { uSand: { value: 0 }, uST: { value: 0 }, uSNS: { value: 4 }, uLvl: { value: 1 }, uFeet: { value: 0 }, uHt: { value: 1 } }; bodyPass((m) => sandMaterial(m, U)); }
       // se compila con el MISMO destino que el dibujo real (el composer: espacio de color lineal, sin tone mapping);
       // si no, los sombreadores precompilados no coincidirían con los que usa la partida
@@ -1651,6 +1654,16 @@ export class HeroSkills {
     if (g.weapons && !(role && role[1] === 'arma')) g.weapons.skillBurst();
     if (g.weapons && role && role[1] === 'escudo') g.weapons.defend(1.4); // con el arma fuera: postura de defensa
     return { cdFactor: sk.cdFactor };
+  }
+
+  // DOBLE CLIC: foto de lo que hay en marcha y vuelta atrás (retira solo lo lanzado después de la foto)
+  mark() { return { set: new Set([this.cur, ...this.bg].filter(Boolean)), cur: this.cur }; }
+  rollback(m) {
+    for (const s of [this.cur, ...this.bg]) if (s && !m.set.has(s)) s.dispose();
+    this.bg = this.bg.filter((s) => m.set.has(s));
+    this.cur = this.cur && m.set.has(this.cur) ? this.cur : null;
+    const i = this.bg.indexOf(m.cur);
+    if (i >= 0 && !this.cur) { this.cur = m.cur; this.bg.splice(i, 1); }
   }
 
   // ¿Hay un balanceo en curso? (para dejar lanzar la otra herramienta aunque el héroe vaya guiado)

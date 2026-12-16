@@ -501,7 +501,7 @@ export class CampFireRuntime {
       this.got++;
       g.addScore(10);
       audio.sfx('blob');
-      // ENERGÍA: cada Blob devuelve 10 puntos; una estela de luz vuela del Blob al héroe
+      // ENERGÍA: cada Blob devuelve 20 puntos; una estela de luz vuela del Blob al héroe
       if (g.energy.gain() > 0) { const P = g.player.pos; for (let i = 0; i < 10; i++) { const k = 2.6 + Math.random() * 1.2; g.fx.spark.emit(x, y, z, (P.x - x) * k, (P.y + 1.1 - y) * k + Math.random(), (P.z - z) * k, 0.3, 0.09, 0.02, i % 2 ? 0xffffff : 0x7ad8ff, 0x2a7aff, 0.95, 0, 0, 1); } }
       if (this.got === this.totalCones) {
         g.addScore(500);

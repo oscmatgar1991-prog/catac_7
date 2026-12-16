@@ -141,6 +141,13 @@ function flashTex() {
   return FLASH;
 }
 
+// halo suelto para los Blobs que sueltan los enemigos (blobdrops.js)
+export function glowSprite(color) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex(), color, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.renderOrder = 4; s.visible = false;
+  return s;
+}
+
 export class BlobFx {
   // items: los Blobs del mapa ({x,y,z,ph,fi,tier}); batch: su lote instanciado; floorAt(it): altura del suelo
   constructor(levelId, items, batch, floorAt) {

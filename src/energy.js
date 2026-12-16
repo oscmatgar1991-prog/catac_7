@@ -2,19 +2,20 @@
 // Empieza cada misión a 100, NO se regenera sola: se gasta al activar de verdad una habilidad y se recupera recogiendo Blobs.
 export const ENERGY = {
   max: 100,
-  blob: 10,
+  blob: 20,
   // coste según el papel de la habilidad. Las armas (ataques básicos) y las herramientas del inventario no gastan.
-  cost: { velocidad: 20, poder: 20, escudo: 30, especial: 50, arma: 0 },
+  cost: { velocidad: 20, poder: 20, escudo: 30, especial: 30, arma: 0 },
+  especialDoble: 50,   // habilidad especial de DOS clics: coste total de la activación (no se suma al de un clic)
 };
 
 export class Energy {
   constructor(ui, audio) { this.ui = ui; this.audio = audio; this.v = ENERGY.max; }
   
   reset() { this.v = ENERGY.max; this.ui.setEnergy(this.v, ENERGY.max); }
-  cost(hero, key, role) { return ENERGY.cost[role] ?? 0; }
+  cost(hero, key, role, doble = false) { return doble && role === 'especial' ? ENERGY.especialDoble : ENERGY.cost[role] ?? 0; }
   // ¿alcanza? Si no, avisa (visual y sonoro) y devuelve false
-  require(cost) {
-    if (cost <= this.v) return true;
+  require(cost, have = this.v) {
+    if (cost <= have) return true;
     this.ui.energyDenied(cost);
     this.audio.tone(170, 0.16, 'sine', 0.09, -60);
     return false;

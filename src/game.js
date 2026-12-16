@@ -34,7 +34,8 @@ import { SEE, enableSeeThrough } from './seethrough.js';
 import { ledgePos } from './ledge.js';
 import { spawnOrcs } from './orcs.js';
 import { EggGuard } from './guardia.js';
-import { Energy } from './energy.js';
+import { Energy, ENERGY } from './energy.js';
+import { BlobDrops } from './blobdrops.js';
 import { addExtra } from './skills/animesp.js';
 
 // duración (s) de cada tramo de la presentación de inicio
@@ -233,6 +234,7 @@ export class Game {
   /* ---------- víctimas ---------- */
   clearVictims() {
     if (this.arena) this.arena.exit();
+    if (this.blobDrops) this.blobDrops.clear();
     this.prepToken = (this.prepToken || 0) + 1; // cancela una transición al jefe pendiente
     if (this.bubbles) this.bubbles.clear();
     for (const v of this.victims) {
@@ -378,13 +380,8 @@ export class Game {
     if (sd) {
       if (this.skills.swinging) { this.skills.letGoSwing(); return true; } // colgado de los brazos/cola: pulsar suelta (como el botón de la cola de Jaglion)
       const pl = this.player, running = pl.boostT > 0 || pl.dashT > 0 || (pl.surfT > 0) || (pl.etherChain && (pl.etherChain.armed || pl.etherChain.win > 0));
-      const P = this.tapPending, now = performance.now();
-      if (!running) {
-        if (P && P.a === a && now - P.t <= sd.window * 1000) { this.tapPending = null; return this.fireDouble(sd.double); }
-        this.tapPending = { a, t: now, win: sd.window };
-        ui.tapWait(this.abIndex);
-        return true;
-      }
+      const P = this.tapPending;
+      if (!running || (P && P.a === a)) return this.dosToques(a, sd.window, { fire: sd.double });
     }
     if (a.id === 'power') {
       const p = this.player;
@@ -424,36 +421,20 @@ export class Game {
     // siempre (tickTap). Así nunca salen los dos a la vez ni se confunden.
     const tap = !this._tapBypass && this.hero && a.hs && (HERO_SKILLS[this.hero.id] || {})[a.key] && HERO_SKILLS[this.hero.id][a.key].doubleTap;
     if (tap && !(a.hs && this.skills.canRecast(a.key))) {
-      const P = this.tapPending, now = performance.now();
-      if (P && P.a === a && now - P.t <= tap.window * 1000) {
-        this.tapPending = null;
-        if (!tap.variant) return this.fireDouble(tap.double);
-        // VARIANTE de la misma habilidad: mismo coste de energía, misma casilla y misma recarga
-        this._forced = { ...a, key: tap.double, dbl: null }; this._tapBypass = true;
-        try { return this.useAbility(); } finally { this._forced = null; this._tapBypass = false; }
-      }
-      this.tapPending = { a, t: now, win: tap.window };
-      ui.tapWait(this.abIndex);
-      return true;
+      return this.dosToques(a, tap.window, tap.variant ? { forced: { ...a, key: tap.double, dbl: null, variant: true } } : { fire: tap.double });
     }
-    // BOTÓN CON DOS HABILIDADES (dos escudos): la 1.ª pulsación espera PAIR_WINDOW; si llega otra sale la 2.ª, si no la 1.ª
+    // BOTÓN CON DOS HABILIDADES: 1 clic = la 1.ª (sale ya) · 2 clics = la 2.ª. Si la 2.ª está cargada y espera
+    // otra pulsación (Solsticio), esa pulsación es para ella.
     if (a.alt && !this._tapBypass) {
-      const P = this.tapPending, now = performance.now();
-      if (P && P.a === a && now - P.t <= PAIR_WINDOW * 1000) {
-        this.tapPending = null;
-        this._forced = a.alt; this._tapBypass = true;
-        try { return this.useAbility(); } finally { this._forced = null; this._tapBypass = false; }
-      }
-      this.tapPending = { a, t: now, win: PAIR_WINDOW };
-      ui.tapWait(this.abIndex);
-      return true;
+      if (this.skills.canRecast(a.alt.key)) return this.lanzarComo(a.alt);
+      if (!this.skills.canRecast(a.key)) return this.dosToques(a, PAIR_WINDOW, { forced: a.alt });
     }
     if ((this.toolCd[a.id] || 0) > 0) {
       ui.banner('find', a.icon, 'Recargando…');
       return false;
     }
     if (a.hs) { // habilidad propia del héroe (skills/hero.js)
-      const cost = this.energy.cost(this.hero.id, a.key, a.role);
+      const cost = this.energy.cost(this.hero.id, a.key, a.role, a.variant);
       if (!this.energy.require(cost)) return false;
       const res = this.skills.use(a.key);
       if (!res) return false;
@@ -475,16 +456,54 @@ export class Game {
     }
     return false;
   }
-  // la ventana se cerró sin segunda pulsación → el poder ORIGINAL del botón, por el camino normal (recargas incluidas)
+  // UNO O DOS CLICS SIN ESPERAS: la 1.ª pulsación lanza al instante el poder del botón. Si llega otra dentro de la
+  // ventana, lo recién lanzado se deshace (energía y recargas incluidas) y sale el de dos clics: una sola activación.
+  dosToques(a, win, segundo) {
+    const P = this.tapPending, now = performance.now();
+    if (P && P.a === a && now - P.t <= P.win * 1000) { this.tapPending = null; return this.segundoToque(P.snap, segundo); }
+    const snap = this.snapCast();
+    snap.a = a;
+    let ok;
+    this._tapBypass = true;
+    try { ok = this.useAbility(); } finally { this._tapBypass = false; }
+    // si el 1.º no pudo salir (recargando), un botón de dos habilidades aún deja pedir la 2.ª
+    this.tapPending = ok || a.alt ? { a, t: now, win, snap: ok ? snap : null } : null;
+    if (this.tapPending) ui.tapWait(this.abIndex);
+    return ok;
+  }
+  segundoToque(S, segundo) {
+    const f = segundo.forced, key = segundo.fire || f.key, id = f ? f.id : 'hs:' + key;
+    const cost = f ? this.energy.cost(this.hero.id, key, f.role, f.variant) : this.energy.cost(this.hero.id, key, 'poder');
+    // se comprueba ANTES de deshacer: si no alcanza, el poder de un clic sigue en marcha
+    if (((S ? S.toolCd : this.toolCd)[id] || 0) > 0) { ui.banner('find', (f || (HERO_SKILLS[this.hero.id] || {})[key] || {}).icon, 'Recargando…'); return false; }
+    if (!this.energy.require(cost, S ? S.v : this.energy.v)) return false;
+    if (S) this.undoCast(S);
+    const ok = f ? this.lanzarComo(f) : this.fireDouble(key);
+    if (!ok && S) this.lanzarComo(S.a); // el de dos clics no podía salir (sin objetivo...): vuelve el de un clic
+    return ok;
+  }
+  lanzarComo(a) {
+    this._forced = a; this._tapBypass = true;
+    try { return this.useAbility(); } finally { this._forced = null; this._tapBypass = false; }
+  }
+  // foto del estado que un lanzamiento modifica, para poder deshacerlo al llegar el segundo clic
+  snapCast() {
+    const p = this.player;
+    return { v: this.energy.v, toolCd: { ...this.toolCd }, actT: { ...this.actT }, actMax: { ...this.actMax }, chain: p.etherChain, skills: this.skills.mark(),
+      p: { shieldT: p.shieldT, shieldOwnT: p.shieldOwnT, powerBuffT: p.powerBuffT, boostT: p.boostT, dashT: p.dashT, cd: p.cd, surfT: p.surfT } };
+  }
+  undoCast(S) {
+    const p = this.player;
+    this.skills.rollback(S.skills);
+    for (const k of ['toolCd', 'actT', 'actMax']) { for (const n of Object.keys(this[k])) delete this[k][n]; Object.assign(this[k], S[k]); }
+    Object.assign(p, S.p);
+    p.etherChain = S.chain;
+    this.energy.v = S.v; ui.setEnergy(S.v, ENERGY.max);
+  }
+  // la ventana se cerró sin segunda pulsación
   tickTap() {
     const P = this.tapPending;
-    if (!P || performance.now() - P.t <= P.win * 1000) return;
-    this.tapPending = null;
-    const i = this.abilities.indexOf(P.a);
-    if (i < 0) return;
-    const prev = this.abIndex;
-    this.abIndex = i; this._tapBypass = true;
-    try { this.useAbility(); } finally { this._tapBypass = false; if (prev !== i) this.abIndex = prev; }
+    if (P && performance.now() - P.t > P.win * 1000) this.tapPending = null;
   }
   // segunda pulsación a tiempo → poder de doble pulsación (con su propia recarga: duración + `rec`)
   fireDouble(key) {
@@ -749,6 +768,8 @@ export class Game {
     this.bag.load();
     ui.bagCounts(this.bag);
     this.pickups.placeLevel(level, world, slots);
+    this.blobDrops = this.blobDrops || new BlobDrops(this); // Blobs que sueltan los enemigos y los jefes
+    this.blobDrops.setLevel(level.id);
     // obstáculos de madera (ramas, tablones, troncos): también se rompen con los poderes
     for (const o of world.obstacles) this.registerObstacle(o);
 
@@ -1163,6 +1184,7 @@ export class Game {
         // nunca dejar la pantalla bloqueada: si algo falla al montar el combate, se informa y se puede seguir
         console.error('combate de jefe', e);
         this.arena.exit();
+        if (this.blobDrops) this.blobDrops.clear();
         this.state = 'playing'; this.player.locked = false; ui.hud(true);
         ui.banner('find', '⚠️', 'No se pudo iniciar el combate: inténtalo de nuevo');
       } finally {
@@ -1191,6 +1213,7 @@ export class Game {
     ui.hud(true);
     // ESCENARIO DE COMBATE PROPIO: llano, despejado y con la estética de su mundo (el de exploración queda en pausa)
     this.arena.enter(this.mission);
+    if (this.blobDrops) this.blobDrops.clear();
     const arena = { x: ARENA.x, z: ARENA.z, r: ARENA.r };
     player.pos.set(arena.x, terrainH(arena.x, arena.z + arena.r * 0.7) + 0.5, arena.z + arena.r * 0.7);
     player.vx = 0; player.vz = 0; player.vy = 0;
@@ -1589,6 +1612,8 @@ export class Game {
   }
   // NPC hostil derrotado: deja de combatir; a veces suelta una bebida o un botiquín amarillo
   onNpcDefeated(m) {
+    // RECOMPENSA DE ÉTER (una sola vez por enemigo): soldado 2 Blobs · jefe de soldados 3
+    if (this.blobDrops && !m.blobPaid) { m.blobPaid = true; this.blobDrops.drop(m.pos, m.kind === 'bruto' ? 3 : 2); }
     if (this.boss && this.bossStats) this.bossStats.soldiers++;
     ui.battleLog(`💥 ${m.cat.name} derrotado`, 'hero');
     const chance = m.kind === 'bruto' ? 0.6 : MINIONS.dropChance;
@@ -1943,6 +1968,7 @@ export class Game {
     if (this.levelRt && this.state === 'playing' && !this.boss) { if (!this.guard) this.guard = new EggGuard(this); this.guard.update(dt); }
     if (this.levelRt) this.levelRt.update(envDt, this.state === 'playing' && !this.boss);
     if (this.levelRt2) this.levelRt2.update(envDt, this.state === 'playing' && !this.boss);
+    if (this.blobDrops) this.blobDrops.update(envDt, this.state === 'playing');
     if (this.playerHitT > 0) this.playerHitT = Math.max(0, this.playerHitT - real);
     if (this.boss && this.state === 'playing') {
       this.team.update(dtg);
@@ -2366,7 +2392,7 @@ export class Game {
       ui.setAbilityCds(
         this.abilities.map((ab, i) => (act[i] > 0 ? 0 : this.cdRatio(ab))),
         this.abilities.map((ab, i) => (act[i] > 0 ? 0 : this.cdSecs(ab))),
-        this.abilities.map((ab) => !!(ab.hs && this.skills.canRecast(ab.key))),
+        this.abilities.map((ab) => !!(ab.hs && (this.skills.canRecast(ab.key) || (ab.dbl && this.skills.canRecast(ab.dbl.key))))),
         act,
       );
       // aviso claro cuando TERMINA una habilidad de velocidad, poder o escudo

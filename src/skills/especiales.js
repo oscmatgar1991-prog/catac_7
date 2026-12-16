@@ -1,6 +1,7 @@
 // VARIANTES DE DOBLE CLIC de las habilidades especiales. No sustituyen nada: el clic simple sigue lanzando la
 // habilidad original y estas clases la EXTIENDEN. Se registran desde hero.js (especiales(SKILLS, ...)).
 import * as THREE from 'three';
+import { OjoDesierto } from './ojodesierto.js';
 import { mkSplashFront } from '../eventos.js';
 import { GEOS, COLORS } from '../characters/kyratails.js';
 import { V, ease, clamp, lerp } from './base.js';
@@ -510,33 +511,146 @@ function vueloArena(FlightSkill) {
     build() {
       const d = this.def;
       const stages = super.build();
-      const fin = stages.pop(); // el aterrizaje original se sustituye por el golpe contra el suelo
+      stages.pop(); // el aterrizaje original se sustituye por el Ojo del Desierto
       return [...stages,
-        { name: 'recoger', dur: d.gatherT, enter: () => { fin.enter.call(this); this.prepImpacto(); }, tick: this.tickRecoger },
-        { name: 'golpe', dur: d.strikeT, tick: (dt, k) => { this.pose.dy = 0.55 * (1 - k * k); this.pose.sy = lerp(1.08, 0.74, k); this.pose.rx = lerp(0.1, 0.35, k); }, exit: this.impacto },
+        { name: 'apuntar', dur: d.aimT, enter: this.enterAim, tick: this.tickAim },
+        { name: 'concentrar', dur: d.gatherT, enter: this.enterGather, tick: this.tickRecoger },
+        { name: 'caida', dur: d.strikeT, enter: this.enterDive, tick: this.tickDive, exit: this.golpear },
         { name: 'aterrizaje', dur: d.settleT, tick: (dt, k) => { this.pose.sy = k < 0.3 ? 0.74 : lerp(0.74, 1, ease((k - 0.3) / 0.7)); this.pose.rx = 0.35 * (1 - ease(k)); this.pose.dy = 0; } },
       ];
     }
+    // EL VUELO ES EL MISMO: solo al agotarse (cuando empezaría a bajar, o si ya ha tocado suelo) pasa a apuntar
     tickFly(dt) {
-      // bajando cerca del suelo: la arena empieza a levantarse bajo sus patas
       const p = this.p, f = p.fly;
-      if (f && p.vy < 0) { const gy = p.floorY(p.pos.x, p.pos.z, p.pos.y); if (p.pos.y - gy < 3 && Math.random() < 0.5) this.g.fx.dustPuff(p.pos.x + rnd(-1, 1), gy + 0.1, p.pos.z + rnd(-1, 1), 1); }
+      if (!f || f.t >= f.max - 0.05 || f.ending) { this.endStage(); return; }
       super.tickFly(dt);
     }
-    prepImpacto() {
-      const ears = this.earB;
+    suelo(x, z) { const p = this.p; return p.floorY(x, z, p.pos.y); }
+    enterAim() {
+      const p = this.p, ch = this.g.chase;
+      p.fly = null; this.dash = null;
+      this.script(true);
       this.lock(true);
-      this.sfx('wind');
-      // orejas recogidas hacia atrás mientras se encoge
+      const gy = this.suelo(p.pos.x, p.pos.z);
+      this.hover = gy + Math.min(6, Math.max(4, p.pos.y - gy)); // se suspende a buena altura
+      this.origin = { x: p.pos.x, z: p.pos.z };
+      const d = this.def;
+      this.aim = { x: p.pos.x, z: p.pos.z };
+      for (let r = 6; r > 0; r -= 1.5) { const q = { x: p.pos.x + Math.sin(p.facing) * r, z: p.pos.z + Math.cos(p.facing) * r }; if (this.libre(q.x, q.z)) { this.aim = q; break; } }
+      this.seal = new OjoDesierto(this.g.scene, d.blastR, (x, z) => this.suelo(x, z));
+      this.camWas = this.camWas || { dist: ch.distTarget };
+      ch.distTarget = p.cam.dist + 4;
+      this.saltoAntes = true; this.aimT = 0;
+      ui.banner('find', '👁️', 'Ojo del Desierto: mueve el sello · pulsa Especial para atacar · Saltar cancela');
+      this.sfx('shimmer');
+    }
+    // ¿puede ir ahí el sello? dentro del alcance, con suelo alcanzable y sin una pared entre el Feneco y el punto
+    libre(x, z) {
+      const o = this.origin, W = this.g.world;
+      const dx = x - o.x, dz = z - o.z, L = Math.hypot(dx, dz);
+      if (L > this.def.range) return false;
+      let prev = this.suelo(o.x, o.z);
+      const n = Math.max(1, Math.ceil(L / 0.8)), box = [];
+      for (let i = 1; i <= n; i++) {
+        const px = o.x + dx * (i / n), pz = o.z + dz * (i / n), h = this.suelo(px, pz);
+        if (Math.abs(h - prev) > 2.5) return false; // muro de terreno o barranco
+        prev = h;
+        for (const s of W.solidsNear(px - 0.2, px + 0.2, pz - 0.2, pz + 0.2, box)) if (px > s.x0 && px < s.x1 && pz > s.z0 && pz < s.z1 && s.y0 < h + 2 && s.y1 > h + 1.3) return false;
+      }
+      return true;
+    }
+    saltoPulsado() { const i = this.g.input; return !!(i && (i.keys.has('Space') || i.touch.jumpHeld || i.pad.jump)); }
+    flotar(dt) {
+      const p = this.p;
+      p.pos.y += (this.hover - p.pos.y) * Math.min(1, dt * 5);
+      p.vx = p.vz = p.vy = 0;
+      this.pose.dy = 0.06 * Math.sin(this.t * 4);
+      this.flapRate = 1.3;
+      this.face(this.aim.x, this.aim.z);
+    }
+    tickAim(dt) {
+      const d = this.def;
+      this.aimT += dt;
+      const dir = this.inputDir();
+      if (dir) {
+        // por ejes: si un lado está tapado, el sello resbala por el otro
+        const sx = this.aim.x + dir.x * d.aimSpeed * dt, sz = this.aim.z + dir.z * d.aimSpeed * dt;
+        if (this.libre(sx, sz)) { this.aim.x = sx; this.aim.z = sz; }
+        else if (this.libre(sx, this.aim.z)) this.aim.x = sx;
+        else if (this.libre(this.aim.x, sz)) this.aim.z = sz;
+      }
+      this.flotar(dt);
+      // en el último segundo el sello se intensifica: va a atacar solo
+      this.seal.update(dt, this.aim.x, this.aim.z, this.aimT > d.aimT - 1.1 ? 1 : 0);
+      const salto = this.saltoPulsado();
+      if (salto && !this.saltoAntes) this.cancelar();
+      this.saltoAntes = salto;
+    }
+    cancelar() {
+      this.cancelled = true;
+      for (const s of this.stages) if (s.name === 'concentrar' || s.name === 'caida' || s.name === 'aterrizaje') s.dur = 0.001;
+      this.quitarSello(); this.script(false); this.lock(false); this.restoreCam(); this.clearBones();
+      ui.banner('find', '👁️', 'Ataque cancelado');
+      this.endStage();
+    }
+    quitarSello() { if (this.seal) { this.seal.dispose(); this.seal = null; } }
+    cleanup() { this.quitarSello(); }
+    get canRecast() { return this.stageName === 'apuntar' || super.canRecast; }
+    recast() {
+      if (this.stageName !== 'apuntar') return super.recast();
+      this.endStage(); // confirmado
+      return true;
+    }
+    enterGather() {
+      if (this.cancelled) return;
+      const ears = this.earB;
+      this.sfx('wind'); this.sfx('shimmer');
       if (ears) this.setBones((bones, dt, t, fx) => {
-        const s = this.stageName, k = this.stageK, q = s === 'recoger' ? ease(k) : s === 'golpe' ? 1 : 1 - ease(k);
+        const s = this.stageName, k = this.stageK, q = s === 'concentrar' ? ease(k) : s === 'caida' ? 1 : 1 - ease(k);
         [...ears.L, ...ears.R].forEach((b, i) => fx.rot(b, 1, 0, 0, 0.55 * q * (i % ears.L.length === 0 ? 1 : 0.4)));
       });
     }
+    // remolino de arena que se cierra sobre el Feneco antes de caer (el sello, intensificado)
     tickRecoger(dt, k) {
-      const p = this.p, pose = this.pose, fx = this.g.fx;
-      pose.dy = 0.55 * Math.sin(k * Math.PI * 0.5); pose.sy = 1 - 0.16 * Math.sin(k * Math.PI); pose.rx = -0.2 * k;
-      for (let i = 0; i < 4; i++) { const a = rnd(0, TAU), r = 2.6 * (1 - k) + 0.3; fx.dustPuff(p.pos.x + Math.cos(a) * r, p.pos.y + 0.05 + k * 0.3, p.pos.z + Math.sin(a) * r, 0.8); fx.sparkle(p.pos.x + Math.cos(a) * r, p.pos.y + 0.15, p.pos.z + Math.sin(a) * r, 0xffd890, 0.6); }
+      if (this.cancelled) return;
+      const p = this.p, fx = this.g.fx;
+      this.flotar(dt);
+      this.pose.sy = 1 - 0.14 * Math.sin(k * Math.PI); this.pose.rx = -0.2 * k;
+      this.seal.update(dt, this.aim.x, this.aim.z, 1);
+      for (let i = 0; i < 5; i++) { const a = this.t * 14 + (i / 5) * TAU, r = 2.2 * (1 - k) + 0.4; fx.sparkle(p.pos.x + Math.cos(a) * r, p.pos.y + 0.3 + i * 0.22, p.pos.z + Math.sin(a) * r, 0xffd36a, 1.4); if (i % 2) fx.dustPuff(p.pos.x + Math.cos(a) * r, p.pos.y + 0.2, p.pos.z + Math.sin(a) * r, 0.6); }
+    }
+    enterDive() {
+      if (this.cancelled) return;
+      this.from = this.p.pos.clone();
+      this.to = new THREE.Vector3(this.aim.x, this.suelo(this.aim.x, this.aim.z), this.aim.z);
+      this.sfx('wind');
+    }
+    tickDive(dt, k) {
+      if (this.cancelled) return;
+      const p = this.p, fx = this.g.fx;
+      p.pos.lerpVectors(this.from, this.to, k * k);
+      p.pos.y += Math.sin(k * Math.PI) * 1.4;
+      this.pose.rx = 0.55 * k; this.pose.sy = 1.12; this.pose.dy = 0;
+      this.seal.update(dt, this.aim.x, this.aim.z, 1);
+      for (let i = 0; i < 5; i++) fx.sparkle(p.pos.x + rnd(-0.4, 0.4), p.pos.y + rnd(0.2, 1.6), p.pos.z + rnd(-0.4, 0.4), i % 2 ? 0xffd36a : 0xfff0c0, 1.6);
+      fx.dustPuff(p.pos.x, p.pos.y + 0.5, p.pos.z, 0.9);
+    }
+    golpear() {
+      if (this.cancelled) return;
+      const p = this.p, vfx = this.vfx;
+      p.pos.copy(this.to);
+      this.quitarSello();
+      this.script(false);
+      p.grounded = true;
+      this.restoreCam();
+      vfx.sand(p.pos.x, p.pos.y + 0.1, p.pos.z, 24);
+      for (let i = 0; i < 18; i++) this.g.fx.dustPuff(p.pos.x + rnd(-0.8, 0.8), p.pos.y + i * 0.22, p.pos.z + rnd(-0.8, 0.8), 1.6); // columna de polvo
+      // cráter temporal: mancha oscura que se borra poco a poco
+      const crater = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32), new THREE.MeshBasicMaterial({ color: 0x5a3c1c, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+      crater.rotation.x = -Math.PI / 2; crater.position.set(p.pos.x, p.pos.y + 0.07, p.pos.z);
+      crater.userData.temp = true;
+      vfx.add(crater, 2.6, (it) => { crater.material.opacity = 0.55 * Math.min(1, (2.6 - it.t) / 1.6); });
+      this.impacto();
     }
     impacto() {
       const d = this.def, p = this.p, c = p.pos.clone(), R = d.blastR, vfx = this.vfx, fx = this.g.fx;
@@ -597,6 +711,27 @@ function vueloArena(FlightSkill) {
 /* ---------- KYRA · ESCUDO: VÓRTICE DE HOJAS OTOÑALES ----------
    Las hojas suben desde el suelo y giran a su alrededor (ella se mueve libre). Al recibir un golpe o un proyectil se
    compactan un instante en una barrera, estallan y vuelven al remolino. Al acabar se van en espiral ascendente. */
+// ENVOLVENTE DEL VÓRTICE: cúpula ámbar casi transparente (solo el borde brilla) con vetas que suben; al recibir un
+// golpe, una onda recorre su superficie desde el punto de impacto
+export function leafDome(r) {
+  const uni = { uT: { value: 0 }, uA: { value: 0 }, uHit: { value: 1 }, uDir: { value: new THREE.Vector3(1, 0, 0) } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vO; void main(){ vO = normalize(position); vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
+    fragmentShader: `uniform float uT; uniform float uA; uniform float uHit; uniform vec3 uDir; varying vec3 vN; varying vec3 vV; varying vec3 vO;
+      void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.4);
+        float veta = pow(abs(sin(atan(vO.z, vO.x)*7.0 + vO.y*9.0 - uT*3.2)), 14.0) * 0.5 + pow(abs(sin(atan(vO.z, vO.x)*5.0 - vO.y*13.0 + uT*2.1)), 18.0) * 0.4;
+        float ang = acos(clamp(dot(vO, uDir), -1.0, 1.0));
+        float onda = smoothstep(0.3, 0.0, abs(ang - uHit*3.3)) * (1.0 - uHit);
+        float foco = smoothstep(0.9, 0.0, ang) * (1.0 - uHit) * (1.0 - uHit);
+        vec3 col = mix(vec3(0.95,0.42,0.05), vec3(1.0,0.85,0.35), clamp(f + onda, 0.0, 1.0));
+        gl_FragColor = vec4(col, clamp(f*0.62 + veta*0.16 + onda*0.85 + foco*0.5, 0.0, 1.0) * uA); }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 36, 24), mat);
+  mesh.scale.set(1, 1.12, 1); mesh.renderOrder = 6;
+  return { mesh, uni, dispose() { mesh.geometry.dispose(); mat.dispose(); } };
+}
+
 export class LeafWardSkill extends Skill {
   static background = true;
   begin() { this.start(); return true; }
@@ -622,7 +757,25 @@ export class LeafWardSkill extends Skill {
     wall.frustumCulled = false; wall.visible = false; this.g.scene.add(wall);
     this.wall = wall; this.hard = 0; this.open = true;
     const storm = this.storm, scene = this.g.scene;
-    this.track({ kill: () => { storm.dispose(); scene.remove(wall); wall.geometry.dispose(); mat.dispose(); wall.dispose(); } });
+    // ENVOLVENTE y dos CINTURONES de hojas inclinados que giran en sentidos opuestos: capas y profundidad
+    const dome = leafDome(this.def.radius * 0.96);
+    scene.add(dome.mesh);
+    const rings = [[1, 0.34], [-1, -0.42]].map(([dir, tilt]) => {
+      const M = mob ? 34 : 56, rm = mat.clone(), ring = new THREE.InstancedMesh(wall.geometry, rm, M);
+      for (let i = 0; i < M; i++) {
+        const a = (i / M) * TAU, r = this.def.radius * rnd(0.98, 1.12);
+        o.position.set(Math.cos(a) * r, rnd(-0.14, 0.14), Math.sin(a) * r); o.rotation.set(rnd(-0.6, 0.6), -a, rnd(-0.6, 0.6)); o.scale.setScalar(rnd(0.07, 0.13)); o.updateMatrix();
+        ring.setMatrixAt(i, o.matrix); ring.setColorAt(i, col.setHex(COLORS.autumn[(i + (dir > 0 ? 0 : 2)) % 4]));
+      }
+      const pivot = new THREE.Group(); pivot.add(ring); pivot.rotation.z = tilt; ring.frustumCulled = false; scene.add(pivot);
+      return { pivot, ring, mat: rm, dir };
+    });
+    this.dome = dome; this.rings = rings; this.domeT = 0;
+    this.track({ kill: () => {
+      storm.dispose(); scene.remove(wall, dome.mesh); dome.dispose();
+      for (const R of rings) { scene.remove(R.pivot); R.mat.dispose(); R.ring.dispose(); }
+      wall.geometry.dispose(); mat.dispose(); wall.dispose();
+    } });
     this.g.onShieldBlock = (from) => this.golpe(from);
     this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.3, r1: this.def.radius * 1.3, dur: 0.6, color: 0xffb040 });
     this.sfx('wind'); audio.whoosh();
@@ -635,6 +788,8 @@ export class LeafWardSkill extends Skill {
     let dx = from ? from.x - c.x : rnd(-1, 1), dz = from ? from.z - c.z : rnd(-1, 1);
     const l = Math.hypot(dx, dz) || 1, x = c.x + (dx / l) * this.def.radius, z = c.z + (dz / l) * this.def.radius;
     this.storm.burst(x, c.y + 1, z, 34, 0.9);
+    this.dome.uni.uDir.value.set(dx / l, 0.05, dz / l).normalize(); this.dome.uni.uHit.value = 0; // onda desde el impacto
+    for (let i = 0; i < 14; i++) { const ox = x + rnd(-0.8, 0.8), oy = c.y + rnd(0.3, 2), oz = z + rnd(-0.8, 0.8); this.g.fx.spark.emit(ox, oy, oz, (c.x - ox) * 3.2, (c.y + 1 - oy) * 3.2, (c.z - oz) * 3.2, 0.3, 0.09, 0.02, 0xffe08a, 0xff8a20, 0.9, 0, 0, 1); } // ABSORCIÓN
     this.vfx.orb(V(x, c.y + 1, z), { r: 0.45, color: 0xffd86a, life: 0.25 });
     for (let i = 0; i < 12; i++) this.g.fx.sparkle(x + rnd(-0.5, 0.5), c.y + rnd(0.3, 1.8), z + rnd(-0.5, 0.5), 0xffd86a, 1.1);
     this.shake(0.08); this.sfx('stick');
@@ -645,6 +800,16 @@ export class LeafWardSkill extends Skill {
     const comp = clamp(this.hard / 0.3, 0, 1);
     this.storm.update(dt, c, { r: r * (1 - 0.12 * comp), h: h * (1 - 0.1 * comp), k: k * (1 - 0.35 * comp) });
     for (const m of this.storm.cores) m.material.opacity *= 0.45; // el embudo, tenue: Kyra se sigue viendo
+    const U = this.dome.uni, grow = 1 + sube * 0.18;
+    U.uT.value += dt; U.uA.value = k; U.uHit.value = Math.min(1, U.uHit.value + dt * 2.2);
+    this.dome.mesh.position.set(c.x, c.y + p.H * 0.5, c.z);
+    this.dome.mesh.scale.set(grow * (1 - 0.08 * comp), grow * 1.12, grow * (1 - 0.08 * comp));
+    for (const R of this.rings) {
+      R.pivot.position.set(c.x, c.y + p.H * (0.5 + R.dir * 0.12) + sube * 0.3 * R.dir, c.z);
+      R.ring.rotation.y += dt * R.dir * (2.4 + comp * 4);
+      R.pivot.scale.setScalar(Math.max(0.01, (0.35 + 0.65 * k) * (1 + sube * 0.3) * (1 - 0.1 * comp)));
+      R.mat.opacity = Math.min(1, k * 1.4);
+    }
     this.wall.visible = comp > 0.01;
     this.wall.position.set(p.pos.x, p.pos.y, p.pos.z); this.wall.rotation.y += dt * 2.5;
     this.wall.material.opacity = comp; this.wall.scale.setScalar(1 + 0.25 * (1 - comp));

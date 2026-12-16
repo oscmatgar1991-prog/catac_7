@@ -381,8 +381,8 @@ HERO_SKILLS.kairo.atrapacola = {
 
 // FENECO · doble clic en Especial: el mismo vuelo; al aterrizar golpea el suelo y lanza una onda de arena
 HERO_SKILLS.halley.vueloarena = {
-  ...HERO_SKILLS.halley.ears, name: 'Vuelo + Impacto de Arena', doubleTap: undefined, cls: 'vueloarena', // id 'ears': mismo vuelo
-  gatherT: 0.34, strikeT: 0.13, settleT: 0.45, blastR: 8, blast: { soldado: 20, capitan: 16, jefe: 14 },
+  ...HERO_SKILLS.halley.ears, name: 'Ojo del Desierto', doubleTap: undefined, cls: 'vueloarena', // id 'ears': mismo vuelo
+  aimT: 5, aimSpeed: 15, range: 14, gatherT: 0.35, strikeT: 0.34, settleT: 0.45, blastR: 8, blast: { soldado: 20, capitan: 16, jefe: 14 },
 };
 
 // KYRA · ESCUDO (1 clic): vórtice de hojas otoñales que la protege (2 clics: Escudo de Primavera)
@@ -575,3 +575,8 @@ export const PICKUP_SPAWN = {
 };
 // Escombros y obstáculos que los poderes pueden destruir (vida de cada uno)
 export const DESTRUCTIBLE = { rubble: 14, debris: 6, obstacle: 9 };
+
+// RESPUESTA INMEDIATA: ninguna habilidad espera más de una breve anticipación antes de hacer efecto
+// (estos tiempos sustituyen a los de arriba; recargas, duraciones y daños no cambian)
+const RAPIDO = {"jago":{"rock":{"transformT":0.55},"obsidian":{"prep":0.24},"giant":{"prep":0.45},"skill":{"delay":0,"prep":0.16}},"kairo":{"lava":{"prep":0.22},"geyser":{"prep":0.22},"hammer":{"prep":0.22},"skill":{"delay":0}},"kyra":{"solstice":{"prep":0.3},"leafward":{"rise":0.24},"skill":{"prep":0.22},"axe":{"prep":0.2},"aurora":{"prep":0.25},"fusion":{"wakeT":0.5,"convT":0.6}},"halley":{"skill":{"prep":0.22},"mirage":{"prep":0.22},"spear":{"prep":0.2},"ears":{"chargeT":0.25,"takeoffT":0.3},"vueloarena":{"chargeT":0.25,"takeoffT":0.3}},"lira":{"blood":{"prep":0.4},"umbra":{"prep":0.3},"penumbra":{"prep":0.25},"scythe":{"prep":0.2}},"ambar":{"storm":{"prep":0.4},"overload":{"prep":0.25}},"nilo":{"tsunami":{"gatherT":0.28,"formT":0.3},"maelstrom":{"prep":0.25}},"voya":{"rift":{"prep":0.25},"regen":{"prep":0.25},"saturn":{"prep":0.45}}};
+for (const [h, defs] of Object.entries(RAPIDO)) for (const [k, v] of Object.entries(defs)) Object.assign(HERO_SKILLS[h][k], v);
