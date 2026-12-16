@@ -1,3 +1,4 @@
+import { abilityIcon, miniIcon, itemIcon } from './icons.js';
 import * as THREE from 'three';
 import { HEROES, ELEMENTS } from './heroes.js';
 import { makeCanvas } from './utils.js';
@@ -526,7 +527,7 @@ export const ui = {
       b.className = 'bag-item';
       b.dataset.type = type;
       b.style.setProperty('--ic', it.color);
-      const ico = it.potion ? `<span class="ico" style="background:${it.color}55;border-radius:50%">${it.icon}</span>` : `<span class="ico kit">✚</span>`;
+      const ico = `<span class="ico">${itemIcon(type)}</span>`;
       const fx = it.flat != null ? `+${it.flat} vida` : `+${Math.round(it.pct * 100)} % vida`;
       b.innerHTML = `${ico}<span class="nm">${it.name}</span><span class="fx">${fx}</span><span class="qty"></span>`;
       b.title = `${it.name}: recupera ${fx} · capacidad ${it.cap}`;
@@ -709,6 +710,13 @@ export const ui = {
       if (tp) tp.textContent = ability.icon;
     }
   },
+  setAbilityHero(id, color) { this._abHero = id; this._abColor = color; },
+  // primera pulsación de un botón doble: marca breve mientras se espera la segunda
+  tapWait(i) { const b = $('skillbar').querySelectorAll('.skill')[i]; if (!b) return; b.classList.remove('wait2'); void b.offsetWidth; b.classList.add('wait2'); },
+  setAbilityStates(list) {
+    const btns = $('skillbar').querySelectorAll('.skill');
+    list.forEach((s, i) => { const b = btns[i]; if (!b) return; b.classList.toggle('noen', s.noen); b.classList.toggle('alt-cd', s.altCd); b.classList.toggle('alt-live', s.altLive); });
+  },
   setAbilities(list, index, onPick, onHold) {
     const bar = $('skillbar');
     bar.innerHTML = '';
@@ -719,8 +727,10 @@ export const ui = {
       const b = document.createElement('button');
       b.className = 'skill' + (i === index ? ' sel' : '') + (a.tool ? ' tool' : '');
       const role = a.role ? `<em class="rl rl-${a.role}">${ROLE[a.role] || ''}</em>` : '';
-      b.innerHTML = `<span class="sk">${i < 9 ? i + 1 : i === 9 ? 0 : ''}</span><span class="ic">${a.icon}</span>${role}<i class="cdo"></i><b class="cdt"></b>`;
-      b.title = `${i < 9 ? i + 1 : i === 9 ? 0 : ''} · ${a.name}${a.role ? ' (' + a.role + ')' : a.tool ? ' (herramienta)' : ''}`;
+      const art = a.role && !a.tool ? abilityIcon(this._abHero, a.role, this._abColor) : a.icon;
+      const dbl = a.dbl ? `<span class="dbl" title="Doble clic: ${a.dbl.name}">${miniIcon(a.dbl.key)}<small>×2</small></span>` : '';
+      b.innerHTML = `<span class="sk">${i < 9 ? i + 1 : i === 9 ? 0 : ''}</span><span class="ic">${art}</span>${role}<i class="cdo"></i><b class="cdt"></b>${dbl}`;
+      b.title = `${i < 9 ? i + 1 : i === 9 ? 0 : ''} · ${a.name}${a.dbl ? ' · doble clic: ' + a.dbl.name : ''}${a.role ? ' (' + a.role + ')' : a.tool ? ' (herramienta)' : ''}`;
       b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPick(i); });
       if (a.role === 'arma') {
         // botón ARMA: pulsar = sacarla y atacar · mantener pulsado = guardarla
@@ -762,7 +772,7 @@ export const ui = {
       $('bag-list').parentNode.insertBefore(row, $('bag-list'));
     }
     if (row) {
-      row.innerHTML = `<span class="ico">⚔️</span><span class="nm">${nm}<small>${on ? 'Equipada' : 'Guardada · siempre en tu equipo'}</small></span><button type="button" class="btn small">${on ? 'Guardar' : 'Equipar'}</button>`;
+      row.innerHTML = `<span class="ico">${abilityIcon(this._abHero, 'arma', this._abColor)}</span><span class="nm">${nm}<small>${on ? 'Equipada' : 'Guardada · siempre en tu equipo'}</small></span><button type="button" class="btn small">${on ? 'Guardar' : 'Equipar'}</button>`;
       row.querySelector('button').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.onWeaponToggle) this.onWeaponToggle(); });
       row.classList.toggle('out', on);
     }

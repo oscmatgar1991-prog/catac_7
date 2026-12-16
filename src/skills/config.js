@@ -14,7 +14,7 @@ export const HERO_SKILLS = {
       hitDamage: 10, hitForce: 12, hitEvery: 0.6, // golpe al arrollar (por objetivo, cada hitEvery s)
       shake: 0.08,
       // 1 pulsación = transformación en roca · 2 pulsaciones rápidas = ROCA EMERGENTE (pillar)
-      doubleTap: { window: 0.3, double: 'pillar' },
+      doubleTap: { window: 0.25, double: 'pillar' },
     },
     // ROCA EMERGENTE (doble pulsación del botón de la roca; antes era de Dona): una roca sale del suelo y lo eleva
     pillar: {
@@ -109,8 +109,7 @@ export const HERO_SKILLS = {
       id: 'seasons', name: 'Primavera', icon: '🌷', cd: 6.5,
       prep: 0.3, exec: 0.45, recover: 0.3,
       order: ['spring'],            // solo primavera (las cuatro estaciones siguen dentro de la Rueda ☸️)
-      // BOTÓN PRIMAVERA: 1 pulsación = Escudo de Primavera (este) · 2 pulsaciones rápidas = Tobogán Arcoíris (slide)
-      doubleTap: { window: 0.3, double: 'slide' }, // ventana (s) para la segunda pulsación
+      // Primavera es el 2.º ESCUDO de Kyra (doble clic en el botón ESCUDO). El Tobogán Arcoíris pasó al botón VELOCIDAD (SPEED_DOUBLE)
       wheelOrder: ['spring', 'summer', 'autumn', 'winter'],
       seasons: {
         spring: { label: '🌷 Primavera', color: 0xff8ac8, range: 9, radius: 3.6, rootT: 1.9, duration: 2.6, damage: 3, trees: 6, mounds: 4 },
@@ -393,17 +392,19 @@ export const BUTTON_TIMES = {
 export const POWER_BUFF = 1.25;
 // DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
 // 2 rápidas = habilidad extra. Dona: cola muelle · Voya: puños telescópicos (claves de HERO_SKILLS).
-export const SPEED_DOUBLE = { lira: { window: 0.3, double: 'spring' }, voya: { window: 0.3, double: 'fists' } };
+export const SPEED_DOUBLE = { lira: { window: 0.25, double: 'spring' }, voya: { window: 0.25, double: 'fists' }, kyra: { window: 0.25, double: 'slide' } };
+// HABILIDADES AGRUPADAS: dos habilidades de la misma categoría comparten botón (1 clic = la 1.ª · 2 clics = la 2.ª)
+export const PAIR_WINDOW = 0.25; // s que se espera la segunda pulsación
 
 // ORDEN DE LOS BOTONES de cada héroe (el botón 1, VELOCIDAD, es el poder base de heroes.js, salvo que el héroe
 // tenga una habilidad con papel 'velocidad': Jaglion usa su Transformación en Roca).
-// 1 Velocidad · 2 Poder principal · 3 Escudo · 4 Arma · 5 Especial. Kyra tiene dos ataques y Lira dos escudos (6 botones).
+// 1 Velocidad · 2 Poder principal · 3 Escudo · 4 Arma · 5 Especial. Kyra y Lira tienen dos escudos cada una: comparten un solo botón (doble clic = 2.º).
 export const HERO_BUTTONS = {
   jago: [['rock', 'velocidad'], ['obsidian', 'poder'], ['giant', 'escudo'], ['katana', 'arma'], ['skill', 'especial']],
   kairo: [['lava', 'poder'], ['geyser', 'escudo'], ['hammer', 'arma'], ['skill', 'especial']],
   halley: [['skill', 'poder'], ['mirage', 'escudo'], ['spear', 'arma'], ['ears', 'especial']],
   nilo: [['tsunami', 'poder'], ['maelstrom', 'escudo'], ['boomerang', 'arma'], ['skill', 'especial']],
-  kyra: [['special', 'poder'], ['solstice', 'escudo'], ['skill', 'poder'], ['axe', 'arma'], ['aurora', 'especial']],
+  kyra: [['special', 'poder'], ['solstice', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']],
   lira: [['blood', 'poder'], ['umbra', 'escudo'], ['penumbra', 'escudo'], ['scythe', 'arma'], ['vision', 'especial']],
   ambar: [['storm', 'poder'], ['overload', 'escudo'], ['disc', 'arma'], ['fusion', 'especial']],
   voya: [['rift', 'poder'], ['regen', 'escudo'], ['staff', 'arma'], ['saturn', 'especial']], // el Anillo Astral y la Órbita de Saturno siguen definidos arriba

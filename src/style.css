@@ -1485,3 +1485,33 @@ body:has(#touch.driving) .weaponchip { display: none; }
 @media (max-width: 1000px), (max-height: 560px) {
   .mission-kinds .an { display: none; }
 }
+
+/* ICONOGRAFÍA propia (SVG) de habilidades e inventario y sus estados */
+.ico3d { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
+.skill { background: radial-gradient(circle at 50% 28%, rgba(90,120,170,.55), rgba(8,16,28,.82) 70%); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -6px 10px rgba(0,0,0,.35); transition: transform .12s, box-shadow .15s; }
+.skill .ic { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.skill .ic .ico3d { width: 74%; height: 74%; transition: transform .14s, filter .2s; }
+.skill:hover .ic .ico3d { transform: scale(1.08); }
+.skill:active { transform: scale(.92); }
+.skill:active .ic .ico3d { filter: brightness(1.6) drop-shadow(0 0 8px var(--el)); }
+.skill .dbl { position: absolute; right: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: #0b1526; border: 1.5px solid var(--el); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; }
+.skill .dbl .ico3d { width: 72%; height: 72%; }
+.skill .ic { pointer-events: none; }
+.skill .dbl small { position: absolute; left: 5px; top: 15px; font: 800 8px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+.skill.alt-cd .dbl { filter: grayscale(1) brightness(.6); }
+.skill.alt-live .dbl { box-shadow: 0 0 10px 2px #ffe27a; border-color: #ffe27a; }
+.skill.noen .ic .ico3d { filter: grayscale(.85) brightness(.55); }
+.skill.noen::before { content: "⚡"; position: absolute; left: 3px; bottom: 9px; font-size: 10px; color: #ff8a7a; z-index: 1; }
+.skill.wait2 { animation: sk-wait .25s linear; }
+@keyframes sk-wait { 0% { box-shadow: 0 0 0 0 var(--el); } 100% { box-shadow: 0 0 0 6px transparent; } }
+.bag-item .ico, .bag-item .ico.kit { width: 46px; height: 46px; background: none; box-shadow: none; }
+.bag-item:not(.empty) .ico .ico3d { filter: drop-shadow(0 3px 4px rgba(0,0,0,.55)) drop-shadow(0 0 7px var(--ic)); transition: transform .15s; }
+.bag-item:not(.empty):hover .ico .ico3d { transform: translateY(-2px) scale(1.08); }
+.bag-item.empty .ico .ico3d { filter: grayscale(.75) brightness(.8); }
+.bag-weapon .ico { width: 34px; height: 34px; }
+@media (max-width: 1000px), (max-height: 560px) {
+  .skill .dbl { width: 15px; height: 15px; right: 1px; top: 1px; }
+  .bag-item .ico, .bag-item .ico.kit { width: 34px; height: 34px; }
+}
+/* el contador de Blobs va DEBAJO de la barra de habilidades (antes la tapaba) */
+@media (min-width: 701px) { .cf-hud { top: 150px; } }

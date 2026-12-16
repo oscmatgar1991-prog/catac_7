@@ -5,14 +5,13 @@ export const ENERGY = {
   blob: 10,
   // coste según el papel de la habilidad. Las armas (ataques básicos) y las herramientas del inventario no gastan.
   cost: { velocidad: 20, poder: 20, escudo: 30, especial: 50, arma: 0 },
-  // habilidades cuya naturaleza no coincide con su botón
-  role: { 'kyra:skill': 'escudo' }, // Primavera es el Escudo de Primavera aunque esté en un botón de poder
 };
 
 export class Energy {
   constructor(ui, audio) { this.ui = ui; this.audio = audio; this.v = ENERGY.max; }
+  
   reset() { this.v = ENERGY.max; this.ui.setEnergy(this.v, ENERGY.max); }
-  cost(hero, key, role) { return ENERGY.cost[ENERGY.role[`${hero}:${key}`] || role] ?? 0; }
+  cost(hero, key, role) { return ENERGY.cost[role] ?? 0; }
   // ¿alcanza? Si no, avisa (visual y sonoro) y devuelve false
   require(cost) {
     if (cost <= this.v) return true;
