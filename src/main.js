@@ -1,4 +1,5 @@
 import { dialogo } from './voces/director.js';
+import { crearLuces } from './luces.js';
 import { heroTheme } from './herothemes.js';
 import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
@@ -76,6 +77,7 @@ const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 1600);
 camera.position.set(0, 40, 100);
 
 let composer, bloomPass, gradePass, renderPass;
+let luces = null; // luces puntuales con número fijo (src/luces.js): ningún poder recompila los sombreadores
 let baseExposure = 0.95; // exposición del escenario (world.look); la zona de entrega la baja un poco al acercarse
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, uVig: { value: TOON.gradeVig }, uSat: { value: TOON.gradeSat }, uCon: { value: TOON.gradeCon }, uLift: { value: new THREE.Vector3(...TOON.gradeLift) }, uWarm: { value: new THREE.Vector3(...TOON.gradeWarm) } },
@@ -448,6 +450,7 @@ function frame(now) {
   const ambExp = (mode === 'playing' || mode === 'paused') && game && game.vfx2 ? game.vfx2.expMul ?? 1 : 1; // tintes de las habilidades (eclipse, aurora, visión)
   renderer.toneMappingExposure = baseExposure * (1 - 0.14 * glare) * ambExp;
   if (bloomPass) bloomPass.strength = TOON.bloom.strength * (1 - 0.4 * glare) * (world && world.look.bloomMul !== undefined ? world.look.bloomMul : 1); // bloomMul: resplandor propio del escenario (nieve: menos)
+  if (luces) luces((mode === 'playing' || mode === 'paused' || mode === 'end') && player ? player.pos : camera.position);
   composer.render();
 }
 let lastMouseT = 0;
@@ -531,6 +534,7 @@ async function buildGame(scenario) {
   releaseWorld(scenario);
   scene = new THREE.Scene();
   if (renderPass) renderPass.scene = scene;
+  luces = crearLuces(scene, IS_TOUCH ? 6 : 10);
   buildEnvironment();
   await nextFrame();
   world = createWorld(scene, renderer, { quality, scenario });

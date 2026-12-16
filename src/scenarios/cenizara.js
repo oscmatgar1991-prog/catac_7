@@ -1081,6 +1081,8 @@ export function build(K, { scene }) {
       bossArena: { x: ARENA.x, z: ARENA.z, r: 13 },
       startLook: { x: VOLC.x, z: VOLC.z }, startPitch: 0.02,
       flyover: FLYOVER,
+      // primer plano de la presentación: el volcán (la cámara se acerca despacio antes del panorama de siempre)
+      introFocus: { dur: 4.5, from: [34, 54, 8], to: [8, 62, -30], look: [VOLC.x, 52, VOLC.z] },
       fireSeedPool: [[-46, 74], [16, 74], [46, 54], [-16, 54], [-30, 84], [76, 46], [-80, 72], [-70, 40], [-50, -4], [30, 0], [-60, -24], [70, -24], [40, -66], [-40, -64]],
       roadPts: ROAD,
       noSpawn: (x, z) => lavaNear(x, z, 0.6) || Math.hypot(x - 46, z - 33.2) < 4.2,

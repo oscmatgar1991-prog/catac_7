@@ -1563,8 +1563,9 @@ export class HeroSkills {
       const rt = g.getMainRT ? g.getMainRT() : null, prevRT = R.getRenderTarget();
       if (rt) R.setRenderTarget(rt);
       try {
-        R.compile(g.scene, g.camera);
-        for (const pass of passes) { const undo = pass(); try { R.compile(g.scene, g.camera); } finally { undo(); } }
+        const compilar = () => { g.scene.userData.luces?.(); R.compile(g.scene, g.camera); };
+        compilar();
+        for (const pass of passes) { const undo = pass(); try { compilar(); } finally { undo(); } }
       } finally { R.setRenderTarget(prevRT); }
     } catch (e) { console.warn("precompilación de poderes:", e); } // si algo falla, el poder se compila al usarlo (como antes)
     for (const f of temps) { try { f(); } catch (e) { /* nada */ } }
@@ -1624,8 +1625,10 @@ export class HeroSkills {
     if (!def) return false;
     const Cls = SKILLS[def.cls || def.id]; 
     if (!Cls) return false;
-    // la frase de la gravedad espera un momento: si llega el segundo clic, la sustituye la de las trenzas
-    if (hero === 'voya') { const voz = { rift: 'gravedad', trenzas: 'trenzas', saturn: 'especial', regen: 'escudo' }[key]; if (voz) dialogo.decir(hero, voz, { espera: key === 'rift' ? 0.95 : 0 }); }
+
+    // si el poder admite doble clic, la frase espera: con el segundo clic la sustituye la del poder mejorado
+    const voz = (hero === 'voya' && { rift: 'gravedad', trenzas: 'trenzas', saturn: 'especial', regen: 'escudo' }[key]) || `poder_${key}`;
+    dialogo.decir(hero, voz, { espera: key === 'rift' || def.doubleTap ? 0.95 : 0 });
     if (Cls.background) {
       if (this.bg.some((b) => b.key === key)) return false;
     } else if (this.cur) {

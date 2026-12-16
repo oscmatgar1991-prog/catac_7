@@ -710,7 +710,7 @@ export class Game {
     this.stats = { people: 0, animals: 0, eco: 0 };
     this.ended = false;
     this.endT = 0;
-    this.introT = 0;
+    this.introT = -((world.sc.introFocus && world.sc.introFocus.dur) || 0); // tiempo negativo: plano previo del mundo (el volcán)
     this.timeScale = 1;
     this.slowT = 0;
     this.timeStopT = 0; // detención del tiempo (visión del Lince): nunca pasa de un nivel a otro
@@ -1890,7 +1890,7 @@ export class Game {
       this.introT += real;
       const T = INTRO, D = T.pan + T.blend, t = this.introT;
       // el panorama se puede saltar moviéndose o saltando; el giro y el plano frontal no
-      if (t > 1 && t < T.pan && input.peekSkip && input.peekSkip()) this.introT = T.pan;
+      if (t > 1 + ((world.sc.introFocus && -world.sc.introFocus.dur) || 0) && t < T.pan && input.peekSkip && input.peekSkip()) this.introT = T.pan;
       player.locked = true;
       chase.distTarget = chase.dist = Math.min(player.cam.dist, 2.7);
       let k = this.introT - D; // tiempo desde que la cámara llegó a la espalda del héroe
@@ -2208,7 +2208,12 @@ export class Game {
     const front = new THREE.Vector3(p.pos.x - fx * d + fz * side, p.pos.y + H * 0.82, p.pos.z - fz * d - fx * side);
     const frontLook = new THREE.Vector3(p.pos.x, p.pos.y + H * 0.66, p.pos.z);
     const D = T.pan + T.blend;
-    if (t < T.pan) {
+    const V0 = this.world.sc.introFocus;
+    if (V0 && t < 0) { // VOLCÁN primero, y en el último tramo se funde con el panorama de siempre
+      const u = clamp(1 + t / V0.dur, 0, 1), back = smooth(clamp(1 + t / 1.6, 0, 1));
+      pos.fromArray(V0.from).lerp(new THREE.Vector3().fromArray(V0.to), smooth(u)).lerp(F.a, back);
+      look.fromArray(V0.look).lerp(F.la, back);
+    } else if (t < T.pan) {
       const u = t / T.pan, e = u * 0.6 + smooth(u) * 0.4;
       pos.lerpVectors(F.a, F.b, e); look.lerpVectors(F.la, F.lb, e);
     } else if (t < D) { // retrocede sin girar hasta quedar detrás del héroe

@@ -1,299 +1,678 @@
 {
-  "ayuda": "voz_id: identificador de la voz elegida en ElevenLabs. Añade frases o personajes aquí y ejecuta: node tools/generar_voces.mjs",
-  "personajes": {
-    "voya": {
-      "nombre": "Voya",
-      "voz_id": "",
-      "direccion": "León blanco. Voz grave, serena y segura; habla poco y con peso.",
-      "eventos": {
-        "inicio": {
-          "prioridad": 3,
-          "frases": [
-            {
-              "id": "voya_inicio_1",
-              "texto": "Ya estoy aquí. Nadie se queda atrás."
-            },
-            {
-              "id": "voya_inicio_2",
-              "texto": "Vamos. Hay vidas que proteger."
-            }
-          ]
-        },
-        "gravedad": {
-          "prioridad": 2,
-          "enfriamiento": 8,
-          "frases": [
-            {
-              "id": "voya_gravedad_1",
-              "texto": "El espacio me obedece."
-            },
-            {
-              "id": "voya_gravedad_2",
-              "texto": "Que pese el cielo."
-            }
-          ]
-        },
-        "trenzas": {
-          "prioridad": 3,
-          "enfriamiento": 4,
-          "frases": [
-            {
-              "id": "voya_trenzas_1",
-              "texto": "¡Látigos de la melena celestial!"
-            },
-            {
-              "id": "voya_trenzas_2",
-              "texto": "¡No escaparás!"
-            },
-            {
-              "id": "voya_trenzas_3",
-              "texto": "¡Ahora!"
-            }
-          ]
-        },
-        "especial": {
-          "prioridad": 3,
-          "frases": [
-            {
-              "id": "voya_especial_1",
-              "texto": "¡Por la corona de Saturno!"
-            },
-            {
-              "id": "voya_especial_2",
-              "texto": "¡Que despierten los anillos!"
-            }
-          ]
-        },
-        "escudo": {
-          "prioridad": 1,
-          "enfriamiento": 15,
-          "frases": [
-            {
-              "id": "voya_escudo_1",
-              "texto": "Resistiré."
-            },
-            {
-              "id": "voya_escudo_2",
-              "texto": "No pasarás."
-            }
-          ]
-        },
-        "danio": {
-          "prioridad": 2,
-          "enfriamiento": 8,
-          "probabilidad": 0.6,
-          "frases": [
-            {
-              "id": "voya_danio_1",
-              "texto": "¡Argh!"
-            },
-            {
-              "id": "voya_danio_2",
-              "texto": "Un rasguño."
-            },
-            {
-              "id": "voya_danio_3",
-              "texto": "Sigo en pie."
-            }
-          ]
-        },
-        "poca_vida": {
-          "prioridad": 4,
-          "enfriamiento": 20,
-          "frases": [
-            {
-              "id": "voya_pocavida_1",
-              "texto": "Necesito recuperarme."
-            },
-            {
-              "id": "voya_pocavida_2",
-              "texto": "Aún no he caído."
-            }
-          ]
-        },
-        "rescate": {
-          "prioridad": 2,
-          "enfriamiento": 10,
-          "frases": [
-            {
-              "id": "voya_rescate_1",
-              "texto": "Ya estás a salvo."
-            },
-            {
-              "id": "voya_rescate_2",
-              "texto": "Descansa. Yo sigo."
-            },
-            {
-              "id": "voya_rescate_3",
-              "texto": "Uno más en casa."
-            }
-          ]
-        },
-        "jefe": {
-          "prioridad": 4,
-          "frases": [
-            {
-              "id": "voya_jefe_1",
-              "texto": "Aquí termina tu reinado."
-            },
-            {
-              "id": "voya_jefe_2",
-              "texto": "Mírame bien. No retrocederé."
-            }
-          ]
-        },
-        "victoria": {
-          "prioridad": 5,
-          "frases": [
-            {
-              "id": "voya_victoria_1",
-              "texto": "Todos a salvo. Misión cumplida."
-            },
-            {
-              "id": "voya_victoria_2",
-              "texto": "La calma ha vuelto."
-            }
-          ]
-        },
-        "derrota": {
-          "prioridad": 5,
-          "frases": [
-            {
-              "id": "voya_derrota_1",
-              "texto": "Volveré a intentarlo."
-            },
-            {
-              "id": "voya_derrota_2",
-              "texto": "No abandonaré."
-            }
-          ]
-        }
+ "ayuda": "voz_id: identificador de la voz elegida en ElevenLabs. Añade frases o personajes aquí y ejecuta: node tools/generar_voces.mjs",
+ "personajes": {
+  "voya": {
+   "nombre": "Voya",
+   "voz_id": "",
+   "direccion": "León blanco. Voz grave, serena y segura; habla poco y con peso.",
+   "eventos": {
+    "inicio": {
+     "prioridad": 3,
+     "frases": [
+      {
+       "id": "voya_inicio_1",
+       "texto": "Ya estoy aquí. Nadie se queda atrás."
+      },
+      {
+       "id": "voya_inicio_2",
+       "texto": "Vamos. Hay vidas que proteger."
       }
+     ]
     },
-    "emra": {
-      "nombre": "Emra",
-      "voz_id": "",
-      "direccion": "Guía pequeña y alegre. Voz aguda, dulce y entusiasta.",
-      "eventos": {
-        "entrega": {
-          "prioridad": 1,
-          "frases": [
-            {
-              "id": "emra_entrega_1",
-              "texto": "¡Uno más a salvo! 💖"
-            },
-            {
-              "id": "emra_entrega_2",
-              "texto": "¡Misión cumplida en el refugio!"
-            },
-            {
-              "id": "emra_entrega_3",
-              "texto": "¡Gracias, héroe! ¡Qué buen trabajo!"
-            },
-            {
-              "id": "emra_entrega_4",
-              "texto": "¡A salvo! Me dan ganas de dar volteretas."
-            },
-            {
-              "id": "emra_entrega_5",
-              "texto": "¡Eso es un rescate de campeones!"
-            }
-          ]
-        },
-        "blob": {
-          "prioridad": 1,
-          "frases": [
-            {
-              "id": "emra_blob_1",
-              "texto": "¡Un Blob! Se recogen solos al pasar por encima. ¡Colecciónalos todos!"
-            }
-          ]
-        },
-        "vuelta": {
-          "prioridad": 1,
-          "frases": [
-            {
-              "id": "emra_vuelta_1",
-              "texto": "¡Hola otra vez! Aquí me tienes para lo que necesites."
-            }
-          ]
-        },
-        "jefe": {
-          "prioridad": 2,
-          "frases": [
-            {
-              "id": "emra_jefe_1",
-              "texto": "¡Lo lograste! ¡Qué héroe tan increíble!"
-            }
-          ]
-        }
+    "gravedad": {
+     "prioridad": 2,
+     "enfriamiento": 8,
+     "frases": [
+      {
+       "id": "voya_gravedad_1",
+       "texto": "El espacio me obedece."
+      },
+      {
+       "id": "voya_gravedad_2",
+       "texto": "Que pese el cielo."
       }
+     ]
     },
-    "grifo": {
-      "nombre": "Grifo",
-      "voz_id": "",
-      "direccion": "Señor de la Arena. Voz muy grave, antigua y amenazante.",
-      "eventos": {
-        "aparece": {
-          "prioridad": 5,
-          "frases": [
-            {
-              "id": "grifo_aparece_1",
-              "texto": "¿Quién pisa mi arena?"
-            },
-            {
-              "id": "grifo_aparece_2",
-              "texto": "El desierto es mío. Tú solo eres polvo."
-            }
-          ]
-        },
-        "fase": {
-          "prioridad": 5,
-          "enfriamiento": 3,
-          "frases": [
-            {
-              "id": "grifo_fase_1",
-              "texto": "¡Basta! ¡Conocerás mi furia!"
-            },
-            {
-              "id": "grifo_fase_2",
-              "texto": "¡La tormenta entera responde a mi llamada!"
-            }
-          ]
-        },
-        "golpea": {
-          "prioridad": 2,
-          "enfriamiento": 12,
-          "probabilidad": 0.7,
-          "frases": [
-            {
-              "id": "grifo_golpea_1",
-              "texto": "¡Demasiado lento!"
-            },
-            {
-              "id": "grifo_golpea_2",
-              "texto": "¡Arrodíllate!"
-            },
-            {
-              "id": "grifo_golpea_3",
-              "texto": "¿Eso es todo?"
-            }
-          ]
-        },
-        "vencido": {
-          "prioridad": 6,
-          "frases": [
-            {
-              "id": "grifo_vencido_1",
-              "texto": "La arena... me reclama..."
-            },
-            {
-              "id": "grifo_vencido_2",
-              "texto": "Has ganado... por hoy."
-            }
-          ]
-        }
+    "trenzas": {
+     "prioridad": 3,
+     "enfriamiento": 4,
+     "frases": [
+      {
+       "id": "voya_trenzas_1",
+       "texto": "¡Látigos de la melena celestial!"
+      },
+      {
+       "id": "voya_trenzas_2",
+       "texto": "¡No escaparás!"
+      },
+      {
+       "id": "voya_trenzas_3",
+       "texto": "¡Ahora!"
       }
+     ]
+    },
+    "especial": {
+     "prioridad": 3,
+     "frases": [
+      {
+       "id": "voya_especial_1",
+       "texto": "¡Por la corona de Saturno!"
+      },
+      {
+       "id": "voya_especial_2",
+       "texto": "¡Que despierten los anillos!"
+      }
+     ]
+    },
+    "escudo": {
+     "prioridad": 1,
+     "enfriamiento": 15,
+     "frases": [
+      {
+       "id": "voya_escudo_1",
+       "texto": "Resistiré."
+      },
+      {
+       "id": "voya_escudo_2",
+       "texto": "No pasarás."
+      }
+     ]
+    },
+    "danio": {
+     "prioridad": 2,
+     "enfriamiento": 8,
+     "probabilidad": 0.6,
+     "frases": [
+      {
+       "id": "voya_danio_1",
+       "texto": "¡Argh!"
+      },
+      {
+       "id": "voya_danio_2",
+       "texto": "Un rasguño."
+      },
+      {
+       "id": "voya_danio_3",
+       "texto": "Sigo en pie."
+      }
+     ]
+    },
+    "poca_vida": {
+     "prioridad": 4,
+     "enfriamiento": 20,
+     "frases": [
+      {
+       "id": "voya_pocavida_1",
+       "texto": "Necesito recuperarme."
+      },
+      {
+       "id": "voya_pocavida_2",
+       "texto": "Aún no he caído."
+      }
+     ]
+    },
+    "rescate": {
+     "prioridad": 2,
+     "enfriamiento": 10,
+     "frases": [
+      {
+       "id": "voya_rescate_1",
+       "texto": "Ya estás a salvo."
+      },
+      {
+       "id": "voya_rescate_2",
+       "texto": "Descansa. Yo sigo."
+      },
+      {
+       "id": "voya_rescate_3",
+       "texto": "Uno más en casa."
+      }
+     ]
+    },
+    "jefe": {
+     "prioridad": 4,
+     "frases": [
+      {
+       "id": "voya_jefe_1",
+       "texto": "Aquí termina tu reinado."
+      },
+      {
+       "id": "voya_jefe_2",
+       "texto": "Mírame bien. No retrocederé."
+      }
+     ]
+    },
+    "victoria": {
+     "prioridad": 5,
+     "frases": [
+      {
+       "id": "voya_victoria_1",
+       "texto": "Todos a salvo. Misión cumplida."
+      },
+      {
+       "id": "voya_victoria_2",
+       "texto": "La calma ha vuelto."
+      }
+     ]
+    },
+    "derrota": {
+     "prioridad": 5,
+     "frases": [
+      {
+       "id": "voya_derrota_1",
+       "texto": "Volveré a intentarlo."
+      },
+      {
+       "id": "voya_derrota_2",
+       "texto": "No abandonaré."
+      }
+     ]
     }
+   }
+  },
+  "emra": {
+   "nombre": "Emra",
+   "voz_id": "",
+   "direccion": "Guía pequeña y alegre. Voz aguda, dulce y entusiasta.",
+   "eventos": {
+    "entrega": {
+     "prioridad": 1,
+     "frases": [
+      {
+       "id": "emra_entrega_1",
+       "texto": "¡Uno más a salvo! 💖"
+      },
+      {
+       "id": "emra_entrega_2",
+       "texto": "¡Misión cumplida en el refugio!"
+      },
+      {
+       "id": "emra_entrega_3",
+       "texto": "¡Gracias, héroe! ¡Qué buen trabajo!"
+      },
+      {
+       "id": "emra_entrega_4",
+       "texto": "¡A salvo! Me dan ganas de dar volteretas."
+      },
+      {
+       "id": "emra_entrega_5",
+       "texto": "¡Eso es un rescate de campeones!"
+      }
+     ]
+    },
+    "blob": {
+     "prioridad": 1,
+     "frases": [
+      {
+       "id": "emra_blob_1",
+       "texto": "¡Un Blob! Se recogen solos al pasar por encima. ¡Colecciónalos todos!"
+      }
+     ]
+    },
+    "vuelta": {
+     "prioridad": 1,
+     "frases": [
+      {
+       "id": "emra_vuelta_1",
+       "texto": "¡Hola otra vez! Aquí me tienes para lo que necesites."
+      }
+     ]
+    },
+    "jefe": {
+     "prioridad": 2,
+     "frases": [
+      {
+       "id": "emra_jefe_1",
+       "texto": "¡Lo lograste! ¡Qué héroe tan increíble!"
+      }
+     ]
+    }
+   }
+  },
+  "grifo": {
+   "nombre": "Grifo",
+   "voz_id": "",
+   "direccion": "Señor de la Arena. Voz muy grave, antigua y amenazante.",
+   "eventos": {
+    "aparece": {
+     "prioridad": 5,
+     "frases": [
+      {
+       "id": "grifo_aparece_1",
+       "texto": "¿Quién pisa mi arena?"
+      },
+      {
+       "id": "grifo_aparece_2",
+       "texto": "El desierto es mío. Tú solo eres polvo."
+      }
+     ]
+    },
+    "fase": {
+     "prioridad": 5,
+     "enfriamiento": 3,
+     "frases": [
+      {
+       "id": "grifo_fase_1",
+       "texto": "¡Basta! ¡Conocerás mi furia!"
+      },
+      {
+       "id": "grifo_fase_2",
+       "texto": "¡La tormenta entera responde a mi llamada!"
+      }
+     ]
+    },
+    "golpea": {
+     "prioridad": 2,
+     "enfriamiento": 12,
+     "probabilidad": 0.7,
+     "frases": [
+      {
+       "id": "grifo_golpea_1",
+       "texto": "¡Demasiado lento!"
+      },
+      {
+       "id": "grifo_golpea_2",
+       "texto": "¡Arrodíllate!"
+      },
+      {
+       "id": "grifo_golpea_3",
+       "texto": "¿Eso es todo?"
+      }
+     ]
+    },
+    "vencido": {
+     "prioridad": 6,
+     "frases": [
+      {
+       "id": "grifo_vencido_1",
+       "texto": "La arena... me reclama..."
+      },
+      {
+       "id": "grifo_vencido_2",
+       "texto": "Has ganado... por hoy."
+      }
+     ]
+    }
+   }
+  },
+  "jago": {
+   "nombre": "Jaglion",
+   "voz_id": "",
+   "direccion": "",
+   "eventos": {
+    "poder_rock": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "jago_rock_1",
+       "texto": "¡Poder de la roca!"
+      }
+     ]
+    },
+    "poder_pillar": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "jago_pillar_1",
+       "texto": "¡Levántate, tierra!"
+      }
+     ]
+    },
+    "poder_skill": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "jago_skill_1",
+       "texto": "¡Te tengo!"
+      }
+     ]
+    },
+    "poder_obsidian": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "jago_obsidian_1",
+       "texto": "¡Avalancha de obsidiana!"
+      }
+     ]
+    },
+    "poder_giant": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "jago_giant_1",
+       "texto": "¡Gigante de roca!"
+      }
+     ]
+    }
+   }
+  },
+  "kairo": {
+   "nombre": "Kairo",
+   "voz_id": "",
+   "direccion": "",
+   "eventos": {
+    "poder_geyser": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kairo_geyser_1",
+       "texto": "¡Géiser!"
+      }
+     ]
+    },
+    "poder_lava": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kairo_lava_1",
+       "texto": "¡Lava negra!"
+      }
+     ]
+    },
+    "poder_skill": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kairo_skill_1",
+       "texto": "¡Ven aquí!"
+      }
+     ]
+    },
+    "poder_atrapacola": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kairo_atrapacola_1",
+       "texto": "¡Atrapado!"
+      }
+     ]
+    }
+   }
+  },
+  "kyra": {
+   "nombre": "Kyra",
+   "voz_id": "",
+   "direccion": "",
+   "eventos": {
+    "poder_skill": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kyra_skill_1",
+       "texto": "¡Primavera!"
+      }
+     ]
+    },
+    "poder_slide": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kyra_slide_1",
+       "texto": "¡Tobogán arcoíris!"
+      }
+     ]
+    },
+    "poder_special": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kyra_special_1",
+       "texto": "¡Vórtice de hojas!"
+      }
+     ]
+    },
+    "poder_aurora": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kyra_aurora_1",
+       "texto": "¡Aurora polar!"
+      }
+     ]
+    },
+    "poder_solstice": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kyra_solstice_1",
+       "texto": "¡Solsticio de verano!"
+      }
+     ]
+    },
+    "poder_leafward": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kyra_leafward_1",
+       "texto": "¡Vórtice otoñal!"
+      }
+     ]
+    },
+    "poder_fusion": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "kyra_fusion_1",
+       "texto": "¡Convergencia de las estaciones!"
+      }
+     ]
+    }
+   }
+  },
+  "halley": {
+   "nombre": "Bada",
+   "voz_id": "",
+   "direccion": "",
+   "eventos": {
+    "poder_skill": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "halley_skill_1",
+       "texto": "¡Tormenta de arena!"
+      }
+     ]
+    },
+    "poder_mirage": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "halley_mirage_1",
+       "texto": "¡Fata morgana!"
+      }
+     ]
+    },
+    "poder_ears": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "halley_ears_1",
+       "texto": "¡A volar!"
+      }
+     ]
+    },
+    "poder_vueloarena": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "halley_vueloarena_1",
+       "texto": "¡Ojo del desierto!"
+      }
+     ]
+    }
+   }
+  },
+  "lira": {
+   "nombre": "Dona",
+   "voz_id": "",
+   "direccion": "",
+   "eventos": {
+    "poder_spring": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "lira_spring_1",
+       "texto": "¡Allá voy!"
+      }
+     ]
+    },
+    "poder_umbra": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "lira_umbra_1",
+       "texto": "¡Eclipse solar!"
+      }
+     ]
+    },
+    "poder_penumbra": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "lira_penumbra_1",
+       "texto": "¡Eclipse lunar!"
+      }
+     ]
+    },
+    "poder_blood": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "lira_blood_1",
+       "texto": "¡Luna de sangre!"
+      }
+     ]
+    },
+    "poder_vision": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "lira_vision_1",
+       "texto": "Te veo."
+      }
+     ]
+    }
+   }
+  },
+  "ambar": {
+   "nombre": "Ámbar",
+   "voz_id": "",
+   "direccion": "",
+   "eventos": {
+    "poder_fusion": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "ambar_fusion_1",
+       "texto": "¡Garras del trueno!"
+      }
+     ]
+    },
+    "poder_flight": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "ambar_flight_1",
+       "texto": "¡Al cielo!"
+      }
+     ]
+    },
+    "poder_overload": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "ambar_overload_1",
+       "texto": "¡Égida del trueno!"
+      }
+     ]
+    },
+    "poder_storm": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "ambar_storm_1",
+       "texto": "¡Tormenta eléctrica!"
+      }
+     ]
+    }
+   }
+  },
+  "nilo": {
+   "nombre": "Nilo",
+   "voz_id": "",
+   "direccion": "",
+   "eventos": {
+    "poder_skill": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "nilo_skill_1",
+       "texto": "¡Blink acuático!"
+      }
+     ]
+    },
+    "poder_blinkonda": {
+     "prioridad": 3,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "nilo_blinkonda_1",
+       "texto": "¡Onda hidráulica!"
+      }
+     ]
+    },
+    "poder_tsunami": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "nilo_tsunami_1",
+       "texto": "¡Tsunami!"
+      }
+     ]
+    },
+    "poder_maelstrom": {
+     "prioridad": 2,
+     "enfriamiento": 1.5,
+     "frases": [
+      {
+       "id": "nilo_maelstrom_1",
+       "texto": "¡Maelstrom!"
+      }
+     ]
+    }
+   }
   }
+ }
 }
