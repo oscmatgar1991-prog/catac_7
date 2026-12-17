@@ -175,11 +175,25 @@ export function build(K, { scene, mobile }) {
     put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(8, 11), x, z, { tries: 40, hide: true });
   }
   put('stone_ruins', 8, -52, 38, { tries: 30, hide: true });
-  put('castillo_fantasia', 22, -22, 52, { must: true, face: { x: -8, z: 14 }, tries: 40, spread: 8 });
+  const bigCastle = put('castillo_fantasia', 22, -22, 52, { must: true, face: { x: -8, z: 14 }, tries: 40, spread: 8 });
   // dos castillos más (mismo modelo, algo más pequeños) en el sitio de las ruinas retiradas; si no caben, ese sitio queda reservado como antes
   for (const ec of extraCastles) {
     const ok = ec.sizes.some((h) => put('castillo_fantasia', h, ec.x, ec.z, { face: { x: DAIS.x, z: DAIS.z }, tries: 80, spread: 22 }));
     if (!ok) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', 9, ec.x, ec.z, { tries: 40, spread: 10, hide: true });
+  }
+  // el castillo grande podía quedar con la base sobre el abismo (enterrado a -48 m y sin verse): se busca un sitio firme, sin tocar el azar del resto del mapa
+  if (have('castillo_fantasia') && (!bigCastle || bigCastle.y < 0)) {
+    let done = false;
+    for (const hh of [22, 19, 16, 13]) {
+      const rb = (halfSize('castillo_fantasia', '*', hh, 0) || hh * 0.5) + 0.3; let best = null, bd = 1e9;
+      for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) {
+        const d = Math.hypot(x + 22, z - 52); if (d >= bd || !free(x, z, rb, {})) continue;
+        const cc = H(x, z); let ok = true;
+        for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) if (H(x + a * rb * 0.9, z + b * rb * 0.9) < cc - 6) { ok = false; break; }
+        if (ok) { bd = d; best = { x, z }; }
+      }
+      if (best && put('castillo_fantasia', hh, best.x, best.z, { ry: 0, face: { x: DAIS.x, z: DAIS.z }, tries: 1 })) { done = true; break; }
+    }
   }
   for (let i = 0; i < 3; i++) put('edificio2', rr(14, 18), rr(-20, 20), rr(52, 62), { face: { x: 0, z: 20 }, tries: 40, spread: 10 });
   put('templo', 11, 64, 4, { face: { x: DAIS.x, z: DAIS.z }, tries: 30 });
@@ -277,8 +291,8 @@ export function build(K, { scene, mobile }) {
     ROCK = buildRockGrid('montana', '*', rockItems, { x0: -176, z0: -176, size: 352 });
     // lo ya construido sobre la isla (edificios, ruinas, rocas y piezas colocadas) conserva su suelo: la roca no sube bajo sus pies
     if (ROCK) {
-      for (const sd of K.solids) if (sd.tag !== 'static') ROCK.carve(sd.x0 - 2.5, sd.x1 + 2.5, sd.z0 - 2.5, sd.z1 + 2.5);
-      for (const pl of placed) ROCK.carve(pl.x - pl.r - 2, pl.x + pl.r + 2, pl.z - pl.r - 2, pl.z + pl.r + 2);
+      // (solo la huella exacta de cada sólido: fuera de ella el suelo sigue a la roca que se ve, así el personaje nunca queda metido dentro de un saliente)
+      for (const sd of K.solids) if (sd.tag !== 'static') ROCK.carve(sd.x0 + 0.5, sd.x1 - 0.5, sd.z0 + 0.5, sd.z1 - 0.5);
     }
   }
 

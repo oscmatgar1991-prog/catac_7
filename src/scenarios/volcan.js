@@ -48,7 +48,9 @@ export function createVolcano({ x, z, y, h }) {
       const v = raw[(j + dj) * nx + i + di];
       if (i + di >= 0 && i + di < nx && j + dj >= 0 && j + dj < nz && v > -1e8) { sum += v; cnt++; }
     }
-    H[j * nx + i] = cnt > 12 ? sum / cnt : -1e9;
+    // el suelo nunca queda por debajo de la roca que se ve (antes la media de 5x5 hundía crestas y bordes y el personaje se metía en la roca)
+    const r0 = raw[j * nx + i];
+    H[j * nx + i] = r0 > -1e8 ? r0 + Math.min(0.45, Math.max(0, (cnt > 12 ? sum / cnt : r0) - r0)) : (cnt > 12 ? sum / cnt : -1e9);
   }
 
   // altura de la superficie en (px, pz); -1e9 fuera del modelo

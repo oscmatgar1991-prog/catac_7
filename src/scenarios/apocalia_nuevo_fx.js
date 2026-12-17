@@ -214,12 +214,16 @@ export function createApocaliaNuevoFX(scene, K, C) {
 
   /* ---------- 9. red de seguridad: nadie se queda en el abismo ---------- */
   const lastGood = new THREE.Vector3(safe.x, safe.y + 0.5, safe.z);
-  let goodT = 0;
+  let goodT = 0, overT = 0;
   ticks.push((dt, t, cam, player) => {
     if (!player || player.y > 45) return; // (arena del jefe, a 60 m)
     goodT -= dt;   // (isla o formación rocosa: lo que no es abismo)
-    if (player.y > -20 && H(player.x, player.z) > -30 && Math.abs(player.y - H(player.x, player.z)) < 0.8) { if (goodT <= 0) { lastGood.copy(player); goodT = 0.5; } }
-    else if (player.y < -38) { player.copy(lastGood); player.y += 0.6; }
+    if (player.y > -20 && H(player.x, player.z) > -30 && Math.abs(player.y - H(player.x, player.z)) < 0.8 && edgeAt(player.x, player.z) > 0.05) { if (goodT <= 0) { lastGood.copy(player); goodT = 0.5; } }
+    else if (player.y < -38) { player.copy(lastGood); player.y += 0.6; overT = 0; return; }
+    // sobre el abismo o sobre las rocas lejanas, fuera de la isla (volando, planeando o posado), más de 3 s: vuelve al último suelo firme, no se queda en el limbo
+    const drv = window.__g && window.__g.game && window.__g.game.vehicles && window.__g.game.vehicles.driving;
+    if (!drv && (H(player.x, player.z) < -30 || edgeAt(player.x, player.z) < -0.3) && player.y < 60) overT += dt; else overT = Math.max(0, overT - dt * 2);
+    if (overT > 3) { player.copy(lastGood); player.y += 0.6; overT = 0; }
   });
 
   return { root, eye, tick(dt, t, cam, player) { uT.value = t; for (const f of ticks) f(dt, t, cam, player); } };
