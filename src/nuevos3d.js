@@ -169,6 +169,7 @@ const PLANS = {
   extreme: {
     need: ['nave_space'],
     run({ sc, spot, placed, S, T, K, scene }) {
+      if (sc.customPlan) return; // Apocalia reconstruida: la nave y el huevo ya los coloca el propio escenario
       // la nave (NAVE_SPACE.glb) ya no es decorado: es un vehículo pilotable (vehicles.js, tipo 'ship') aparcado en una
       // explanada llana junto al camino al refugio; el sistema de vehículos la carga, la dibuja y la hace volar
       const mid = { x: (S.x + T.x) / 2, z: (S.z + T.z) / 2, r: 36 };

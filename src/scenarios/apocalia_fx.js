@@ -18,7 +18,7 @@ const COL = { red: 0xff3a24, orange: 0xff8a2a, purple: 0x9a4cff, blue: 0x3aa8ff,
 
 // las zonas rojas/naranjas de la textura del propio modelo (ventanas, lava, señales) emiten su color, con un pulso lento
 // grade: la piedra clara del modelo pasa a metal gris oscuro con manchas de hollín negro volcánico (la catástrofe)
-function lightUp(mat, uT, k, grade = false) {
+export function lightUp(mat, uT, k, grade = false) {
   const m = mat.clone();
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uT = uT;
