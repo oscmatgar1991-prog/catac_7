@@ -95,6 +95,9 @@ export const AVION = { x0: -82, x1: -56, z0: -20, z1: 10.5, y0: 4.35 };
 export const AVION_N = { x0: -78, x1: -58, z0: -32, z1: -19.9, y0: 5.5 };
 // rocas pegadas a la malla que rodean el portal de rescate (estorbaban el paso): solo se quitan las que están sobre el suelo
 export const ROCAS_PORTAL = { x0: -84, x1: -62, z0: 10.6, z1: 33, y0: 4.7 };
+// montículo marrón mal acabado (roca baja con la textura emborronada) que está en la repisa junto al refugio, a la izquierda del puente de madera:
+// no tiene colisión; solo se quitan sus triángulos (sobre el suelo, que ahí está a ≈0,75 m) y se cubre el hueco con una losa del tono del suelo
+export const MONTICULO = { x0: -36.5, x1: -28.5, z0: 35.3, z1: 39.8, y0: 0.8 };
 function cullZone(mesh, Z) {
   const g = mesh.geometry, pos = g.attributes.position, idx = g.index;
   if (!idx) return;
@@ -131,10 +134,13 @@ export function createApocaliaFX(scene, K, D, { safe, onIsland }) {
   world.updateMatrixWorld(true);
   // el AVIÓN grande que quedaba pegado a la malla de la ciudad junto al portal de rescate (estorbaba el paso y la vista): se
   // le quitan los triángulos que quedan sobre el suelo de esa zona; el suelo y todo lo demás de la malla se quedan como estaban
-  world.traverse((o) => { if (o.isMesh && o.name === 'ciudad') { cullZone(o, AVION); cullZone(o, ROCAS_PORTAL); } });
+  world.traverse((o) => { if (o.isMesh && o.name === 'ciudad') { cullZone(o, AVION); cullZone(o, ROCAS_PORTAL); cullZone(o, MONTICULO); } });
   // el suelo bajo el avión no estaba modelado (se veía el reverso de la malla): se cubre con una losa de cubierta del mismo tono
   { const deck = new THREE.Mesh(new THREE.BoxGeometry(AVION.x1 - AVION.x0, 0.3, AVION.z1 - AVION.z0), new THREE.MeshStandardMaterial({ color: 0x4a4672, roughness: 0.9, metalness: 0.1 }));
     deck.position.set((AVION.x0 + AVION.x1) / 2, 3.9, (AVION.z0 + AVION.z1) / 2); deck.receiveShadow = true; root.add(deck); }
+
+  { const M = MONTICULO, slab = new THREE.Mesh(new THREE.BoxGeometry(M.x1 - M.x0, 0.12, M.z1 - M.z0), new THREE.MeshStandardMaterial({ color: 0x57527a, roughness: 0.95, metalness: 0.05 }));
+    slab.position.set((M.x0 + M.x1) / 2, 0.7, (M.z0 + M.z1) / 2); slab.receiveShadow = true; root.add(slab); }
 
   // el anillo gira sobre su centro, muy despacio (no toca el suelo: no bloquea a nadie)
   const ringPivot = new THREE.Group();
