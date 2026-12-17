@@ -143,7 +143,7 @@ export class Game {
     this.onBossPrep = null;          // main.js: abre la pantalla de selección/formación del equipo
     this.bossIntroT = 0;
     this.lastBossAction = '';
-    this.markerTex = { warn: markerTexture('#ffb020'), urgent: markerTexture('#ff3030'), blocked: markerTexture('#9a6bff', '🔒') };
+    this.markerTex = { warn: markerTexture('#ffb020'), urgent: markerTexture('#ff3030'), blocked: markerTexture('#9a6bff', '🔒'), thirst: markerTexture('#2f9bff', '💧') };
     this.buildSigns();
     this.buildToolVisuals();
     world.onThunder = () => {
@@ -2048,8 +2048,8 @@ export class Game {
         v.platformY = v.parentBody ? v.parentBody.y + v.baseY : v.baseY;
         const margin = world.hasWater ? (v.parentBody ? 9 : v.platformY - world.waterY) : 99;
         v.urgent = margin < 0.9 || (this.hazards ? this.hazards.urgentAt(v.wpos) : false);
-        const blocked = this.isBlocked(v) || v.thirsty;
-        v.marker.material.map = blocked ? this.markerTex.blocked : v.urgent ? this.markerTex.urgent : this.markerTex.warn;
+        // el candado solo aparece si hay obstáculos físicos que lo justifiquen; el que tiene sed lleva una gota
+        v.marker.material.map = this.isBlocked(v) ? this.markerTex.blocked : v.thirsty ? this.markerTex.thirst : v.urgent ? this.markerTex.urgent : this.markerTex.warn;
         const d = Math.hypot(camera.position.x - v.wpos.x, camera.position.y - v.wpos.y, camera.position.z - v.wpos.z);
         const pulse = 1 + 0.12 * Math.sin(performance.now() / (v.urgent ? 110 : 250) + v.id);
         const k = clamp(d * 0.05, 1.0, 6.5) * pulse * (this.pingT > 0 || performance.now() < (v.signalUntil || 0) ? 1.6 : 1);

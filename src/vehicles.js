@@ -85,7 +85,10 @@ const TYPES = {
     label: 'moto', icon: '🏍️', model: 'moto_cuerpo', len: 2.3,
     maxF: 32, maxR: 6, accel: 15, brake: 22, roll: 1.2, grip: 12, gripHB: 3, steer: 0.8, lean: 1.0,
     seat: [0, 0.72, -0.1],
-    recline: 0.32, pose: { thigh: -1.0, shin: 1.45, spread: 0.3, arm: -1.15, fore: -0.25 },
+    recline: 0.1, pose: { thigh: -1.0, shin: 1.45, spread: 0.3, arm: -1.15, fore: -0.25, lean: 0.55 },
+    // POSTURA DE MOTORISTA (a medida de cada héroe): manos en los puños del manillar, pies en los estribos y el torso inclinado
+    // hacia delante lo justo para llegar. Puntos del modelo: [ancho, alto, largo] como fracciones desde el centro y el suelo.
+    grips: [0.264, 0.831, 0.209], pegs: [0.245, 0.29, -0.078],
     cam: { dist: 8, pitch: 0.28, aim: 1.15 },
   },
   plane: {
@@ -941,6 +944,7 @@ export class Vehicles {
     m.root.rotation.set(v.pitch + (v.T.recline || 0), v.yaw, v.roll);
     const B = m.bones, bt = m.boneTools, P = v.T.pose;
     if (!B || !bt) return;
+    if (v.T.grips && m.body) { this.poseBiker(p, v, m, B, bt, P); return; }
     m.root.updateMatrixWorld(true);
     bt.rot(B.thigh_L, 1, 0, 0, P.thigh); bt.rot(B.thigh_R, 1, 0, 0, P.thigh);
     bt.rot(B.thigh_L, 0, 0, 1, -P.spread); bt.rot(B.thigh_R, 0, 0, 1, P.spread);
@@ -950,6 +954,49 @@ export class Vehicles {
     m.root.updateMatrixWorld(true);
     bt.rot(B.forearm_L, 1, 0, 0, P.fore); bt.rot(B.forearm_R, 1, 0, 0, P.fore);
     // la cola (si la tiene) se recoge hacia atrás sobre el asiento: no cuelga por debajo del vehículo
+    if (B.tail_1) { bt.rot(B.tail_1, 1, 0, 0, P.tail ?? 1.1); m.root.updateMatrixWorld(true); if (B.tail_2) bt.rot(B.tail_2, 1, 0, 0, 0.35); }
+  }
+  // MOTO: caderas en el asiento, pies en los estribos, manos en los puños y el torso inclinado lo justo para llegar a ellos
+  poseBiker(p, v, m, B, bt, P) {
+    const T = v.T, g = v.group, by = v.body ? v.body.position.y : 0;
+    g.updateMatrixWorld(true);
+    const at = (fx, fy, fz, out) => out.set(fx * v.W, fy * v.H + by, fz * v.L).applyMatrix4(g.matrixWorld);
+    const fwd = new THREE.Vector3(0, 0, 1).transformDirection(g.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(g.matrixWorld);
+    const right = new THREE.Vector3().crossVectors(up, fwd).normalize();      // «izquierda» del vehículo (+x del héroe cuando mira a +z)
+    const G0 = T.grips, K0 = T.pegs, tg = new THREE.Vector3(), pole = new THREE.Vector3();
+    m.root.updateMatrixWorld(true);
+    // 1) torso: se inclina hacia delante; si el héroe es pequeño y no llega a los puños, se inclina más (hasta un tope)
+    let lean = P.lean ?? 0.5;
+    const Ls = B.upper_arm_L && B.hand_L ? 1 : 0;
+    bt.rot(B.spine, 1, 0, 0, lean * 0.5); bt.rot(B.chest, 1, 0, 0, lean * 0.5);
+    m.root.updateMatrixWorld(true);
+    if (Ls) {
+      const sh = new THREE.Vector3(), el = new THREE.Vector3(), ha = new THREE.Vector3();
+      B.upper_arm_L.getWorldPosition(sh); B.forearm_L.getWorldPosition(el); B.hand_L.getWorldPosition(ha);
+      const arm = sh.distanceTo(el) + el.distanceTo(ha);
+      at(G0[0], G0[1], G0[2], tg);
+      const miss = sh.distanceTo(tg) - arm * 0.94;
+      if (miss > 0) {
+        const lever = Math.max(0.25, sh.distanceTo(B.spine.getWorldPosition(new THREE.Vector3())));
+        const extra = Math.min(0.55, miss / lever);
+        bt.rot(B.spine, 1, 0, 0, extra * 0.5); bt.rot(B.chest, 1, 0, 0, extra * 0.5);
+        m.root.updateMatrixWorld(true);
+      }
+    }
+    // 2) piernas: pies en los estribos, rodillas hacia delante y afuera
+    for (const s of [1, -1]) {
+      const L = s > 0 ? 'L' : 'R';
+      at(K0[0] * s, K0[1], K0[2], tg).addScaledVector(up, 0.09);
+      pole.copy(fwd).multiplyScalar(0.9).addScaledVector(right, 0.35 * s);
+      reach(m, bt, B['thigh_' + L], B['shin_' + L], B['foot_' + L], tg, pole);
+    }
+    // 3) brazos: manos en los puños, codos hacia abajo y afuera
+    for (const s of [1, -1]) {
+      const L = s > 0 ? 'L' : 'R';
+      at(G0[0] * s, G0[1], G0[2], tg);
+      pole.copy(up).multiplyScalar(-0.6).addScaledVector(right, 0.7 * s).addScaledVector(fwd, -0.2);
+      reach(m, bt, B['upper_arm_' + L], B['forearm_' + L], B['hand_' + L], tg, pole);
+    }
     if (B.tail_1) { bt.rot(B.tail_1, 1, 0, 0, P.tail ?? 1.1); m.root.updateMatrixWorld(true); if (B.tail_2) bt.rot(B.tail_2, 1, 0, 0, 0.35); }
   }
   bump(v, hit) {
@@ -963,6 +1010,34 @@ export class Vehicles {
     g.chase && g.chase.shake(Math.min(0.4, impact * 0.04));
     if (fx) for (let i = 0; i < 6; i++) fx.dustPuff(v.pos.x + (Math.random() - 0.5) * v.W, v.pos.y + 0.2, v.pos.z + (Math.random() - 0.5) * v.L, 1.4);
   }
+}
+
+// Gira `bone` para que la dirección `from` (mundo) pase a ser `to`, con las herramientas de huesos del personaje
+const _q = new THREE.Quaternion(), _ax = new THREE.Vector3();
+function turnBone(m, bt, bone, from, to) {
+  const a = Math.acos(Math.min(1, Math.max(-1, from.dot(to))));
+  if (a < 1e-4) return;
+  _ax.crossVectors(from, to);
+  if (_ax.lengthSq() < 1e-10) return;
+  _ax.normalize();
+  m.body.getWorldQuaternion(_q); _ax.applyQuaternion(_q.invert());   // las herramientas giran en el espacio del personaje
+  bt.rot(bone, _ax.x, _ax.y, _ax.z, a);
+}
+// Alcanza `target` (mundo) con la cadena hueso1 → hueso2 → extremo; `pole` es hacia dónde apunta el codo / la rodilla
+const _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3();
+function reach(m, bt, b1, b2, end, target, pole) {
+  if (!b1 || !b2 || !end) return;
+  m.root.updateMatrixWorld(true);
+  b1.getWorldPosition(_s); b2.getWorldPosition(_e); end.getWorldPosition(_h);
+  const l1 = _e.distanceTo(_s), l2 = _h.distanceTo(_e);
+  _d.subVectors(target, _s); const dist = Math.min(Math.max(_d.length(), Math.abs(l1 - l2) + 0.02), (l1 + l2) * 0.998); _d.normalize();
+  const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  _p.copy(pole).addScaledVector(_d, -pole.dot(_d)); if (_p.lengthSq() < 1e-6) _p.set(0, 1, 0).addScaledVector(_d, -_d.y); _p.normalize();
+  _w.copy(_s).addScaledVector(_d, a).addScaledVector(_p, hgt);                 // codo / rodilla deseados
+  turnBone(m, bt, b1, _f.subVectors(_e, _s).normalize(), _d.subVectors(_w, _s).normalize());
+  m.root.updateMatrixWorld(true);
+  b2.getWorldPosition(_e); end.getWorldPosition(_h);
+  turnBone(m, bt, b2, _f.subVectors(_h, _e).normalize(), _d.subVectors(target, _e).normalize());
 }
 
 // altura de la cadera del héroe sobre sus pies (para sentarlo en el asiento)

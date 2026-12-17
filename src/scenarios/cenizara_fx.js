@@ -635,12 +635,10 @@ export function createCenizaraFX(C) {
       const h = (4.4 + T.h * 2) * s;
       // (ARBOL_SECO_FANTASIA retirado a petición: no se dibuja ni tiene colisión)
     } else {
-      const hs = (0.5 + T.h * 0.6) * s, r0 = (0.38 + R.range(0, 0.18)) * s, F = W(x, g - 0.05, z, ry);
-      F.put(gTrunk, 0, hs / 2, 0, r0, hs, r0, PAL.char);
-      F.put(gIco, 0, hs + 0.02, 0, r0 * 0.8, 0.07, r0 * 0.8, PAL.ember, { key: 'glow' });
-      for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + R.range(-0.3, 0.3); F.seg([0, 0.15, 0], [Math.cos(a) * r0 * 2.6, -0.1, Math.sin(a) * r0 * 2.6], r0 * 0.3, 0x2a2018); }
-      flame({ x, y: g + hs + 0.1, z }, 0.45);
-      K.solid(x - r0, x + r0, g - 1, g + hs, z - r0, z + r0, 'tree');
+      // TOCÓN QUEMADO (cilindro negro con brasa arriba y cuatro raíces): retirado a petición, con todas sus copias.
+      // Se conservan las mismas tiradas aleatorias para que el resto del mapa no cambie; no se dibuja, ni tiene llama ni colisión.
+      R.range(0, 0.18);
+      for (let i = 0; i < 4; i++) R.range(-0.3, 0.3);
     }
   };
 
