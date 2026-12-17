@@ -292,7 +292,7 @@ export function build(K, { scene, mobile }) {
     // lo ya construido sobre la isla (edificios, ruinas, rocas y piezas colocadas) conserva su suelo: la roca no sube bajo sus pies
     if (ROCK) {
       // (solo la huella exacta de cada sólido: fuera de ella el suelo sigue a la roca que se ve, así el personaje nunca queda metido dentro de un saliente)
-      for (const sd of K.solids) if (sd.tag !== 'static') ROCK.carve(sd.x0 + 0.5, sd.x1 - 0.5, sd.z0 + 0.5, sd.z1 - 0.5);
+      for (const sd of K.solids) if (sd.tag !== 'static' && sd.y1 > 0) ROCK.carve(sd.x0 + 0.5, sd.x1 - 0.5, sd.z0 + 0.5, sd.z1 - 0.5);
     }
   }
 

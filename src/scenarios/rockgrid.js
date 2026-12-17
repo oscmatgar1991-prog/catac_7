@@ -7,7 +7,7 @@ import { pieceInfo } from './modelos3d.js';
    el terreno de colisión sigue el relieve REAL de cada formación (picos, laderas, mesetas), no un suelo plano.
    Se rasteriza cada triángulo que mira hacia arriba, con la misma matriz con la que se instancia en pantalla.
    ====================================================================== */
-export function buildRockGrid(file, piece, items, { x0 = -128, z0 = -128, size = 256, cell = 1 } = {}) {
+export function buildRockGrid(file, piece, items, { x0 = -128, z0 = -128, size = 256, cell = 1, grow = 1 } = {}) {
   const info = pieceInfo(file, piece);
   if (!info) return null;
   const n = Math.ceil(size / cell), data = new Float32Array(n * n).fill(-1e9);
@@ -46,6 +46,15 @@ export function buildRockGrid(file, piece, items, { x0 = -128, z0 = -128, size =
         tri();
       }
     });
+  }
+  // el personaje tiene cuerpo: el suelo de cada celda es la roca más alta de su vecindad (1 celda), así nunca queda a medias dentro de un saliente o un borde
+  if (grow) {
+    const src = data.slice();
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      let m = src[j * n + i];
+      for (let dj = -grow; dj <= grow; dj++) for (let di = -grow; di <= grow; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < n && jj < n && src[jj * n + ii] > m) m = src[jj * n + ii]; }
+      data[j * n + i] = m;
+    }
   }
   const NONE = -1e8;
   const g = {

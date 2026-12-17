@@ -53,6 +53,16 @@ export function createVolcano({ x, z, y, h }) {
     H[j * nx + i] = r0 > -1e8 ? r0 + Math.min(0.45, Math.max(0, (cnt > 12 ? sum / cnt : r0) - r0)) : (cnt > 12 ? sum / cnt : -1e9);
   }
 
+  // el personaje tiene cuerpo (~0,6 m de radio): el suelo es la roca más alta a su alrededor, así nunca queda a medias dentro de una cresta o un saliente
+  const Hd = H.slice();
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    let m = H[j * nx + i];
+    if (m < -1e8) continue;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < nx && jj < nz && H[jj * nx + ii] > m) m = H[jj * nx + ii]; }
+    Hd[j * nx + i] = m;
+  }
+  H.set(Hd);
+
   // altura de la superficie en (px, pz); -1e9 fuera del modelo
   const heightAt = (px, pz) => {
     const fx = (px - x0) / CELL, fz = (pz - z0) / CELL, i = Math.floor(fx), j = Math.floor(fz);
