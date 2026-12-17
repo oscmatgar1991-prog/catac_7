@@ -254,7 +254,7 @@ export const ui = {
       c.style.setProperty('--cel', th.c);
       c.style.setProperty('--cel2', th.c2);
       c.style.setProperty('--i', pos);
-      c.innerHTML = `<span class="hs-in"><span class="hs-art"><img src="${HERO_ART(h.id)}" alt="${h.name}" loading="lazy" decoding="async" /></span><span class="hs-shine"></span><span class="hs-num">${String(pos + 1).padStart(2, '0')}</span>${h.leader ? '<span class="hs-crown">👑</span>' : ''}<span class="hs-plate"><b>${h.name}</b><i>${el.icon} ${el.name}</i></span><span class="hs-rec">★ RECOMENDADO</span>${h.locked ? '<span class="hs-lock">🔒</span>' : ''}</span>`;
+      c.innerHTML = `<span class="hs-in"><span class="hs-art"><img src="${HERO_ART(h.id)}" alt="${h.name}" loading="lazy" decoding="async" /></span><span class="hs-shine"></span><span class="hs-num">${String(pos + 1).padStart(2, '0')}</span>${h.leader ? '<span class="hs-crown">👑</span>' : ''}<span class="hs-plate"><b>${h.name}</b><i>${el.icon} ${el.name}</i></span>${h.locked ? '<span class="hs-lock">🔒</span>' : ''}</span><span class="hs-rec">★ RECOMENDADO</span>`;
       c.addEventListener('click', () => { if (!h.locked) onPick(i); });
       box.appendChild(c);
     });
