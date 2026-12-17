@@ -80,7 +80,17 @@ export function build(K, ctx) {
   if (!D) return valley.build(K, ctx);
   const { scene } = ctx;
   setStartSafe({ x: D.start.x, z: D.start.z }, { x: D.safe.x, z: D.safe.z, y: D.safe.y, r: D.safe.r });
-  setTerrain(makeTerrain(D));
+  // El disco metálico del refugio queda 5 cm sobre el nivel del refugio; el relieve medido a veces es hasta 18 cm más bajo
+  // y el héroe aparecía con los pies enterrados en el disco. Dentro del disco el suelo es, como mínimo, su superficie.
+  const base = makeTerrain(D), discTop = D.safe.y + 0.05;
+  // El avión retirado dejó su relieve en el mapa de alturas (hasta 31 m): una plataforma invisible suspendida en el aire a la que se
+  // podía subir. En esa zona el suelo vuelve a ser la cubierta (apocalia_fx.js: losa a 3,9 m + 0,15 m de grosor).
+  const deckTop = 4.05, inAvion = (x, z) => x > AVION.x0 && x < AVION.x1 && z > AVION.z0 && z < AVION.z1;
+  setTerrain((x, z) => {
+    const h = base(x, z);
+    if (inAvion(x, z) && h > AVION.y0) return deckTop;
+    return Math.hypot(x - D.safe.x, z - D.safe.z) <= 9 ? Math.max(h, discTop) : h;
+  });
   const T = CFG.START, S = CFG.SAFE;
   const nearSafe = (x, z, r) => Math.hypot(x - S.x, z - S.z) < r;
 
@@ -104,10 +114,22 @@ export function build(K, ctx) {
       if (s.tag === 'building') s.y1 = Math.min(s.y1, f[6]); else K.solids.splice(i, 1);
     }
   }
+  // El relieve no limita los escalones: al aplanar la zona del avión, sus bordes con plataformas altas (a 25–34 m, suspendidas
+  // sobre el abismo) serían una subida instantánea. Un muro alto, solo donde el relieve de fuera es mucho más alto, lo impide.
+  {
+    const E = 0.5, wall = (x0, x1, z0, z1) => K.solid(x0, x1, 3, 60, z0, z1, 'building');
+    const high = (x, z) => base(x, z) > deckTop + 3;
+    for (let x = AVION.x0; x <= AVION.x1 + 1e-6; x += E) for (const [zOut, zIn] of [[AVION.z0 - 1, AVION.z0], [AVION.z1 + 1, AVION.z1 - 0.6]]) {
+      if (high(x, zOut)) wall(x - E / 2, x + E / 2, Math.min(zIn, zIn + 0.6), Math.min(zIn, zIn + 0.6) + 0.6);
+    }
+    for (let z = AVION.z0; z <= AVION.z1 + 1e-6; z += E) for (const [xOut, xIn] of [[AVION.x0 - 1, AVION.x0], [AVION.x1 + 1, AVION.x1 - 0.6]]) {
+      if (high(xOut, z)) wall(Math.min(xIn, xIn + 0.6), Math.min(xIn, xIn + 0.6) + 0.6, z - E / 2, z + E / 2);
+    }
+  }
   const dropC = (D.fix && D.fix.dropCands) || [];
   // personas a rescatar: calles y plazas alcanzables, repisas bajas (cuerda o piolet)
   for (const c of D.cands.filter((c) => !dropC.some((d) => Math.hypot(d[0] - c.x, d[1] - c.z) < 3))) K.cand('street', c.x, terrainH(c.x, c.z), c.z, { zone: c.zone, type: 'ground' });
-  for (const l of D.ledges) K.cand('ledge', l.x, l.y, l.z, { zone: 'azoteas en ruinas', needsTool: l.tool });
+  for (const l of D.ledges.filter((l) => !(inAvion(l.x, l.z) && l.y > AVION.y0))) K.cand('ledge', l.x, l.y, l.z, { zone: 'azoteas en ruinas', needsTool: l.tool });
   D.cands.forEach((c, i) => { if (i % 3 === 0) K.site('road', c.x, c.z, (i * 1.7) % 3.14); });
   placeSigns(K, D.signs);
 
