@@ -496,7 +496,11 @@ export function createCenizaraFX(C) {
   /* ================= CABINA TELEFÓNICA ================= */
   const booth = (x, z, ry, state) => {
     const g = G(x, z);
-    const F = state === 'down' ? W(x, g + 0.58, z, ry, Math.PI / 2 - 0.06, 0) : W(x, g, z, ry, state === 'lean' ? R.range(-0.08, 0.08) : 0, state === 'lean' ? R.pick([-1, 1]) * R.range(0.16, 0.28) : 0);
+    // CABINA TELEFÓNICA: retirada a petición, con todas sus copias. Se recorre igual (mismas tiradas aleatorias: el resto del mapa no se
+    // mueve) pero no se dibuja nada ni tiene colisión.
+    const NIL = new Proxy(function () {}, { get: () => NIL, apply: () => NIL });
+    state === 'down' ? W(x, g + 0.58, z, ry, Math.PI / 2 - 0.06, 0) : W(x, g, z, ry, state === 'lean' ? R.range(-0.08, 0.08) : 0, state === 'lean' ? R.pick([-1, 1]) * R.range(0.16, 0.28) : 0);
+    const F = NIL;
     const col = R.pick([0xa01e18, 0x6e7478, 0x3a5a7a]), burnt = R.chance(0.5), fc = burnt ? shade(col, 0.45) : col, glass = 0x46566a;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) F.box(sx * 0.5, 1.2, sz * 0.5, 0.1, 2.4, 0.1, fc);
     F.box(0, 2.47, 0, 1.18, 0.14, 1.18, fc);
@@ -523,10 +527,8 @@ export function createCenizaraFX(C) {
     if (R.chance(0.6)) F.box(0.33, 1.2, 0.94, 0.95, 2.1, 0.05, fc, { ry: 1.15 });
     else F.box(R.range(0.6, 1.2), state === 'down' ? 0.3 : 0.04, R.range(0.9, 1.4), 0.95, 0.05, 2.1, fc, { ry: R.range(-0.5, 0.5) });
     if (burnt) for (let i = 0; i < 3; i++) F.box(R.range(-0.4, 0.4), R.range(0.8, 2.2), 0.52, R.range(0.2, 0.5), R.range(0.3, 0.8), 0.02, PAL.soot);
-    const Gd = W(x, g, z, ry);
+    const Gd = NIL; W(x, g, z, ry);
     for (let i = 0; i < 7; i++) Gd.box(R.range(-1.4, 1.4), 0.02, R.range(-1.4, 1.4), R.range(0.08, 0.22), 0.02, R.range(0.05, 0.16), R.chance(0.6) ? 0x8a9aa8 : 0xe8e4dc, { ry: R.range(0, 3) });
-    if (state === 'down') solidRect(Gd, -0.65, 0.65, -0.2, 2.5, -0.5, 1.2, 'booth');
-    else solidRect(Gd, -0.6, 0.6, -0.6, 0.6, -0.5, 2.5, 'booth');
   };
 
   /* ================= CONTENEDORES Y CUBOS DE BASURA ================= */

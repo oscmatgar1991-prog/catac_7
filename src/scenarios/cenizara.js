@@ -227,6 +227,8 @@ export function build(K, { scene }) {
   const lavaNear = (x, z, pad = 0) => Math.abs(z - riverZ(x)) < BANK + pad || (onTerrace(x, z) && streamD(x, z) < 3.4 + pad) || coneStreamD(x, z) < 2.4 + pad
     || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1 + pad || CRATERS.some((c) => Math.hypot(x - c.x, z - c.z) < 2.6 + pad) || volcR(x, z) < VOLC.crater + 1 + pad
     || PUDDLES.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + 0.8 + pad);
+  // zona despejada de árboles junto a los ríos de lava (que se vea bien la aparición del monstruo): hasta ~16 m del cauce; más lejos se conservan
+  const TREE_CLEAR = 9, treeClear = (x, z) => lavaNear(x, z, TREE_CLEAR);
   const free = (x, z, w = 2, d = 2, y = null) => {
     const g = y ?? G(x, z);
     return !K.solids.some((so) => so.x0 < x + w / 2 && so.x1 > x - w / 2 && so.z0 < z + d / 2 && so.z1 > z - d / 2 && so.y1 > g + 0.3 && so.y0 < g + 2.5);
@@ -248,7 +250,7 @@ export function build(K, { scene }) {
   // modelos 3D nuevos del escenario devastado (con su propio generador aleatorio: el resto del mapa no se mueve)
   const fx = createCenizaraFX({ K, scene, extra, seed: 9091 });
   // árbol quemado en lugar del árbol muerto sencillo (consume los mismos números aleatorios que K.tree)
-  const deadTree = (x, z, s) => { rng.range(0, 6.283); rng.range(0.85, 1.12); if (!nearNew(x, z, 8) && !inStartView(x, z)) fx.tree(x, z, s); };
+  const deadTree = (x, z, s) => { rng.range(0, 6.283); rng.range(0.85, 1.12); if (!nearNew(x, z, 8) && !inStartView(x, z) && !treeClear(x, z)) fx.tree(x, z, s); };
   const rock = (x, z, s, c) => { if (nearNew(x, z, 8)) { for (let i = 0; i < 4; i++) rng.next(); return; } K.rock(x, z, s, c); };
   // ejecuta un trozo del diseño anterior sin dibujar nada (para consumir los mismos números aleatorios)
   const dry = (fn) => {
@@ -684,7 +686,7 @@ export function build(K, { scene }) {
   extra.geysers.push({ x: -46, z: -11.4, y: T1Y, launch: 16.5, name: 'Géiser de la pared' }, { x: 6, z: 0, y: T1Y, launch: 11 }, { x: 70, z: -2, y: T1Y, launch: 12 }, { x: -80, z: -8, y: T1Y, launch: 12 });
   coneG(-46, -13); cone(-46, T2Y, -16.4); cone(-46, T2Y, -18);
   extra.blades.push({ x: -6, z: -2, y: T1Y, len: 3.4, sp: 1.25, h: 0.95 });
-  extra.platforms.push({ x: -32, z: -11.9, y: T1Y, w: 3, d: 2.4, axis: 'y', amp: (T2Y - T1Y) / 2, sp: 0.75, ph: 0, kind: 'lift', pause: 1.2 });
+  // (el ascensor de piedra entre las terrazas 1 y 2 se retiró a petición; quedan las rampas)
   extra.ropes.push({ name: 'Pared de la terraza', bottom: [24, T1Y, -12.4], top: [24, T2Y, -17.4], edge: [24, T2Y, -15.6], anchor: [24, T2Y + 0.4, -14.6] });
   cone(24, T2Y, -18.6);
 
@@ -700,10 +702,11 @@ export function build(K, { scene }) {
   }
   // agujas de obsidiana (con un montón de ramas quemadas que tapa un escondite)
   ghost(() => { for (const [x, z, h] of [[-30, -17, 7], [-34, -19, 4.5], [-27, -21, 5.5]]) { K.cone(x, G(x, z) - 0.5, z, rr(1.2, 1.8), h, 0x1a1616); K.solid(x - 0.9, x + 0.9, G(x, z) - 1, G(x, z) + h * 0.7, z - 0.9, z + 0.9, 'rock'); } }); // (los tres picos señalados se retiraron a petición)
-  for (const [x, z, h] of [[-64, -24, 6], [-80, -20, 8], [26, -26, 6.5], [72, -20, 7], [88, -26, 5], [-96, -24, 6]]) {
+  // (las seis agujas negras de obsidiana también se retiraron a petición: ni se dibujan ni tienen colisión)
+  dry(() => { for (const [x, z, h] of [[-64, -24, 6], [-80, -20, 8], [26, -26, 6.5], [72, -20, 7], [88, -26, 5], [-96, -24, 6]]) {
     K.cone(x, G(x, z) - 0.5, z, rr(1.2, 1.8), h, 0x1a1616);
     K.solid(x - 0.9, x + 0.9, G(x, z) - 1, G(x, z) + h * 0.7, z - 0.9, z + 0.9, 'rock');
-  }
+  } });
   extra.obstacles.push({ kind: 'branch', x: -30.6, z: -19.6, y: G(-30.6, -19.6), ry: 0.8, size: 1 });
   cone(-31.4, G(-31.4, -20.6), -20.6); cone(-30.2, G(-30.2, -21.6), -21.6);
   for (const [x, z] of [[-48, -22], [-16, -26], [4, -16], [30, -16], [60, -22], [-88, -16], [96, -18]]) if (!lavaNear(x, z, 1) && free(x, z, 3, 3)) crystals(x, z, 4, rr(0.8, 1.1));
@@ -713,7 +716,7 @@ export function build(K, { scene }) {
   for (const [x, z] of [[-70, -22], [-20, -18], [40, -28], [80, -16]]) crack(x, z, rr(6, 9), rr(0, 6));
   extra.geysers.push({ x: -10, z: -26, y: T2Y, launch: 11 }, { x: 54, z: -17, y: T2Y, launch: 11 }, { x: -60, z: -18, y: T2Y, launch: 12 });
   extra.blades.push({ x: 0, z: -22, y: T2Y, len: 3.6, sp: -1.35, h: 0.95 });
-  extra.platforms.push({ x: -22, z: -28.6 + 0.65, y: T2Y, w: 3, d: 2.2, axis: 'y', amp: (T3Y - T2Y) / 2, sp: 0.7, ph: 1.4, kind: 'lift', pause: 1.2 });
+  // (el ascensor de piedra entre las terrazas 2 y 3 se retiró a petición; quedan las rampas)
   extra.ropes.push({ name: 'Pared alta', bottom: [-40, T2Y, -28.4], top: [-40, T3Y, -33.4], edge: [-40, T3Y, -31.6], anchor: [-40, T3Y + 0.4, -30.6] });
   cone(-40, T3Y, -34.6);
   // pasarelas de tablones sobre los ríos de lava de las terrazas
@@ -750,22 +753,22 @@ export function build(K, { scene }) {
     const a = Math.PI * (0.05 + i * 0.1125) + Math.PI, x = S.x + Math.cos(a) * 13, z = S.z + Math.sin(a) * 13;
     if (!arenaFree(x, z, 1)) continue;
     const h = rr(3.5, 6.5);
-    K.box(x, G(x, z) - 0.3, z, 1.5, h, 1.5, 0x1e1a1a, { tag: 'pillar', ry: a });
-    if (i % 2 === 0) { prop('cristal', rr(1.6, 2.4), x, G(x, z) + h - 0.4, z, rr(0, 6), [rr(-0.2, 0.2), rr(-0.2, 0.2)]); extra.flames.push([x, G(x, z) + h + 0.2, z, 0.7]); }
+    // (el pilar negro se retiró a petición: el cristal y su llama quedan sobre el suelo)
+    if (i % 2 === 0) { prop('cristal', rr(1.6, 2.4), x, G(x, z) - 0.1, z, rr(0, 6), [rr(-0.2, 0.2), rr(-0.2, 0.2)]); extra.flames.push([x, G(x, z) + 0.9, z, 0.7]); }
   }
   for (const [x, z] of [[-16, -76], [16, -74], [-22, -60], [22, -62]]) if (arenaFree(x, z, 2)) crystals(x, z, 5, 1.1);
   for (const [x, z] of [[-26, -70], [26, -70], [-30, -44], [32, -44]]) if (arenaFree(x, z, 2) && !lavaNear(x, z, 1)) tree(x, z, rr(7, 8.5));
   // columnas de basalto
   for (const [cx, cz] of [[-36, -50], [44, -40], [-70, -40], [80, -46]]) {
-    for (let i = 0; i < 7; i++) { const x = cx + rr(-3, 3), z = cz + rr(-3, 3), h = rr(1.5, 5); if (!lavaNear(x, z, 0.5)) K.cyl(x, G(x, z) - 0.3, z, rr(0.5, 0.9), h, rng.pick([0x2a2422, 0x342c2a]), { solid: true, tag: 'column' }); }
+    // (las columnas negras se retiraron a petición; se gastan las mismas tiradas aleatorias)
+    for (let i = 0; i < 7; i++) { const x = cx + rr(-3, 3), z = cz + rr(-3, 3), h = rr(1.5, 5); if (!lavaNear(x, z, 0.5)) { rr(0.5, 0.9); rng.pick([0x2a2422, 0x342c2a]); } }
   }
   // plataformas colgantes que suben y bajan hasta el mirador de cristal (este de la terraza alta)
   {
     const lx = 42, lz = -56, top = T3Y + 7;
-    K.box(lx, T3Y - 0.5, lz, 6, top - T3Y + 0.5, 6, 0x2a2422, { tag: 'rock' });
-    crystals(lx + 1.4, lz - 1.4, 4, 0.8, top);
-    for (const [ox, oz] of [[-1.6, 1.4], [0.4, 1.6], [1.8, -0.2]]) cone(lx + ox, top, lz + oz);
-    K.cand('ledge', lx - 1.2, top + 0.02, lz, { zone: 'mirador de cristal', needsTool: 'rope' });
+    // (el cubo negro del mirador se retiró a petición: el rescate y los cristales quedan a pie de suelo, sin hacer falta la cuerda)
+    crystals(lx + 1.4, lz - 1.4, 4, 0.8, T3Y + 0.1);
+    K.cand('clearing', lx - 1.2, G(lx - 1.2, lz) + 0.02, lz, { zone: 'mirador de cristal', type: 'clearing' });
     // (se quitó el ascensor colgante de cadenas —las dos plataformas 'hang', su viga y sus pilares— por su mal acabado)
   }
   for (let i = 0; i < 16; i++) { const x = rr(-96, 96), z = rr(-90, -34); if (onTerrace(x, z) && volcR(x, z) > VOLC.R + 2 && !lavaNear(x, z, 1) && arenaFree(x, z, 1) && !nearSafe(x, z, 12) && free(x, z, 2, 2)) { cand(i % 3 ? 'street' : 'clearing', x, G(x, z), z, { zone: 'terraza del portal', type: i % 3 ? 'ground' : 'clearing' }); if (i % 2) coneG(x, z); } }
@@ -775,8 +778,7 @@ export function build(K, { scene }) {
   extra.geysers.push({ x: -50, z: -76, y: G(-50, -76), launch: 12 }, { x: 62, z: -70, y: G(62, -70), launch: 12 });
   // sendero al cráter (cerrado por tablones al principio) y el secreto del borde del cráter
   extra.obstacles.push({ kind: 'planks', x: -12, z: -74, y: G(-12, -74), ry: 0.3, size: 1.1 });
-  K.box(-15.2, G(-15.2, -74) - 0.5, -74.6, 2.2, 3.2, 2.2, 0x241e1c, { tag: 'rock' });
-  K.box(-8.8, G(-8.8, -73.4) - 0.5, -73.4, 2.2, 3.2, 2.2, 0x241e1c, { tag: 'rock' });
+  // (los dos bloques negros junto al sendero del cráter se retiraron a petición)
   const TRAIL = [[-12, -74], [-18, -84], [-10, -92], [-16, -100], [-6, -106], [0, -112]];
   for (let i = 1; i < 12; i++) { const p = pathPoint(TRAIL, i / 12); coneG(p[0], p[1]); }
   {
@@ -817,7 +819,7 @@ export function build(K, { scene }) {
     // árbol seco y árbol de lava: tronco sólido
     // ÁRBOL EN LLAMAS (imagen de referencia): sustituye a los árboles secos y de fuego; un solo lote instanciado
     const FT = fantasyTreeBatch('llamas');
-    const treeAt = (name, x, z, h, ry) => { const p = spot(x, z, 2.6, 2.6); if (!p) return; const g = G(p[0], p[1]);
+    const treeAt = (name, x, z, h, ry) => { const p = spot(x, z, 2.6, 2.6); if (!p || treeClear(p[0], p[1])) return; const g = G(p[0], p[1]);
       if (name === 'arbolseco' && prop('arbol_seco_roble', h * 1.1, p[0], g - 0.08, p[1], ry)) { K.solid(p[0] - 0.7, p[0] + 0.7, g - 1, g + h * 0.6, p[1] - 0.7, p[1] + 0.7, 'tree'); return; }   // ARBOL_SECO_ROBLE
       // ARBOL_SECO_FANTASIA en lugar del árbol de conos naranjas dibujado por código (el de antes queda de reserva)
       if (name === 'arbolfuego' && prop('arbol_de_fuego', h * (0.5 + 0.1 * ((p[0] * 7 + p[1] * 3) % 5)), p[0], g - 0.1, p[1], ry)) { K.solid(p[0] - 0.8, p[0] + 0.8, g - 1, g + h * 0.6, p[1] - 0.8, p[1] + 0.8, 'tree'); return; }
@@ -1017,7 +1019,7 @@ export function build(K, { scene }) {
         if (R.chance(0.6)) { const bx = x + R.range(-1.2, 1.2), bz = z + fz * R.range(1.8, 2.6); if (small(0.9)(bx, bz)) fx.bin(bx, bz, R.range(0, 6.283), R.chance(0.35)); }
       }
     }
-    fx.finalize({ free });
+    fx.finalize({ free: (x, z, w, d) => free(x, z, w, d) && !treeClear(x, z) });
   }
 
   /* ================= PINTURA DEL SUELO ================= */

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { fuegoModel } from './fogata.js';
-import { mkGemelas, animaGemelas } from './gemelas.js';
 import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
 import { propModel, propModelRig } from './props.js';
@@ -456,7 +455,18 @@ function mkFlame(h, r) {
   g.userData.h = h; g.userData.r = r; g.scale.set(r, h / 2, r);
   return g;
 }
-// con las gemelas en escena, la llama central es fuego translúcido que se suma a la luz (no las tapa)
+// LLAMA.glb (ev_llama) a 1 de alto con el origen en la base: sustituye a las llamas gemelas animadas del evento de lava
+function mkLlama() {
+  const m = fuegoModel('ev_llama', 0.1, 0.09);
+  if (!m) return null;
+  m.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), k = 1 / Math.max(1e-4, box.max.y - box.min.y);
+  m.position.set(-c.x, -box.min.y, -c.z);
+  const norm = new THREE.Group(); norm.add(m); norm.scale.setScalar(k);
+  const g = new THREE.Group(); g.add(norm);
+  return g;
+}
+// con la llama del modelo en escena, la llama central es fuego translúcido que se suma a la luz (no las tapa)
 function mkNucleo(h, r) {
   const g = mkFlame(h, r);
   g.children.forEach((m, i) => { m.material.blending = THREE.AdditiveBlending; m.material.depthWrite = false; m.material.opacity = [0.16, 0.18, 0.24][i]; });
@@ -511,7 +521,7 @@ class LlamasVolcanicas extends Base {
         f.ringM.userData.setOp(pulse);
         if (Math.random() < 0.4) ctx.fx.ember(f.x + rnd(-0.6, 0.6), gy + 0.1, f.z + rnd(-0.6, 0.6), 0.8);
         if (f.t >= f.warn) {
-          f.gem = mkGemelas(f.h, f.r); if (f.gem) this.group.add(f.gem.group);
+          f.gem = mkLlama(); if (f.gem) this.group.add(f.gem);
           f.fl = f.gem ? mkNucleo(f.h, f.r) : mkFlame(f.h, f.r); f.fl.position.set(f.x, gy - 0.1, f.z); this.group.add(f.fl); f.ph = 'live'; f.t = 0; f.hit = false;
           f.onda = mkShock(0xffa024); f.onda.position.set(f.x, gy + 0.16, f.z); this.group.add(f.onda); f.ot = 0;
           f.glow = mkRing(0xff7a1a, 1); this.group.add(f.glow);
@@ -525,7 +535,7 @@ class LlamasVolcanicas extends Base {
         const grow = Math.min(1, f.t / 0.22), fade = f.t > f.live - 0.35 ? Math.max(0, (f.live - f.t) / 0.35) : 1, fl = 1 + 0.12 * Math.sin(f.t * 22 + f.x);
         f.fl.scale.set(f.r * (1 + 0.08 * Math.sin(f.t * 17)) * fade, f.h / 2 * grow * fl * fade + 0.01, f.r * (1 + 0.08 * Math.cos(f.t * 19)) * fade);
         f.fl.position.set(f.x, gy2 - 0.1, f.z); f.fl.rotation.y += dt * 2;
-        if (f.gem) animaGemelas(f.gem, { x: f.x, z: f.z, t: f.t, live: f.live, ground: (x, z) => this.ground(x, z), P, fx: ctx.fx });
+        if (f.gem) { const s = f.h * 0.95 * grow * fade * fl; f.gem.position.set(f.x, gy2 - 0.05, f.z); f.gem.scale.set(Math.max(0.01, s * 0.62 * (f.r / 0.85)), Math.max(0.01, s), Math.max(0.01, s * 0.62 * (f.r / 0.85))); f.gem.rotation.y += dt * 1.6; }
         const luz = Math.min(1, f.t / 0.2) * fade * (0.85 + 0.15 * Math.sin(f.t * 19));
         if (luz > brillo) { brillo = luz; foco = [f.x, gy2 + 1.8, f.z]; }
         f.crack.position.set(f.x, gy2 + 0.1, f.z);
@@ -542,7 +552,7 @@ class LlamasVolcanicas extends Base {
           const r = this.strikeAt(f.x, f.z, f.hr, 9, '🔥 ¡Te quemas!', 'Salta, aléjate o usa el escudo cuando brillen las grietas');
           if (r === 'hit') e.burn = 2.2;
         }
-        if (f.t >= f.live) { freeObj(f.fl); if (f.gem) freeObj(f.gem.group); f.gem = null; freeObj(f.crack); if (f.glow) freeObj(f.glow); f.glow = null; f.ph = 'done'; for (let q = 0; q < 3; q++) ctx.fx.smokePuff(f.x, this.ground(f.x, f.z) + 1 + q * 0.8, f.z, 1.2, 0x2a2420); }
+        if (f.t >= f.live) { freeObj(f.fl); if (f.gem) freeObj(f.gem); f.gem = null; freeObj(f.crack); if (f.glow) freeObj(f.glow); f.glow = null; f.ph = 'done'; for (let q = 0; q < 3; q++) ctx.fx.smokePuff(f.x, this.ground(f.x, f.z) + 1 + q * 0.8, f.z, 1.2, 0x2a2420); }
       }
     }
     if (foco) this.luz.position.set(...foco);
@@ -557,7 +567,7 @@ class LlamasVolcanicas extends Base {
   }
   kill(e) {
     if (this.luz) this.luz.intensity = 0;
-    for (const f of e.F) { for (const o of [f.fl, f.crack, f.glow, f.onda, f.gem && f.gem.group]) if (o) freeObj(o); f.fl = f.crack = f.glow = f.onda = f.gem = null; f.ph = 'done'; }
+    for (const f of e.F) { for (const o of [f.fl, f.crack, f.glow, f.onda, f.gem]) if (o) freeObj(o); f.fl = f.crack = f.glow = f.onda = f.gem = null; f.ph = 'done'; }
   }
 }
 
