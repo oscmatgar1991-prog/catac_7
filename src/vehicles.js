@@ -26,7 +26,7 @@ import { IS_TOUCH } from './platform.js';
    ====================================================================== */
 
 const UP = new THREE.Vector3(0, 1, 0);
-const tmpV = new THREE.Vector3(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
+const tgtV = new THREE.Vector3(), tmpV = new THREE.Vector3(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
 const MAP = 118;
 
 // campo de fuerza de los vehículos aparcados: borde brillante (fresnel), bandas que suben y destello al recibir un golpe
@@ -66,18 +66,20 @@ const TYPES = {
     kind: 'car', wheelset: 'dakar',
     label: 'coche Dakar', icon: '🚙', model: 'coche_dakar_cuerpo', len: 4.4,
     maxF: 23, maxR: 8, accel: 10.5, brake: 17, roll: 1.6, grip: 7.5, gripHB: 1.6, steer: 0.62,
-    seat: [0, 0.4, -0.04],    // asiento: fracciones de (ancho, alto, largo) del modelo desde su centro en planta y sus pies
+    seat: [0, 0.342, 0.255],    // asiento: fracciones de (ancho, alto, largo) del modelo desde su centro en planta y sus pies
     // asiento baquet reclinado de coche de rally: el héroe va dentro de la cabina (cristales tintados), con las piernas
     // estiradas hacia los pedales y las manos al volante
     recline: -0.5, pose: { thigh: -1.05, shin: 0.85, spread: 0.1, arm: -1.0, fore: -0.4 },
+    ik: { hand: [0.15, 0.3, 0.36], foot: [0.1, 0.3, 0.5], lean: 0.12, wheel: true },   // manos al volante (ancho, alto, adelante) y pies a los pedales, en fracciones de la altura del héroe desde su cadera
     cam: { dist: 10.5, pitch: 0.3, aim: 1.2 },
   },
   cyber: {
     kind: 'car', wheelset: 'cyber',
     label: 'coche futurista', icon: '🚘', model: 'coche_futurista_cuerpo', len: 4.6,
     maxF: 28, maxR: 9, accel: 12.5, brake: 19, roll: 1.4, grip: 9.5, gripHB: 2.2, steer: 0.66,
-    seat: [0, 0.5, -0.03],
+    seat: [0, 0.62, 0.166],
     recline: -0.5, pose: { thigh: -1.05, shin: 0.85, spread: 0.1, arm: -1.0, fore: -0.4 },
+    ik: { hand: [0.15, 0.3, 0.36], foot: [0.1, 0.3, 0.5], lean: 0.12, wheel: true },
     cam: { dist: 10.5, pitch: 0.3, aim: 1.2 },
   },
   moto: {
@@ -95,8 +97,9 @@ const TYPES = {
     kind: 'plane',
     label: 'avioneta', icon: '✈️', model: 'avioneta', len: 6.2,
     maxF: 34, maxR: 0, accel: 7.5, brake: 12, roll: 2.4, steer: 0.55, takeoff: 14, ceil: 62, climb: 10,
-    seat: [0, 0.5, 0.06],
-    recline: -0.15, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
+    seat: [0, 0.704, 0.108],
+    recline: -0.15, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5, tail: -0.9 },
+    ik: { hand: [0.05, 0.4, 0.3], foot: [0.05, 0.3, 0.45], lean: 0.05, elbow: 0.05 },   // palanca de mando entre las rodillas y pies en los pedales del timón
     cam: { dist: 15, pitch: 0.22, aim: 1.6 },
   },
   ship: {
@@ -125,6 +128,7 @@ const TYPES = {
     maxF: 18, maxR: 4.5, accel: 6.5, brake: 7, roll: 0.9, grip: 2.4, gripHB: 2.4, steer: 1.0,
     seat: [0, 0.6, -0.05], draft: 0.32, minDepth: 0.55,
     recline: 0.12, pose: { thigh: -1.05, shin: 1.35, spread: 0.32, arm: -1.05, fore: -0.35 },
+    ik: { hand: [0.17, 0.3, 0.4], foot: [0.16, 0.34, 0.22], lean: 0.3, straddle: true },   // a horcajadas, manos en el manillar
     cam: { dist: 9, pitch: 0.27, aim: 1.1 },
   },
 };
@@ -823,6 +827,7 @@ export class Vehicles {
     ch.distTarget = v.T.cam.dist; ch.aim = v.T.cam.aim; ch.vehicle = v; ch.manualT = 2;
     ch.yaw = v.yaw + Math.PI;
     this.riderModel = null;
+    this.mountT = 0; this.mountFrom = p.pos.clone(); this.mountYaw = p.facing || 0; this.dismount = null;   // subida: salto corto desde el suelo hasta el asiento
     if (v.T.hideRider && p.model && p.model.root) p.model.root.visible = false;   // piloto dentro de la cabina
     g.fx && g.fx.dustPuff(v.pos.x, v.pos.y + 0.6, v.pos.z, 1);
   }
@@ -834,10 +839,14 @@ export class Vehicles {
     if (v.T.kind === 'plane' && !force && (v.pos.y - terrainH(v.pos.x, v.pos.z) > 1.5 || v.vf > 6)) { g.floatAt && g.floatAt(p.pos, 2.2, 'Aterriza y frena para bajar', 'small'); return; }
     if (v.T.kind === 'ship' && !force && v.pos.y - Math.max(terrainH(v.pos.x, v.pos.z), v.groundY(v.pos.x, v.pos.z, v.pos.y)) > 2.2) { g.floatAt && g.floatAt(p.pos, 2.2, 'Aterriza para bajar', 'small'); return; }
     if (!spot) { g.floatAt && g.floatAt(p.pos, 2.2, 'No hay sitio para bajar aquí', 'small'); return; }
+    // bajada: el héroe salta desde el asiento hasta el punto libre (el control vuelve al terminar el salto, ~0.35 s)
+    const from = p.pos.clone();
     this.driving = null;
-    p.driving = null; p.scripted = false;
-    p.pos.set(spot.x, spot.y + 0.05, spot.z); p.vy = 0; p.grounded = false; p.support = null; p.vx = p.vz = 0;
+    p.driving = null; p.scripted = !force; p.vy = 0; p.grounded = false; p.support = null; p.vx = p.vz = 0;
     p.facing = v.yaw;
+    this.dismount = force ? null : { from, to: new THREE.Vector3(spot.x, spot.y + 0.05, spot.z), t: 0, dur: v.T.kind === 'ship' ? 0.2 : 0.38 };
+    p.pos.set(spot.x, spot.y + 0.05, spot.z);
+    if (this.dismount) p.pos.copy(from);
     if (p.model) { p.model.root.rotation.x = 0; p.model.root.rotation.z = 0; if (v.T.hideRider) p.model.root.visible = true; }
     ch.vehicle = null;
     if (this.camWas) { ch.distTarget = this.camWas.dist; ch.aim = this.camWas.aim; this.camWas = null; }
@@ -899,6 +908,11 @@ export class Vehicles {
     this.syncTouch();
     if (!this.list.length) return;
     const g = this.game, p = g.player;
+    if (this.dismount) {   // salto de bajada: arco suave del asiento al suelo
+      const d = this.dismount; d.t += dt / d.dur; const k = Math.min(1, d.t), e = k * k * (3 - 2 * k);
+      p.pos.lerpVectors(d.from, d.to, e); p.pos.y += Math.sin(Math.PI * k) * 0.45; p.vy = 0; p.vx = p.vz = 0;
+      if (k >= 1) { p.pos.copy(d.to); p.scripted = false; p.grounded = false; this.dismount = null; }
+    }
     // en la arena del jefe o fuera del juego: nadie conduce y los vehículos se ocultan
     const hide = g.arena && g.arena.active;
     if (this.driving && (hide || g.state !== 'playing' || p.locked || (g.life && g.life.ko))) this.exit(true);
@@ -930,10 +944,22 @@ export class Vehicles {
     if (!m || !v.ready) return;
     if (this.riderModel !== m) { this.riderModel = m; this.hipH = measureHip(m, p.H); }
     v.seatWorld(this.seatV);
+    // vibración y reacción del cuerpo: se hunde al frenar, se echa atrás al acelerar y se sacude con los baches
+    const t = performance.now() / 1000, spd = Math.min(1, Math.abs(v.vf || 0) / Math.max(1, v.T.maxF));
+    this.vibY = (Math.sin(t * 23) * 0.006 + Math.sin(t * 37 + 1) * 0.004) * spd * (v.air ? 0 : 1) + Math.sin(Math.PI * Math.min(1, v.hitK)) * -0.04;
+    const acc = Math.max(-1, Math.min(1, (v.lastAccel || 0) / 12));
+    this.bodyAcc = damp(this.bodyAcc || 0, acc, 7, dt);
     tmpE.set(v.pitch + (v.T.recline || 0), v.yaw, v.roll, 'YXZ');
-    const off = tmpV.set(0, -this.hipH, 0).applyEuler(tmpE);
-    p.pos.copy(this.seatV).add(off);
-    p.facing = v.yaw; p.vy = 0; p.grounded = true;
+    const off = tmpV.set(0, -this.hipH + this.vibY, 0).applyEuler(tmpE);
+    tgtV.copy(this.seatV).add(off);
+    if (this.mountT < 1) {   // subida: salto desde donde estaba hasta el asiento
+      this.mountT = Math.min(1, this.mountT + dt / (v.T.kind === 'ship' ? 0.2 : 0.45));
+      const k = this.mountT, e = k * k * (3 - 2 * k);
+      p.pos.lerpVectors(this.mountFrom, tgtV, e); p.pos.y += Math.sin(Math.PI * k) * 0.5;
+      let da = v.yaw - this.mountYaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+      p.facing = this.mountYaw + da * e;
+    } else { p.pos.copy(tgtV); p.facing = v.yaw; }
+    p.vy = 0; p.grounded = true;
   }
   // después de la animación del héroe (player.update): postura sentada
   poseRider(p) {
@@ -941,10 +967,13 @@ export class Vehicles {
     if (!v || !m) return;
     m.root.position.copy(p.pos);
     m.root.rotation.order = 'YXZ';
-    m.root.rotation.set(v.pitch + (v.T.recline || 0), v.yaw, v.roll);
+    const mk = this.mountT >= 1 ? 1 : Math.max(0, (this.mountT - 0.35) / 0.65), mf = this.mountT >= 1 ? v.yaw : p.facing;
+    m.root.rotation.set((v.pitch + (v.T.recline || 0)) * mk, mf, v.roll * mk);
+    if (mk < 0.2) return;   // en el aire todavía: se queda con su animación de salto
     const B = m.bones, bt = m.boneTools, P = v.T.pose;
     if (!B || !bt) return;
     if (v.T.grips && m.body) { this.poseBiker(p, v, m, B, bt, P); return; }
+    if (v.T.ik && m.body) { this.poseSeated(p, v, m, B, bt, P); return; }
     m.root.updateMatrixWorld(true);
     bt.rot(B.thigh_L, 1, 0, 0, P.thigh); bt.rot(B.thigh_R, 1, 0, 0, P.thigh);
     bt.rot(B.thigh_L, 0, 0, 1, -P.spread); bt.rot(B.thigh_R, 0, 0, 1, P.spread);
@@ -995,6 +1024,38 @@ export class Vehicles {
       const L = s > 0 ? 'L' : 'R';
       at(G0[0] * s, G0[1], G0[2], tg);
       pole.copy(up).multiplyScalar(-0.6).addScaledVector(right, 0.7 * s).addScaledVector(fwd, -0.2);
+      reach(m, bt, B['upper_arm_' + L], B['forearm_' + L], B['hand_' + L], tg, pole);
+    }
+    if (B.tail_1) { bt.rot(B.tail_1, 1, 0, 0, P.tail ?? 1.1); m.root.updateMatrixWorld(true); if (B.tail_2) bt.rot(B.tail_2, 1, 0, 0, 0.35); }
+  }
+  // COCHE / AVIONETA / LANCHA: manos y pies en sus mandos, calculados desde la cadera y la altura de ESTE héroe (se adaptan solos a cualquier proporción)
+  poseSeated(p, v, m, B, bt, P) {
+    const T = v.T, I = T.ik, g = v.group;
+    g.updateMatrixWorld(true); m.root.updateMatrixWorld(true);
+    const fwd = new THREE.Vector3(0, 0, 1).transformDirection(g.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(g.matrixWorld);
+    const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
+    const hipL = B.thigh_L.getWorldPosition(new THREE.Vector3()), hipR = B.thigh_R.getWorldPosition(new THREE.Vector3()), hip = hipL.clone().add(hipR).multiplyScalar(0.5);
+    const H = p.H, tg = new THREE.Vector3(), pole = new THREE.Vector3();
+    const body = this.bodyAcc || 0;
+    // torso: erguido, algo hacia delante al acelerar y atrás al frenar; en curvas se ladea un poco con el vehículo
+    const lean = (I.lean || 0) + body * 0.1 + (v.T.kind === 'boat' ? Math.min(0.2, Math.abs(v.yawVel || 0) * 0.15) : 0);
+    bt.rot(B.spine, 1, 0, 0, lean * 0.5); bt.rot(B.chest, 1, 0, 0, lean * 0.5);
+    if (v.yawVel) { const sw = Math.max(-0.12, Math.min(0.12, -v.yawVel * 0.08)); bt.rot(B.spine, 0, 0, 1, sw * 0.5); bt.rot(B.chest, 0, 0, 1, sw * 0.5); }
+    m.root.updateMatrixWorld(true);
+    B.thigh_L.getWorldPosition(hipL); B.thigh_R.getWorldPosition(hipR);
+    for (const s of [1, -1]) {      // piernas
+      const L = s > 0 ? 'L' : 'R', hp = s > 0 ? hipL : hipR;
+      tg.copy(hp).addScaledVector(up, -I.foot[1] * H).addScaledVector(fwd, I.foot[2] * H).addScaledVector(right, I.foot[0] * s * H * (I.straddle ? 1.2 : 1));
+      tg.addScaledVector(up, -body * 0.03);
+      pole.copy(fwd).multiplyScalar(0.8).addScaledVector(right, 0.45 * s).addScaledVector(up, 0.3);
+      reach(m, bt, B['thigh_' + L], B['shin_' + L], B['foot_' + L], tg, pole);
+    }
+    const sh = B.upper_arm_L.getWorldPosition(new THREE.Vector3()), shR = B.upper_arm_R.getWorldPosition(new THREE.Vector3()), shc = sh.clone().add(shR).multiplyScalar(0.5);
+    for (const s of [1, -1]) {      // brazos: al volante / mando
+      const L = s > 0 ? 'L' : 'R';
+      tg.copy(hip).addScaledVector(up, I.hand[1] * H).addScaledVector(fwd, I.hand[2] * H).addScaledVector(right, I.hand[0] * s * H);
+      if (I.wheel) { const a = (v.steerS || 0) * -1.2; tg.addScaledVector(up, Math.sin(a * s) * 0.05 * H).addScaledVector(right, (Math.cos(a) - 1) * 0.0); }
+      pole.copy(up).multiplyScalar(-0.7).addScaledVector(right, (I.elbow ?? 0.6) * s).addScaledVector(fwd, -0.2);
       reach(m, bt, B['upper_arm_' + L], B['forearm_' + L], B['hand_' + L], tg, pole);
     }
     if (B.tail_1) { bt.rot(B.tail_1, 1, 0, 0, P.tail ?? 1.1); m.root.updateMatrixWorld(true); if (B.tail_2) bt.rot(B.tail_2, 1, 0, 0, 0.35); }
