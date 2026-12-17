@@ -166,6 +166,7 @@ function etherDepart(skill, lvl, bx, bz) {
   const p = skill.p, fx = skill.g.fx, c = p.pos;
   etherImplode(skill, skill.center(0.5), 1.1 + 0.3 * lvl, 0.26);
   skill._from = skill.center(0.5);
+  if (skill.g.cores) skill.g.cores.voyaDepart(skill._from, lvl); // núcleo cósmico en el punto de partida (solo dibujo)
   skill.sfx('warp');
   skill.shake(0.06 + 0.03 * lvl);
   if (skill.g.playerHitT !== undefined) skill.g.playerHitT = Math.max(skill.g.playerHitT, 0.45); // en fase no se le puede golpear
@@ -188,6 +189,9 @@ function etherStreak(skill, lvl) {
 // reaparición normal (saltos 1 y 2)
 function etherArrive(skill, lvl) {
   const c = skill.p.pos;
+  const back = V(-Math.sin(skill.p.facing || 0), 0, -Math.cos(skill.p.facing || 0));
+  if (skill._from) { const bx = skill._from.x - c.x, bz = skill._from.z - c.z, bl = Math.hypot(bx, bz); if (bl > 0.5) back.set(bx / bl, 0, bz / bl); }
+  if (skill.g.cores) skill.g.cores.voyaArrive(skill.center(0.5), back, lvl); // núcleo cósmico detrás de ella (no atraviesa su cuerpo)
   etherStreak(skill, lvl);
   skill.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 4.4 + 0.6 * lvl, dur: 0.5, color: ETHER.sky, opacity: 0.9 });
   skill.vfx.ring(c.x, null, c.z, { r0: 0.2, r1: 3 + 0.4 * lvl, dur: 0.4, color: lvl > 1 ? SILVER : ETHER.gold, opacity: 0.55 });
@@ -201,6 +205,7 @@ function etherArrive(skill, lvl) {
 // EXPLOSIÓN DE ÉTER: culminación de los tres saltos encadenados
 function etherBurst(skill) {
   const p = skill.p, c = p.pos, fx = skill.g.fx, ctr = skill.center(0.5);
+  if (skill.g.cores) skill.g.cores.voyaBurst(ctr, p.H || 1.7); // núcleo cósmico sobre su cabeza que se abre con la explosión
   etherStreak(skill, 3);
   // acento de cine: destello azul blanco en toda la pantalla (muy breve, sin pausar el juego)
   if (skill.v2 && skill.v2.ambience) skill.v2.ambience({ color: '#d8e6ff', alpha: 0.32, blend: 'screen', dur: 0.4, fin: 0.04, fout: 0.32 });

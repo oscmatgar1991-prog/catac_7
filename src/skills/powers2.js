@@ -569,6 +569,7 @@ export class SpeedFxSkill extends Skill {
   // la tierra se abre (entrada) o estalla (salida): polvo, rocas, terrones, grietas y onda
   digBurst(x, y, z, k, bx, bz) {
     const fx = this.g.fx;
+    if (this.g.cores) this.g.cores.earthBurst(x, y, z, k, this.dig_pal.ring, bx, bz); // núcleo terrestre al abrirse/cerrarse el túnel (solo dibujo)
     for (let i = 0; i < Math.round(10 * k); i++) fx.rock(x, y + 0.2, z);
     for (let i = 0; i < Math.round(8 * k); i++) fx.dustPuff(x + rnd(-0.8, 0.8) * k, y, z + rnd(-0.8, 0.8) * k, 1.5 + k);
     for (let i = 0; i < Math.round(8 * k); i++) { const a = rnd(0, TAU), r = rnd(0.3, 1.1) * k; this.clod(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0.9 + 0.5 * k); }

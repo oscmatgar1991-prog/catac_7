@@ -20,6 +20,7 @@ import { Combat } from './combat.js';
 import { FrostFreeze } from './freeze.js';
 import { HeroSkills } from './skills/hero.js';
 import { Vfx2 } from './skills/vfx2.js';
+import { Nucleos } from './skills/nucleos.js';
 import { Team } from './team.js';
 import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, POTION_BY_LEVEL, MINIONS, DESTRUCTIBLE, BUTTON_TIMES, SPEED_DOUBLE, PAIR_WINDOW } from './skills/config.js';
 import { Bag, healAmount } from './health.js';
@@ -123,6 +124,7 @@ export class Game {
     // habilidades de héroe y ataques de jefe: capa visual, combate compartido y gestor de habilidades
     this.vfx = new Vfx(scene, fx);
     this.vfx2 = new Vfx2(this); // cielo, aurora, lava, olas... de los poderes especiales
+    this.cores = new Nucleos(this); // núcleos de energía del GLB VFX_BOLA_EFECTO: capa visual independiente de los poderes
     this.impactFx = new ImpactFx(this); // impacto visible de poderes y armas sobre el jefe y sus soldados
     this.combat = new Combat(this);
     this.frost = new FrostFreeze(this); // Aurora Polar: congela a todos los personajes de la escena
@@ -729,6 +731,7 @@ export class Game {
     this.combat.reset();
     this.combat.clearProps();
     this.vfx.clear();
+    this.cores.clear(); // sin núcleos sueltos de la partida anterior
     this.team.clear();
     this.cdByHero = {};
     this.bossIntroT = 0;
@@ -2019,6 +2022,7 @@ export class Game {
     this.combat.update(charDt);
     this.vfx.update(dtg);
     this.vfx2.update(dtg);
+    this.cores.update(dtg); // núcleos de energía (VFX_BOLA_EFECTO): solo dibujo, sin lógica de combate
     this.impactFx.update(dtg);
     this.envClock = (this.envClock ?? performance.now() / 1000) + envDt; // reloj de las animaciones del escenario (se para con el tiempo)
     world.update(envDt, this.envClock, camera.position, player.pos, missionT, true);

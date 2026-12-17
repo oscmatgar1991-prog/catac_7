@@ -536,9 +536,11 @@ export class ElectricStormSkill extends Skill {
     this.doused = 0;
     this.sfx('boom');
     this.shake(0.15);
+    if (this.g.cores) { const cp = this.cloud.position, hp = new THREE.Vector3(); this.heart = this.g.cores.stormHeart(() => hp.set(cp.x, cp.y - 1.1, cp.z), this.def.exec + this.def.recover); } // núcleo eléctrico en el corazón de la nube (solo dibujo)
     ui.banner('find', '⛈️ ¡Tormenta!', 'Lluvia y rayos sobre la zona');
   }
   strike(at) {
+    if (this.heart && this.heart.alive) this.heart.flash(1); // el núcleo late con cada rayo (solo dibujo)
     const top = V(this.cloud.position.x + rnd(-1.5, 1.5), this.cloud.position.y - 0.8, this.cloud.position.z + rnd(-1.5, 1.5));
     realBolt(this, top, at, { r: 0.13, branches: 2 + Math.floor(Math.random() * 3) });
     // luz del relámpago en el punto de impacto (ilumina al enemigo y al suelo) y marca quemada que se enfría

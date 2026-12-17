@@ -165,6 +165,7 @@ function blinkOnda(BlinkSkill) {
       const rings = [0, 1, 2].map((i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 6, 40), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xffffff : 0x6ad0ff, transparent: true, opacity: 0.8, depthWrite: false })); m.rotation.x = Math.PI / 2; this.g.scene.add(m); return m; });
       const limpiar = () => { this.g.scene.remove(b); b.material.dispose(); for (const m of rings) { this.g.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } };
       let destello = false;
+      const core = this.g.cores ? this.g.cores.bubbleCore(() => b.position, R) : null; // núcleo acuático dentro de la burbuja (solo dibujo)
       const ok = retener(this.combat, t, secs, {
         lift: t.heavy ? 0.45 : 1.0, giro: t.heavy ? 0 : 0.7,
         onUpdate: (dt, age, total) => {
@@ -179,6 +180,7 @@ function blinkOnda(BlinkSkill) {
           if (Math.random() < 0.25) fx.spray(t.pos.x + rnd(-R, R) * 0.7, t.pos.y + 0.15, t.pos.z + rnd(-R, R) * 0.7, 0, rnd(0.5, 2), 0, 0.6);
         },
         onRelease: () => {
+          if (this.g.cores) this.g.cores.bubbleRelease(core, b.position.clone(), R);
           fx.splash(t.pos.x, t.pos.y + alto * 0.5, t.pos.z, 24, 1.3);
           vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: R * 2.6, dur: 0.45, color: 0xbfeaff });
           salpicadura(this, t.pos.x, t.pos.y, t.pos.z, { h: alto * 1.1, w: R * 1.8, dur: 0.7 });
@@ -187,7 +189,7 @@ function blinkOnda(BlinkSkill) {
           limpiar();
         },
       });
-      if (!ok) limpiar();
+      if (!ok) { if (core) core.kill(0.1); limpiar(); }
     }
   };
 }

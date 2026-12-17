@@ -1026,6 +1026,7 @@ class DiveSkill extends Skill {
     this.mark.kill();
     if (this.cancelled) return; // sin confirmación no hay impacto
     this.shake(d.shake); audio.noiseBurst(0.5, 200, 0.6, 'lowpass');
+    if (this.g.cores) this.g.cores.diveImpact(l, this.p.H); // núcleo eléctrico en el punto de impacto (solo dibujo)
     this.vfx.ring(l.x, null, l.z, { r0: 0.6, r1: d.waveRadius, dur: 0.55, color: 0xffffff });
     this.vfx.ring(l.x, null, l.z, { r0: 0.3, r1: d.waveRadius * 0.8, dur: 0.45, color: 0x6ad0ff });
     this.vfx.dust(l.x, l.y + 0.2, l.z, 14, 2.4);

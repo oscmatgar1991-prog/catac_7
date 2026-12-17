@@ -122,6 +122,7 @@ export class GeyserSkill extends Skill {
         s.g = new MagmaGeyser(this.g, s.x, s.z, { r: d.radius * 0.6, h: d.height * rnd(0.75, 1.1), life: d.exec - s.delay + 0.3 }); // columna de magma con volumen, corona y salpicaduras
         this.track(s.g);
         const y = s.g.y;
+        if (this.g.cores) this.g.cores.geyser(s.x, y, s.z, d.exec - s.delay + 0.3, d.height); // núcleo de fuego en el corazón del géiser (solo dibujo)
         this.vfx.ring(s.x, null, s.z, { r0: 0.3, r1: d.radius * 1.8, dur: 0.5, color: 0xffa040 });
         this.vfx.fire(s.x, y + 0.2, s.z, 4, 1.3);
         for (let i = 0; i < 6; i++) this.g.fx.rock(s.x, y + 0.3, s.z);
@@ -1094,6 +1095,7 @@ export class AuroraSkill extends Skill {
     if (this.g.frost) { this.g.frost.start(llega + fin + hold + fout, { fin, fout, area: { center: () => c0, r: d.radius, speed: d.waveSpeed, bossK: d.bossSlow } }); this.hielo = true; }
     [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff, 0x60ffa0].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: d.radius * (1 - i * 0.04), dur: llega + i * 0.08, color: col, opacity: 0.55 }));
     auroraWave(this, c0, d.radius, llega);
+    if (this.g.cores) this.auroraCore = this.g.cores.aurora(c0, llega + fin + hold + fout, d.radius); // núcleo eléctrico sobre la zona (solo dibujo)
     this.sfx('chime');
     this.shake(0.22);
     // DESCARGA DE HIELO: del cuerpo a cada enemigo del área, con cristales que se cierran sobre él, y una onda de
@@ -1130,6 +1132,7 @@ export class AuroraSkill extends Skill {
         if (t.dead) continue;
         this.vfx.orb(V(t.pos.x, t.pos.y + 0.8, t.pos.z), { r: 0.55, color: 0xdff8ff, life: 0.3, opacity: 0.8 });
         this.vfx.ice(t.pos.x, t.pos.y + 0.6, t.pos.z, 14);
+        if (this.auroraCore && this.auroraCore.alive) this.auroraCore.zap(t); // descarga del núcleo al enemigo que se congela (solo dibujo)
         this.combat.root(t, d.freezeT);
       }
     }
@@ -2183,6 +2186,7 @@ export class ObsidianSkill extends Skill {
     }
     const ty = terrainH(tx, tz);
     this.spikes.add(tx, tz, { h: 4.6, w: 1.15, tiltX: 0, tiltZ: 0 });
+    if (this.g.cores) this.g.cores.obsidian(tx, ty, tz); // núcleo de magma bajo el pincho final (solo dibujo)
     for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + rnd(0, 1); this.spikes.add(tx + Math.cos(a) * 1.1, tz + Math.sin(a) * 1.1, { h: rnd(1.6, 2.6), w: rnd(0.4, 0.6), tiltX: Math.sin(a) * 0.35, tiltZ: -Math.cos(a) * 0.35 }); }
     this.debris.burst(tx, ty + 0.3, tz, 18, 1.6, 0.2);
     this.vfx.ring(tx, null, tz, { r0: 0.4, r1: 6.5, dur: 0.6, color: 0x8a4aff, opacity: 0.85 });
