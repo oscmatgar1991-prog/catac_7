@@ -69,3 +69,75 @@ export function buildRockGrid(file, piece, items, { x0 = -128, z0 = -128, size =
   };
   return g;
 }
+
+/* ----------------------------------------------------------------------
+   ROCAS SUELTAS DE LA ISLA (rocas, montones, rocas de runas): una malla de alturas pequeña (celda de 0,3 m) POR ROCA, hecha con
+   sus propios triángulos. Sustituye a las cajas de colisión: la superficie física coincide con la visible (sin escalones invisibles
+   ni partes atravesables). Se consulta con un índice por zonas de 8 m, así que una consulta lejos de cualquier roca no cuesta nada.
+   items: [{ file, piece, x, y, z, h, ry, rx, rz }] (las mismas transformaciones con las que se dibujan)
+   ---------------------------------------------------------------------- */
+export function buildLocalRocks(items, cell = 0.3) {
+  const grids = [], hash = new Map(), Z = 8;
+  const Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), Mx = new THREE.Matrix4();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  for (const it of items) {
+    const info = pieceInfo(it.file, it.piece);
+    if (!info) continue;
+    const root = info.proto; root.updateMatrixWorld(true);
+    E.set(it.rx || 0, it.ry || 0, it.rz || 0, 'YXZ');
+    const base = new THREE.Matrix4().compose(P.set(it.x, it.y, it.z), Q.setFromEuler(E), S.set(it.h, it.h, it.h));
+    // caja de la roca en planta (esquinas de la caja de la pieza normalizada)
+    const bb = new THREE.Box3().setFromObject(root), v = new THREE.Vector3();
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const x of [bb.min.x, bb.max.x]) for (const z of [bb.min.z, bb.max.z]) { v.set(x, 0, z).applyMatrix4(base); minx = Math.min(minx, v.x); maxx = Math.max(maxx, v.x); minz = Math.min(minz, v.z); maxz = Math.max(maxz, v.z); }
+    const x0 = minx - cell, z0 = minz - cell, nx = Math.ceil((maxx - minx) / cell) + 3, nz = Math.ceil((maxz - minz) / cell) + 3;
+    const data = new Float32Array(nx * nz).fill(-1e9), g = { x0, z0, nx, nz, data, minx: minx - cell, maxx: maxx + cell, minz: minz - cell, maxz: maxz + cell };
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      Mx.multiplyMatrices(base, o.matrixWorld);
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, cnt = idx ? idx.count : pos.count;
+      for (let t = 0; t < cnt; t += 3) {
+        a.fromBufferAttribute(pos, idx ? idx.getX(t) : t).applyMatrix4(Mx); b.fromBufferAttribute(pos, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(Mx); c.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(Mx);
+        e1.subVectors(b, a); e2.subVectors(c, a); nrm.crossVectors(e1, e2);
+        if (nrm.y <= 0) continue;
+        const det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        if (Math.abs(det) < 1e-12) continue;
+        const ix0 = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) - x0) / cell - 0.5)), ix1 = Math.min(nx - 1, Math.ceil((Math.max(a.x, b.x, c.x) - x0) / cell + 0.5));
+        const iz0 = Math.max(0, Math.floor((Math.min(a.z, b.z, c.z) - z0) / cell - 0.5)), iz1 = Math.min(nz - 1, Math.ceil((Math.max(a.z, b.z, c.z) - z0) / cell + 0.5));
+        for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
+          const px = x0 + (ix + 0.5) * cell, pz = z0 + (iz + 0.5) * cell;
+          const l1 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / det, l2 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / det, l3 = 1 - l1 - l2;
+          if (l1 < -0.08 || l2 < -0.08 || l3 < -0.08) continue;
+          const y = l1 * a.y + l2 * b.y + l3 * c.y, i = iz * nx + ix;
+          if (y > data[i]) data[i] = y;
+        }
+      }
+    });
+    const gi = grids.length; grids.push(g);
+    for (let zx = Math.floor(g.minx / Z); zx <= Math.floor(g.maxx / Z); zx++) for (let zz = Math.floor(g.minz / Z); zz <= Math.floor(g.maxz / Z); zz++) {
+      const k = zx * 4096 + zz; let l = hash.get(k); if (!l) hash.set(k, (l = [])); l.push(gi);
+    }
+  }
+  const NONE = -1e8;
+  return {
+    count: grids.length,
+    // altura de la roca más alta en (x, z); NaN si no hay roca
+    at(x, z) {
+      const l = hash.get(Math.floor(x / Z) * 4096 + Math.floor(z / Z));
+      if (!l) return NaN;
+      let best = NaN;
+      for (const gi of l) {
+        const g = grids[gi];
+        if (x < g.minx || x > g.maxx || z < g.minz || z > g.maxz) continue;
+        const fx = (x - g.x0) / cell - 0.5, fz = (z - g.z0) / cell - 0.5, ix = Math.floor(fx), iz = Math.floor(fz);
+        const get = (i, j) => (i < 0 || j < 0 || i >= g.nx || j >= g.nz) ? -1e9 : g.data[j * g.nx + i];
+        const v00 = get(ix, iz), v10 = get(ix + 1, iz), v01 = get(ix, iz + 1), v11 = get(ix + 1, iz + 1), tx = fx - ix, tz = fz - iz;
+        let h;
+        if (v00 > NONE && v10 > NONE && v01 > NONE && v11 > NONE) h = (v00 * (1 - tx) + v10 * tx) * (1 - tz) + (v01 * (1 - tx) + v11 * tx) * tz;
+        else { const r0 = tx < 0.5 ? v00 : v10, r1 = tx < 0.5 ? v01 : v11, vv = tz < 0.5 ? r0 : r1; h = vv > NONE ? vv : NaN; }
+        if (h === h && !(h <= best)) best = h;
+      }
+      return best;
+    },
+  };
+}

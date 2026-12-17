@@ -646,7 +646,7 @@ export class Vehicle {
       const near = W.solidsNear(cx - r, cx + r, cz - r, cz + r, this.sys.tmp);
       for (const s of near) {
         if (s.y1 < footY + 0.55 || s.y0 > footY + top) continue;           // bordillos y tablones: se pasan por encima
-        if (air && s.y1 - s.y0 > 200) continue;                           // la barrera de energía del borde de la isla (270 m de alto) solo frena a pie: la nave sobrevuela el abismo
+        if (air && (s.tag === 'abyss_wall' || s.y1 - s.y0 > 200)) continue;                           // la barrera de energía del borde de la isla (270 m de alto) solo frena a pie: la nave sobrevuela el abismo
         const px = clamp(cx, s.x0, s.x1), pz = clamp(cz, s.z0, s.z1);
         let dx = cx - px, dz = cz - pz, d = Math.hypot(dx, dz);
         if (d >= r) continue;

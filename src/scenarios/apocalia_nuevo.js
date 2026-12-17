@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CFG, setTerrain, terrainH, smoothstep, lerp, n2, pathDist, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { modelBatch, placeModel, halfSize, pieceInfo } from './modelos3d.js';
-import { buildRockGrid } from './rockgrid.js';
+import { buildRockGrid, buildLocalRocks } from './rockgrid.js';
 import { createApocaliaNuevoFX } from './apocalia_nuevo_fx.js';
 
 /* ======================================================================
@@ -43,6 +43,10 @@ export const onIsland = (x, z, m = 0.05) => edgeAt(x, z) > m;
 // relieve caminable de las rocas flotantes que rodean la isla (se rellena en build(); NaN = no hay roca)
 let ROCK = null;
 const rockAt = (x, z) => (ROCK ? ROCK.at(x, z) : NaN);
+// rocas sueltas de la isla: cada una con su propio mapa de alturas hecho con su malla (en lugar de una caja de colisión)
+let SMALL = null;
+const smallAt = (x, z) => (SMALL ? SMALL.at(x, z) : NaN);
+const ROCK_FILES = new Set(['rocas', 'rock_pile', 'ap_rockw']);
 
 // calles (polilíneas): el plano del mapa. Ningún objeto se coloca sobre ellas.
 const RING = Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [DAIS.x + Math.cos(a) * 47, DAIS.z + Math.sin(a) * 41]; });
@@ -82,7 +86,14 @@ function Hbase(x, z) {
 // suelo de colisión = el mayor entre la isla y el relieve de las formaciones rocosas (que sigue su forma real, sin planos)
 const ROCK_LIFT = 0.3;
 function rockOver(x, z) { const rk = rockAt(x, z); return rk === rk && rk > Hbase(x, z) + ROCK_LIFT ? rk : NaN; }
-function H(x, z) { const rk = rockOver(x, z); return rk === rk ? rk : Hbase(x, z); }
+function H(x, z) {
+  const b = Hbase(x, z), rk = rockAt(x, z);
+  let h = rk === rk && rk > b + ROCK_LIFT ? rk : b;
+  const sk = smallAt(x, z);
+  return sk === sk && sk > h + 0.1 ? sk : h;
+}
+// cuánto sube una roca suelta el suelo de colisión sobre el terreno dibujado (la malla del terreno sigue la base: la roca se ve por su modelo)
+const smallRaise = (x, z) => { const sk = smallAt(x, z); if (sk !== sk) return 0; const r = sk - Hbase(x, z); return r > 0.1 ? r : 0; };
 
 export function build(K, { scene, mobile }) {
   setStartSafe({ x: 29.75, z: 21.25 }, { x: -73.75, z: 18.25, y: SAFE_Y, r: 8 });
@@ -90,6 +101,9 @@ export function build(K, { scene, mobile }) {
   const T = CFG.START, S = CFG.SAFE;
   const R = K.rng, rr = (a, b) => R.range(a, b);
   const M = modelBatch();
+  const rockInst = [];                                  // rocas sueltas colocadas (para su mapa de alturas)
+  const Mnull = { add: () => true };                    // pieza retirada: se recorre igual (mismas tiradas, el resto del mapa no se mueve) pero no se dibuja ni tiene colisión
+  const Mrec = { add: (f, pc, t) => { const ok = M.add(f, pc, t); if (ok && ROCK_FILES.has(f)) rockInst.push({ file: f, piece: pc, ...t }); return ok; } };
   const placed = [];
   const arenaC = { x: S.x + 16 * ((T.x - S.x) / Math.hypot(T.x - S.x, T.z - S.z)), z: S.z + 16 * ((T.z - S.z) / Math.hypot(T.x - S.x, T.z - S.z)) };
 
@@ -117,7 +131,7 @@ export function build(K, { scene, mobile }) {
       const g = 1 + Math.min(i, 60) / 10, px = x + (i ? rr(-1, 1) * (o.spread ?? 7) * g : 0), pz = z + (i ? rr(-1, 1) * (o.spread ?? 7) * g : 0);
       if (!free(px, pz, r, o)) continue;
       const yaw = o.face ? Math.atan2(o.face.x - px, o.face.z - pz) + (o.faceAdd || 0) : ry;
-      const res = placeModel(K, M, file, '*', { x: px, z: pz, h, ry: yaw, sink: o.sink ?? 0.15, solidK: o.solidK ?? 0.78, topK: o.topK ?? 0.95, solid: o.solid !== false, tag: o.tag || 'building' });
+      const res = placeModel(K, o.hide ? Mnull : Mrec, file, '*', { x: px, z: pz, h, ry: yaw, sink: o.sink ?? 0.15, solidK: o.solidK ?? 0.78, topK: o.topK ?? 0.95, solid: o.solid !== false && !ROCK_FILES.has(file) && !o.hide, tag: o.tag || 'building' });   // (las rocas no llevan caja: su suelo sale de su malla)
       if (res) { placed.push({ x: px, z: pz, r }); return { ...res, r }; }
       return null;
     }
@@ -143,12 +157,12 @@ export function build(K, { scene, mobile }) {
   const N0 = { x: -34, z: -52 };
   for (let i = 0; i < 5; i++) put('edificios', rr(24, 32), N0.x + rr(-24, 28), N0.z + rr(-16, 12), { face: { x: DAIS.x, z: DAIS.z }, faceAdd: rr(-0.5, 0.5), tries: 40, spread: 10 });
   for (let i = 0; i < 4; i++) put('edificio2', rr(16, 22), N0.x + rr(-26, 30), N0.z + rr(-16, 14), { face: { x: DAIS.x, z: DAIS.z }, faceAdd: rr(-0.4, 0.4), tries: 40, spread: 10 });
-  for (let i = 0; i < 5; i++) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(9, 12), N0.x + rr(-30, 36), N0.z + rr(-20, 16), { tries: 40, spread: 10 });
+  for (let i = 0; i < 5; i++) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(9, 12), N0.x + rr(-30, 36), N0.z + rr(-20, 16), { tries: 40, spread: 10, hide: true });   // (las ruinas de arcos de piedra se retiraron a petición)
   put('hospital', 13, -48, -16, { must: true, face: { x: -20, z: -12 }, tries: 40, spread: 8 });
   put('catedral', 27, -6, -46, { must: true, face: { x: DAIS.x, z: DAIS.z }, solidK: 0.7, tries: 40, spread: 6 });
 
   /* ---------- 3. OESTE (refugio) y SUR: ruinas bajas, castillo ---------- */
-  for (let i = 0; i < 4; i++) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(8, 11), -58 + rr(-10, 10), -2 + rr(-18, 22), { tries: 40 });
+  for (let i = 0; i < 4; i++) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(8, 11), -58 + rr(-10, 10), -2 + rr(-18, 22), { tries: 40, hide: true });
   put('stone_ruins', 8, -52, 38, { tries: 30 });
   put('castillo_fantasia', 22, -22, 52, { must: true, face: { x: -8, z: 14 }, tries: 40, spread: 8 });
   for (let i = 0; i < 3; i++) put('edificio2', rr(14, 18), rr(-20, 20), rr(52, 62), { face: { x: 0, z: 20 }, tries: 40, spread: 10 });
@@ -232,6 +246,9 @@ export function build(K, { scene, mobile }) {
     }
   }
 
+  // MAPA DE ALTURAS DE CADA ROCA SUELTA (con su propia malla)
+  SMALL = buildLocalRocks(rockInst);
+
   /* ---------- 9. BARRERA DEL BORDE: sólidos invisibles (nadie cae al abismo) ---------- */
   {
     // (donde una formación rocosa sigue el borde de la isla el muro se abre: se pasa andando de la isla a la roca)
@@ -241,7 +258,7 @@ export function build(K, { scene, mobile }) {
       for (let i = -112; i <= 104; i++) {
         const b = inB(i, j);
         if (b && !run) run = i;
-        if ((!b || i === 104) && run !== null) { K.solid(run, i, VOID_Y - 5, 60, j, j + 1, 'static'); run = null; }
+        if ((!b || i === 104) && run !== null) { K.solid(run, i, VOID_Y - 5, 60, j, j + 1, 'abyss_wall'); run = null; }   // (etiqueta propia: no se puede pisar su parte de arriba y la nave la ignora)
       }
     }
   }
@@ -334,7 +351,7 @@ export function build(K, { scene, mobile }) {
     id: 'extreme', look, paint, refugeStyle: 'apocalia', mapView: { cx: -4, cz: 0, half: 108 }, windAmp: 1.4, windCover: false,
     water: { mode: 'none' },
     extra: {
-      terrainDrop: (x, z) => (!Number.isNaN(rockOver(x, z)) ? 220 : edgeAt(x, z) <= 0.02 ? 34 : 0),   // fuera de la isla se hunde bajo el abismo; donde hay roca el suelo de colisión es la propia roca del modelo (el terreno dibujado no asoma)
+      terrainDrop: (x, z) => (!Number.isNaN(rockOver(x, z)) ? 220 : edgeAt(x, z) <= 0.02 ? 34 : smallRaise(x, z)),   // fuera de la isla se hunde bajo el abismo; donde hay roca el suelo de colisión es la propia roca del modelo (el terreno dibujado no asoma)
       tick: fx.tick,
       climbLimit: true,                                           // a pie no se sube por paredes casi verticales de roca (player.js)
       airLimit: 165,                                              // la nave puede salir sobre el mar morado más allá del borde habitual del mapa (vehicles.js)
@@ -343,7 +360,7 @@ export function build(K, { scene, mobile }) {
       rubbleSites: [[-40, -34], [-20, -24], [-56, 6], [20, -44], [26, 6], [-24, 40], [0, 50], [60, 30], [-30, 8], [44, -24]],
       fireSeedPool,
       void: (x, z) => !onIsland(x, z, 0.06),
-      noSpawn: (x, z) => !onIsland(x, z, 0.1),
+      noSpawn: (x, z) => !onIsland(x, z, 0.1) || smallAt(x, z) === smallAt(x, z),
       orcCamps: [{ x: -40, z: -38 }, { x: 40, z: -16 }, { x: 28, z: 54 }, { x: -26, z: 38 }],
       decorSpots: { tower: { x: -62, z: -34 }, crystals: [[MESA.x + 12, MESA.z + 10], [MESA.x - 12, MESA.z + 10], [MESA.x, MESA.z - 14], [DAIS.x + 22, DAIS.z + 4], [DAIS.x - 22, DAIS.z + 4], [NAVEP.x - 12, NAVEP.z - 14], [NAVEP.x + 14, NAVEP.z - 12], [CRATER.x - 16, CRATER.z - 8], [-40, 36], [-70, -20]].map(([x, z]) => ({ x, z })), towerH: 22 },
     },

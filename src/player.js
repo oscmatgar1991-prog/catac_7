@@ -639,7 +639,7 @@ export class Player {
     // laderas casi verticales de roca (mundos con climbLimit): el terreno no se sube como una escalera; se necesita saltar o rodear
     if (this.world.climbLimit && !this.swimming) {
       const hN = terrainH(nx, nz);
-      if (hN > pos.y + 0.12 + 1.2 * Math.hypot(dx, dz) && this.vy <= 2) { if (dx !== 0) this.vx *= 0.2; else this.vz *= 0.2; return; }
+      if (hN > pos.y + 0.1 + 0.9 * Math.hypot(dx, dz)) { if (dx !== 0) this.vx *= 0.2; else this.vz *= 0.2; return; }
     }
     pos.x = nx;
     pos.z = nz;
@@ -685,6 +685,7 @@ export class Player {
     let sup = null;
     const near = w.solidsNear(pos.x - this.R * 0.8, pos.x + this.R * 0.8, pos.z - this.R * 0.8, pos.z + this.R * 0.8, this.tmp);
     for (const s of near) {
+      if (s.tag === 'abyss_wall') continue;   // el muro invisible del borde del abismo: nunca es suelo ni techo (no se puede quedar nadie «de pie» sobre él)
       if (this.vy <= 0) {
         if (s.y1 <= prevFeet + STEP + 0.02 && s.y1 > floor - 1e-4 && s.y1 >= floor) {
           if (s.y1 >= floor) { floor = s.y1; sup = s; }
@@ -707,6 +708,11 @@ export class Player {
       this.grounded = true;
       this.support = waterFloor > floor ? null : sup;
       this.coyote = 0.11;
+      // laderas casi verticales (mundos con climbLimit): no se puede quedar quieto sobre ellas, se resbala cuesta abajo
+      if (w.climbLimit && !sup) {
+        const gx = terrainH(pos.x + 0.4, pos.z) - terrainH(pos.x - 0.4, pos.z), gz = terrainH(pos.x, pos.z + 0.4) - terrainH(pos.x, pos.z - 0.4), gl = Math.hypot(gx, gz) / 0.8;
+        if (gl > 1.05) { const k = Math.min(1, (gl - 1.05) * 2) * 5 * dt / (gl * 0.8); pos.x -= gx * k; pos.z -= gz * k; }
+      }
     } else if (wasGrounded && this.vy <= 0 && pos.y - eff < 0.28 && pos.y - eff > 0) {
       pos.y = eff;
       this.vy = 0;
