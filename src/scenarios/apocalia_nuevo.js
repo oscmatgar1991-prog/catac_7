@@ -132,7 +132,7 @@ export function build(K, { scene, mobile }) {
       if (!free(px, pz, r, o)) continue;
       const yaw = o.face ? Math.atan2(o.face.x - px, o.face.z - pz) + (o.faceAdd || 0) : ry;
       const res = placeModel(K, o.hide ? Mnull : Mrec, file, '*', { x: px, z: pz, h, ry: yaw, sink: o.sink ?? 0.15, solidK: o.solidK ?? 0.78, topK: o.topK ?? 0.95, solid: o.solid !== false && !ROCK_FILES.has(file) && !o.hide, tag: o.tag || 'building' });   // (las rocas no llevan caja: su suelo sale de su malla)
-      if (res) { placed.push({ x: px, z: pz, r }); return { ...res, r }; }
+      if (res) { placed.push({ x: px, z: pz, r }); return { ...res, r, ry: yaw }; }
       return null;
     }
     // piezas imprescindibles: búsqueda en espiral alrededor del punto deseado hasta encontrar hueco
@@ -186,8 +186,17 @@ export function build(K, { scene, mobile }) {
 
   /* ---------- 4. PLAZA DE LA NAVE: torres de vigilancia y restos ---------- */
   for (const [dx, dz] of [[-17, -8], [17, -8], [-15, 14], [18, 14]]) put('torre_roca', rr(9, 11), NAVEP.x + dx, NAVEP.z + dz, { nave: true, face: { x: NAVEP.x, z: NAVEP.z }, tries: 10, spread: 3, solidK: 0.6 });
-  put(have('ap_coche') ? 'ap_coche' : 'camion', 4.4, NAVEP.x - 30, NAVEP.z - 6, { must: true, tries: 20 });
-  put(have('ap_coche') ? 'ap_coche' : 'camion', 4.4, NAVEP.x - 8, NAVEP.z - 40, { tries: 20, spread: 6 });
+  // coches de policía con sus cuatro RUEDAS de RUEDA.glb (la carrocería las traía fundidas y deformes): se colocan sobre los pasos de rueda
+  const conRuedas = (res) => {
+    if (!res || !have('ap_coche') || !have('rueda')) return res;
+    const Hc = res.h, dia = 0.37 * Hc, c = Math.cos(res.ry), sn = Math.sin(res.ry);
+    for (const [lx, lz] of [[0.47, -0.75], [-0.47, -0.75], [0.47, 0.9], [-0.47, 0.9]]) {
+      M.add('rueda', '*', { x: res.x + (lx * c + lz * sn) * Hc, y: res.y + 0.18 * Hc - dia / 2, z: res.z + (-lx * sn + lz * c) * Hc, h: dia, ry: res.ry + Math.PI / 2 });
+    }
+    return res;
+  };
+  conRuedas(put(have('ap_coche') ? 'ap_coche' : 'camion', 4.4, NAVEP.x - 30, NAVEP.z - 6, { must: true, tries: 20 }));
+  conRuedas(put(have('ap_coche') ? 'ap_coche' : 'camion', 4.4, NAVEP.x - 8, NAVEP.z - 40, { tries: 20, spread: 6 }));
   put(have('ap_heli') ? 'ap_heli' : 'helicoptero', 6, NAVEP.x + 32, NAVEP.z + 22, { tries: 20 });
   // pórticos de cristal: marcan las tres entradas importantes (refugio → mundo, plaza de la nave, ascenso al huevo); sin colisión, se cruzan andando
   const gate = (pts, d, h) => {
@@ -204,7 +213,18 @@ export function build(K, { scene, mobile }) {
   };
   if (have('ap_portal')) { gate(ROADS.nave, 34, 12); gate(ROADS.huevo, 60, 12); gate(ROADS.refugio, 30, 12); }
   // el casco de Cerbero, vigilante mecánico de la ciudad, junto a la plataforma del ojo
-  if (have('ap_cerbero')) put('ap_cerbero', 13, DAIS.x + 36, DAIS.z + 6, { must: true, face: { x: DAIS.x, z: DAIS.z }, tries: 30, spread: 12, solidK: 0.6 });
+  if (have('ap_cerbero')) {
+    // la cabeza de Cerbero se ve ENTERA: en campo abierto, lejos del borde y de las paredes de roca (antes quedaba pegada a un acantilado)
+    const r0 = (halfSize('ap_cerbero', '*', 13, 0) || 6) + 1.5, A = { x: DAIS.x + 22, z: DAIS.z + 12 };
+    let best = null, bd = 1e9;
+    for (let x = -80; x <= 80; x += 2) for (let z = -80; z <= 80; z += 2) {
+      if (edgeAt(x, z) < 0.38) continue;
+      const d = Math.hypot(x - A.x, z - A.z);
+      if (d < bd && free(x, z, r0, {})) { bd = d; best = { x, z }; }
+    }
+    const spot = best || A;
+    put('ap_cerbero', 13, spot.x, spot.z, { must: true, face: { x: DAIS.x, z: DAIS.z }, tries: 4, spread: 2, solidK: 0.6, sink: -0.35 });
+  }
   // torres de orbe azul: faros del mundo
   if (have('ap_torre')) for (const [x, z] of [[20, -40], [-70, -44], [70, -12], [-20, 62]]) put('ap_torre', 17, x, z, { must: true, face: { x: DAIS.x, z: DAIS.z }, tries: 30, spread: 10, solidK: 0.55 });
   // muros de runas azules: ruinas bajas que cierran espacios de combate sin tapar las rutas

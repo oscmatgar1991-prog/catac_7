@@ -447,7 +447,6 @@ function quicksand(sk, m, spot) {
   sk.vfx.sand(m.x, m.y + 0.3, m.z, 5);
   const fxDisc = sk.v2 ? sk.v2.quicksand(at.x, at.z, { r: R, hf: gy }) : null;
   const caught = new Map(); // objetivo → { ringT, puffT }
-  const core = g.cores ? g.cores.sandTrap(at, y0, R, F + H + O) : null; // núcleo de espejismo sobre la arena (solo dibujo)
   let t = 0, waveT = 0, released = false;
   const freeing = []; // pies de arena que se están deshaciendo al soltar
   const isFoe = (e) => !e.dead && !e.prop && !e.member && !e.ally;
@@ -478,7 +477,6 @@ function quicksand(sk, m, spot) {
         for (const e of c.inCircle(at.x, at.z, R)) {
           if (!isFoe(e) || caught.has(e)) continue;
           caught.set(e, { ringT: 0, puffT: Math.random() * 0.4, feet: sandFeet(e, g.scene), lvl: 0 });
-          if (core && core.link) core.link(e);
           sk.vfx.sand(e.pos.x, e.pos.y + 0.2, e.pos.z, 4);
           if (!released && caught.size === 1) { audio.sfx && audio.sfx('slurp'); }
         }
@@ -496,7 +494,6 @@ function quicksand(sk, m, spot) {
       } else if (t >= F + H && !released) {
         // 5 s cumplidos: se sueltan todos a la vez (el estado `root` se agota solo en 0,2 s como mucho) y la arena se dispersa
         released = true;
-        if (core) g.cores.sandRelease(core);
         for (const e of caught.keys()) if (!e.dead) sk.vfx.sand(e.pos.x, e.pos.y + 0.3, e.pos.z, 3);
         // los pies de arena se deshacen en 0,5 s (se ve cómo se liberan) y vuelven a su material
         for (const [e, s] of caught) if (s.feet) freeing.push({ e, s });
@@ -504,7 +501,7 @@ function quicksand(sk, m, spot) {
         sk.vfx.dust && sk.vfx.dust(at.x, y0 + 0.2, at.z, 10, 1.4);
       }
     },
-    end() { if (core && core.alive) core.kill(0.4); for (const s of caught.values()) if (s.feet) s.feet.dispose(); for (const f of freeing) f.s.feet.dispose(); caught.clear(); freeing.length = 0; if (fxDisc) fxDisc.kill(); },
+    end() { for (const s of caught.values()) if (s.feet) s.feet.dispose(); for (const f of freeing) f.s.feet.dispose(); caught.clear(); freeing.length = 0; if (fxDisc) fxDisc.kill(); },
   });
   audio.sfx && audio.sfx('vortex');
   ui.banner('good', '🟡 ¡Arena movediza!', `Los enemigos atrapados no se mueven durante ${H} s`);
