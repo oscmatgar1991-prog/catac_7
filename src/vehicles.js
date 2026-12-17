@@ -660,7 +660,7 @@ export class Vehicle {
       }
     }
     // límites del mapa: se queda dentro del escenario
-    const lim = MAP - this.L * 0.5;   // la proa tampoco sale del mapa
+    const lim = (W.airLimit || MAP) - this.L * 0.5;   // la proa tampoco sale del mapa
     if (Math.abs(this.pos.x) > lim) { this.pos.x = Math.sign(this.pos.x) * lim; if (this.vx * this.pos.x > 0) { this.vx *= -0.3; hit = Math.max(hit, 2); } }
     if (Math.abs(this.pos.z) > lim) { this.pos.z = Math.sign(this.pos.z) * lim; if (this.vz * this.pos.z > 0) { this.vz *= -0.3; hit = Math.max(hit, 2); } }
     if (hit > 0.5) {

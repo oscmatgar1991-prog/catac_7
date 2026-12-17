@@ -636,6 +636,11 @@ export class Player {
       if (dx !== 0) this.vx *= 0.2; else this.vz *= 0.2;
       return;
     }
+    // laderas casi verticales de roca (mundos con climbLimit): el terreno no se sube como una escalera; se necesita saltar o rodear
+    if (this.world.climbLimit && !this.swimming) {
+      const hN = terrainH(nx, nz);
+      if (hN > pos.y + 0.12 + 1.2 * Math.hypot(dx, dz) && this.vy <= 2) { if (dx !== 0) this.vx *= 0.2; else this.vz *= 0.2; return; }
+    }
     pos.x = nx;
     pos.z = nz;
     if (stepTo > pos.y && this.vy <= 2) {

@@ -217,8 +217,8 @@ export function createApocaliaNuevoFX(scene, K, C) {
   let goodT = 0;
   ticks.push((dt, t, cam, player) => {
     if (!player || player.y > 45) return; // (arena del jefe, a 60 m)
-    goodT -= dt;
-    if (player.y > -20 && onIsland(player.x, player.z, 0.06) && Math.abs(player.y - H(player.x, player.z)) < 0.8) { if (goodT <= 0) { lastGood.copy(player); goodT = 0.5; } }
+    goodT -= dt;   // (isla o formación rocosa: lo que no es abismo)
+    if (player.y > -20 && H(player.x, player.z) > -30 && Math.abs(player.y - H(player.x, player.z)) < 0.8) { if (goodT <= 0) { lastGood.copy(player); goodT = 0.5; } }
     else if (player.y < -38) { player.copy(lastGood); player.y += 0.6; }
   });
 

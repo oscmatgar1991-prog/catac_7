@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CFG, setTerrain, terrainH, smoothstep, lerp, n2, pathDist, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { modelBatch, placeModel, halfSize, pieceInfo } from './modelos3d.js';
+import { buildRockGrid } from './rockgrid.js';
 import { createApocaliaNuevoFX } from './apocalia_nuevo_fx.js';
 
 /* ======================================================================
@@ -39,6 +40,9 @@ export const edgeAt = (x, z) => {
   return 1 - (dx * dx + dz * dz) + 0.34 * (n2(x + 90, z - 40, 0.018, 3) - 0.5) + 0.07 * (n2(x - 30, z + 60, 0.07, 2) - 0.5);
 };
 export const onIsland = (x, z, m = 0.05) => edgeAt(x, z) > m;
+// relieve caminable de las rocas flotantes que rodean la isla (se rellena en build(); NaN = no hay roca)
+let ROCK = null;
+const rockAt = (x, z) => (ROCK ? ROCK.at(x, z) : NaN);
 
 // calles (polilíneas): el plano del mapa. Ningún objeto se coloca sobre ellas.
 const RING = Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [DAIS.x + Math.cos(a) * 47, DAIS.z + Math.sin(a) * 41]; });
@@ -56,7 +60,7 @@ export const ROADS = {
 const roadDist = (x, z) => { let d = 1e9; for (const k in ROADS) d = Math.min(d, pathDist(x, z, ROADS[k]).d); return d; };
 
 // altura del suelo
-function H(x, z) {
+function Hbase(x, z) {
   const e = edgeAt(x, z);
   if (e <= 0) return VOID_Y;
   let h = 4 + 2.0 * (n2(x, z, 0.03) - 0.5);
@@ -75,6 +79,10 @@ function H(x, z) {
   if (e < 0.06) h = lerp(VOID_Y, h, smoothstep(0, 0.06, e));                                              // acantilado
   return h;
 }
+// suelo de colisión = el mayor entre la isla y el relieve de las formaciones rocosas (que sigue su forma real, sin planos)
+const ROCK_LIFT = 0.3;
+function rockOver(x, z) { const rk = rockAt(x, z); return rk === rk && rk > Hbase(x, z) + ROCK_LIFT ? rk : NaN; }
+function H(x, z) { const rk = rockOver(x, z); return rk === rk ? rk : Hbase(x, z); }
 
 export function build(K, { scene, mobile }) {
   setStartSafe({ x: 29.75, z: 21.25 }, { x: -73.75, z: 18.25, y: SAFE_Y, r: 8 });
@@ -204,20 +212,30 @@ export function build(K, { scene, mobile }) {
   }
 
   /* ---------- 8. ROCAS FLOTANTES DE LAVA (MONTANA.glb) bajo y alrededor de la isla ---------- */
+  const rockItems = [];
   if (have('montana')) {
     const rm = R;
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2 + rm.range(-0.15, 0.15), d = rm.range(1.12, 1.6);
       const x = IC.x + Math.cos(a) * AX * d, z = IC.z + Math.sin(a) * AZ * d, h = rm.range(26, 56);
-      M.add('montana', '*', { x, y: rm.range(-34, -4), z, h, ry: rm.range(0, 6.28) });
+      const it = { x, y: rm.range(-34, -4), z, h, ry: rm.range(0, 6.28) };
+      M.add('montana', '*', it); rockItems.push(it);
     }
     // bajo la propia isla (se ven desde el borde)
     for (let i = 0; i < 6; i++) { const a = rm.range(0, 6.28), d = rm.range(0.4, 0.75), h = rm.range(34, 52); M.add('montana', '*', { x: IC.x + Math.cos(a) * AX * d, y: -14 - h, z: IC.z + Math.sin(a) * AZ * d, h, ry: rm.range(0, 6.28) }); }
+    // RELIEVE CAMINABLE: la cara de arriba de cada formación (las mallas que se ven) pasa a ser terreno de colisión
+    ROCK = buildRockGrid('montana', '*', rockItems, { x0: -176, z0: -176, size: 352 });
+    // lo ya construido sobre la isla (edificios, ruinas, rocas y piezas colocadas) conserva su suelo: la roca no sube bajo sus pies
+    if (ROCK) {
+      for (const sd of K.solids) if (sd.tag !== 'static') ROCK.carve(sd.x0 - 2.5, sd.x1 + 2.5, sd.z0 - 2.5, sd.z1 + 2.5);
+      for (const pl of placed) ROCK.carve(pl.x - pl.r - 2, pl.x + pl.r + 2, pl.z - pl.r - 2, pl.z + pl.r + 2);
+    }
   }
 
   /* ---------- 9. BARRERA DEL BORDE: sólidos invisibles (nadie cae al abismo) ---------- */
   {
-    const inB = (i, j) => { const e = edgeAt(i + 0.5, j + 0.5); return e <= 0.02 && e > -0.1; };
+    // (donde una formación rocosa sigue el borde de la isla el muro se abre: se pasa andando de la isla a la roca)
+    const inB = (i, j) => { const e = edgeAt(i + 0.5, j + 0.5); if (!(e <= 0.02 && e > -0.1)) return false; const rk = rockOver(i + 0.5, j + 0.5); return !(rk === rk); };
     for (let j = -104; j < 100; j++) {
       let run = null;
       for (let i = -112; i <= 104; i++) {
@@ -316,8 +334,10 @@ export function build(K, { scene, mobile }) {
     id: 'extreme', look, paint, refugeStyle: 'apocalia', mapView: { cx: -4, cz: 0, half: 108 }, windAmp: 1.4, windCover: false,
     water: { mode: 'none' },
     extra: {
-      terrainDrop: (x, z) => (edgeAt(x, z) <= 0.02 ? 34 : 0),   // lo que queda fuera de la isla se hunde bajo el abismo de energía
+      terrainDrop: (x, z) => (!Number.isNaN(rockOver(x, z)) ? 220 : edgeAt(x, z) <= 0.02 ? 34 : 0),   // fuera de la isla se hunde bajo el abismo; donde hay roca el suelo de colisión es la propia roca del modelo (el terreno dibujado no asoma)
       tick: fx.tick,
+      climbLimit: true,                                           // a pie no se sube por paredes casi verticales de roca (player.js)
+      airLimit: 165,                                              // la nave puede salir sobre el mar morado más allá del borde habitual del mapa (vehicles.js)
       customPlan: true,                                           // (nuevos3d.js: la nave y el huevo ya están colocados aquí)
       vehicles, medals, eggPad: { x: MESA.x, z: MESA.z, top: MESA.y, hw: MESA.flat },
       rubbleSites: [[-40, -34], [-20, -24], [-56, 6], [20, -44], [26, 6], [-24, 40], [0, 50], [60, 30], [-30, 8], [44, -24]],

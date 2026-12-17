@@ -261,6 +261,8 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   W.candidates = sc.cands;
   W.bodyCandidates = () => bodies.filter((b) => b.rescue != null && b.hx).map((b) => ({ body: b, ly: b.rescue, type: 'vehicle', zone: 'vehículos', x: b.x0, z: b.z0, y: b.restY + b.rescue }));
   W.noSpawn = sc.noSpawn || null;
+  W.climbLimit = !!sc.climbLimit;      // mundos con paredes de roca como terreno: a pie no se sube por laderas casi verticales
+  W.airLimit = sc.airLimit || 0;       // límite del mapa para las naves (0 = el habitual)
 
   /* ---------- obstáculos rompibles ---------- */
   const obsGroup = new THREE.Group();
