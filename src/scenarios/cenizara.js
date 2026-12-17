@@ -228,7 +228,10 @@ export function build(K, { scene }) {
     || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1 + pad || CRATERS.some((c) => Math.hypot(x - c.x, z - c.z) < 2.6 + pad) || volcR(x, z) < VOLC.crater + 1 + pad
     || PUDDLES.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + 0.8 + pad);
   // zona despejada de árboles junto a los ríos de lava (que se vea bien la aparición del monstruo): hasta ~16 m del cauce; más lejos se conservan
-  const TREE_CLEAR = 9, treeClear = (x, z) => lavaNear(x, z, TREE_CLEAR);
+  const TREE_CLEAR = 9;
+  // árboles en las paredes y laderas: el suelo cambia más de 1,1 m a su alrededor (quedaban colgados del borde, con las raíces al aire)
+  const onWall = (x, z) => { const g = G(x, z); for (const [dx, dz] of [[4.5, 0], [-4.5, 0], [0, 4.5], [0, -4.5], [3.2, 3.2], [-3.2, -3.2], [3.2, -3.2], [-3.2, 3.2]]) if (Math.abs(G(x + dx, z + dz) - g) > 1.1) return true; return false; };
+  const treeClear = (x, z) => lavaNear(x, z, TREE_CLEAR) || onWall(x, z);
   const free = (x, z, w = 2, d = 2, y = null) => {
     const g = y ?? G(x, z);
     return !K.solids.some((so) => so.x0 < x + w / 2 && so.x1 > x - w / 2 && so.z0 < z + d / 2 && so.z1 > z - d / 2 && so.y1 > g + 0.3 && so.y0 < g + 2.5);
@@ -250,7 +253,7 @@ export function build(K, { scene }) {
   // modelos 3D nuevos del escenario devastado (con su propio generador aleatorio: el resto del mapa no se mueve)
   const fx = createCenizaraFX({ K, scene, extra, seed: 9091 });
   // árbol quemado en lugar del árbol muerto sencillo (consume los mismos números aleatorios que K.tree)
-  const deadTree = (x, z, s) => { rng.range(0, 6.283); rng.range(0.85, 1.12); if (!nearNew(x, z, 8) && !inStartView(x, z) && !treeClear(x, z)) fx.tree(x, z, s); };
+  const deadTree = (x, z, s) => { rng.range(0, 6.283); rng.range(0.85, 1.12); if (!nearNew(x, z, 8) && !inStartView(x, z) && !lavaNear(x, z, TREE_CLEAR)) fx.tree(x, z, s); };
   const rock = (x, z, s, c) => { if (nearNew(x, z, 8)) { for (let i = 0; i < 4; i++) rng.next(); return; } K.rock(x, z, s, c); };
   // ejecuta un trozo del diseño anterior sin dibujar nada (para consumir los mismos números aleatorios)
   const dry = (fn) => {
@@ -531,13 +534,9 @@ export function build(K, { scene }) {
     for (let x = -50; x <= 90; x += 14) {
       const z = zs - 3.6;
       if (lavaNear(x, z) || Math.abs(x) < 4) continue;
-      if (rng.chance(0.45)) {
-        K.cyl(x, CITY_Y, z, 0.1, 4.2, 0x2a2a2a);
-        K.box(x, CITY_Y + 4.2, z + 0.4, 0.3, 0.16, 1.0, rng.chance(0.4) ? 0xffd080 : 0x3a3a3a, { key: rng.chance(0.4) ? 'glow' : 'flat', solid: false });
-      } else {
-        K.cyl(x, CITY_Y, z, 0.12, rr(0.5, 1.2), 0x2a2a2a);
-        K.box(x + 2, CITY_Y + 0.12, z + rr(-0.6, 0.6), 4.0, 0.16, 0.16, 0x2a2a2a, { solid: false, ry: rr(-0.4, 0.4) });
-      }
+      // (las farolas —postes negros con la luz naranja, en pie o caídas— se retiraron a petición; se gastan las mismas tiradas aleatorias)
+      if (rng.chance(0.45)) { rng.chance(0.4); rng.chance(0.4); }
+      else { rr(0.5, 1.2); rr(-0.6, 0.6); rr(-0.4, 0.4); }
     }
     for (let i = 0; i < 4; i++) { const x = -48 + i * 34 + rr(-4, 4), z = zs + rr(-1.5, 1.5); cand('street', x, G(x, z), z, { zone: 'calles de Cenizara', type: 'street' }); }
     for (let x = -44; x <= 90; x += 11) if (Math.abs(x) > 4 && !lavaNear(x, zs)) coneG(x, zs + (x % 2 ? 1.5 : -1.5));
@@ -650,7 +649,7 @@ export function build(K, { scene }) {
     }
     if (s >= 1) K.solid(x - 1.1 * s, x + 1.1 * s, (y ?? G(x, z)) - 1, (y ?? G(x, z)) + 1.6 * s, z - 1.1 * s, z + 1.1 * s, 'rock');
   };
-  const tree = (x, z, h = 7) => { if (prop('arbolava', h, x, G(x, z) - 0.1, z, rr(0, 6.3))) K.solid(x - 0.5, x + 0.5, G(x, z) - 1, G(x, z) + 4, z - 0.5, z + 0.5, 'tree'); };
+  const tree = (x, z, h = 7) => { const ry = rr(0, 6.3); if (!onWall(x, z) && prop('arbolava', h, x, G(x, z) - 0.1, z, ry)) K.solid(x - 0.5, x + 0.5, G(x, z) - 1, G(x, z) + 4, z - 0.5, z + 0.5, 'tree'); };
   for (const c of CRATERS) {
     ghost(() => { for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, x = c.x + Math.cos(a) * 3.6, z = c.z + Math.sin(a) * 3.6; K.ico(x, G(x, z) + 0.3, z, rr(0.7, 1.2), rr(0.6, 1), rr(0.7, 1.2), 0x2a2220); } });
     extra.fumaroles.push([c.x, T1Y - 0.4, c.z, 0x4a4442]);

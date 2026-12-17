@@ -64,7 +64,7 @@ const WHEELSETS = {
 const TYPES = {
   car: {
     kind: 'car', wheelset: 'dakar',
-    label: 'coche Dakar', icon: '🚙', model: 'coche_dakar_cuerpo', len: 4.4,
+    label: 'coche Dakar', icon: '🚙', model: 'coche_dakar_cuerpo', len: 4.4, hideRider: true,
     maxF: 23, maxR: 8, accel: 10.5, brake: 17, roll: 1.6, grip: 7.5, gripHB: 1.6, steer: 0.62,
     seat: [0, 0.342, 0.255],    // asiento: fracciones de (ancho, alto, largo) del modelo desde su centro en planta y sus pies
     // asiento baquet reclinado de coche de rally: el héroe va dentro de la cabina (cristales tintados), con las piernas
@@ -75,7 +75,7 @@ const TYPES = {
   },
   cyber: {
     kind: 'car', wheelset: 'cyber',
-    label: 'coche futurista', icon: '🚘', model: 'coche_futurista_cuerpo', len: 4.6,
+    label: 'coche futurista', icon: '🚘', model: 'coche_futurista_cuerpo', len: 4.6, hideRider: true,
     maxF: 28, maxR: 9, accel: 12.5, brake: 19, roll: 1.4, grip: 9.5, gripHB: 2.2, steer: 0.66,
     seat: [0, 0.62, 0.166],
     recline: -0.5, pose: { thigh: -1.05, shin: 0.85, spread: 0.1, arm: -1.0, fore: -0.4 },
@@ -95,7 +95,7 @@ const TYPES = {
   },
   plane: {
     kind: 'plane',
-    label: 'avioneta', icon: '✈️', model: 'avioneta', len: 6.2,
+    label: 'avioneta', icon: '✈️', model: 'avioneta', len: 6.2, hideRider: true,
     maxF: 34, maxR: 0, accel: 7.5, brake: 12, roll: 2.4, steer: 0.55, takeoff: 14, ceil: 62, climb: 10,
     seat: [0, 0.704, 0.108],
     recline: -0.15, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5, tail: -0.9 },
@@ -828,7 +828,7 @@ export class Vehicles {
     ch.yaw = v.yaw + Math.PI;
     this.riderModel = null;
     this.mountT = 0; this.mountFrom = p.pos.clone(); this.mountYaw = p.facing || 0; this.dismount = null;   // subida: salto corto desde el suelo hasta el asiento
-    if (v.T.hideRider && p.model && p.model.root) p.model.root.visible = false;   // piloto dentro de la cabina
+    if (v.T.hideRider && v.T.kind === 'ship' && p.model && p.model.root) p.model.root.visible = false;   // piloto dentro de la cabina (en coches y avioneta se oculta al terminar el salto de subida)
     g.fx && g.fx.dustPuff(v.pos.x, v.pos.y + 0.6, v.pos.z, 1);
   }
   // baja junto al vehículo en un sitio libre y seguro (en el agua, a tierra o a un muelle cercano si lo hay)
@@ -958,7 +958,7 @@ export class Vehicles {
       p.pos.lerpVectors(this.mountFrom, tgtV, e); p.pos.y += Math.sin(Math.PI * k) * 0.5;
       let da = v.yaw - this.mountYaw; da = Math.atan2(Math.sin(da), Math.cos(da));
       p.facing = this.mountYaw + da * e;
-    } else { p.pos.copy(tgtV); p.facing = v.yaw; }
+    } else { p.pos.copy(tgtV); p.facing = v.yaw; if (v.T.hideRider && m.root) m.root.visible = false; }   // ya dentro: el héroe no se ve (como en el zeppelin)
     p.vy = 0; p.grounded = true;
   }
   // después de la animación del héroe (player.update): postura sentada
@@ -1009,9 +1009,14 @@ export class Vehicles {
         const lever = Math.max(0.25, sh.distanceTo(B.spine.getWorldPosition(new THREE.Vector3())));
         const extra = Math.min(0.55, miss / lever);
         bt.rot(B.spine, 1, 0, 0, extra * 0.5); bt.rot(B.chest, 1, 0, 0, extra * 0.5);
+        lean += extra;
         m.root.updateMatrixWorld(true);
       }
     }
+    // cuello y cabeza: se levantan para compensar la inclinación del torso (la cara mira al frente, no al depósito)
+    if (B.neck) bt.rot(B.neck, 1, 0, 0, -(lean * 0.5 + 0.05));
+    if (B.head) bt.rot(B.head, 1, 0, 0, -(lean * 0.55 + 0.08));
+    m.root.updateMatrixWorld(true);
     // 2) piernas: pies en los estribos, rodillas hacia delante y afuera
     for (const s of [1, -1]) {
       const L = s > 0 ? 'L' : 'R';
