@@ -2,6 +2,19 @@
 // catástrofe y recompensa. `color`: color oficial del mundo (selección, indicadores); `d`: dificultad del escenario
 // (la que tenía en la campaña anterior, para no cambiar la jugabilidad). Apocalia es el mundo central.
 // people = personas que hay que rescatar (cuentan para las estrellas) · animals = animales (rescate extra) · time = segundos
+// PERSONAJES RECOMENDADOS por mundo (id de héroe): solo orientan en la selección; no bloquean a nadie
+export const RECOMMENDED = {
+  campfire: ['kairo', 'ambar', 'nilo'],
+  sandstorm: ['halley', 'voya', 'lira'],       // Bada, Voya, Dona
+  ice: ['kyra', 'voya'],
+  rockslide: ['jago', 'lira'],                 // Jaglion, Dona
+  quake: ['lira', 'jago', 'halley'],           // Dona, Jaglion, Bada
+  flood: ['nilo', 'kyra', 'ambar'],
+  fire: ['kairo', 'nilo', 'jago'],
+  hurricane: ['ambar', 'kyra'],
+  extreme: ['voya', 'kairo', 'halley'],
+};
+
 export const LEVELS = [
   {
     n: 1, id: 'campfire', scenario: 'campfire', icon: '🌲', kicker: 'MUNDO 1 · CAMP FIRE', name: 'Camp Fire', place: 'Paradise (California): pinos gigantes, el pueblo, el río y el campamento de rescate', color: '#E63946', d: 1,

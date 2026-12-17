@@ -2,7 +2,7 @@ import { abilityIcon, miniIcon, itemIcon } from './icons.js';
 import * as THREE from 'three';
 import { HEROES, ELEMENTS } from './heroes.js';
 import { makeCanvas } from './utils.js';
-import { LEVELS } from './levels.js';
+import { LEVELS, RECOMMENDED } from './levels.js';
 import { Save, BADGES } from './save.js';
 import { ITEMS, heroPowerItem } from './items.js';
 import { IS_TOUCH } from './platform.js';
@@ -665,7 +665,7 @@ export const ui = {
   markRecommended(mission) {
     [...$('hero-cards').children].forEach((c) => {
       const h = HEROES[Number(c.dataset.idx)];
-      c.classList.toggle('rec', !!mission && mission.best.includes(h.element));
+      c.classList.toggle('rec', !!mission && (RECOMMENDED[mission.id] || []).includes(h.id));
     });
     $('sel-mission').textContent = mission ? `${mission.icon} ${mission.name}` : '';
   },
