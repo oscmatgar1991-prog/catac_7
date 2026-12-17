@@ -149,22 +149,38 @@ export function build(K, { scene, mobile }) {
   /* ---------- 1. EL OJO: arcos de piedra rodeando la plataforma central ---------- */
   for (let k = 0; k < 4; k++) {
     const a = Math.PI / 4 + (k * Math.PI) / 2, x = DAIS.x + Math.cos(a) * 18, z = DAIS.z + Math.sin(a) * 18;
-    if (have('ap_puerta')) put('ap_puerta', 10, x, z, { dais: true, face: { x: DAIS.x, z: DAIS.z }, solidK: 0.6, topK: 0.9, spread: 2, tries: 6 });
-    else put('stone_ruins', 9.5, x, z, { dais: true, face: { x: DAIS.x, z: DAIS.z }, solidK: 0.6, topK: 0.9, spread: 2, tries: 6 });
+    if (have('ap_puerta')) put('ap_puerta', 10, x, z, { dais: true, face: { x: DAIS.x, z: DAIS.z }, solidK: 0.6, topK: 0.9, spread: 2, tries: 6, hide: true });   // (los arcos de piedra de la plataforma del Ojo se retiraron a petición)
+    else put('stone_ruins', 9.5, x, z, { dais: true, face: { x: DAIS.x, z: DAIS.z }, solidK: 0.6, topK: 0.9, spread: 2, tries: 6, hide: true });
   }
 
   /* ---------- 2. DISTRITO ALTO (norte): rascacielos y ruinas de la ciudad ---------- */
   const N0 = { x: -34, z: -52 };
   for (let i = 0; i < 5; i++) put('edificios', rr(24, 32), N0.x + rr(-24, 28), N0.z + rr(-16, 12), { face: { x: DAIS.x, z: DAIS.z }, faceAdd: rr(-0.5, 0.5), tries: 40, spread: 10 });
   for (let i = 0; i < 4; i++) put('edificio2', rr(16, 22), N0.x + rr(-26, 30), N0.z + rr(-16, 14), { face: { x: DAIS.x, z: DAIS.z }, faceAdd: rr(-0.4, 0.4), tries: 40, spread: 10 });
-  for (let i = 0; i < 5; i++) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(9, 12), N0.x + rr(-30, 36), N0.z + rr(-20, 16), { tries: 40, spread: 10, hide: true });   // (las ruinas de arcos de piedra se retiraron a petición)
+  // (las ruinas de arcos de piedra ya no se dibujan; su sitio sigue reservado. En el primer hueco del norte va un CASTILLO más,
+  //  del mismo modelo que el del sur: solo uno aquí y otro en el oeste, para no cargar el mundo)
+  const extraCastles = [];                               // sitios reservados para castillos extra (se resuelven tras el castillo principal)
+  for (let i = 0; i < 5; i++) {
+    const x = N0.x + rr(-30, 36), z = N0.z + rr(-20, 16);
+    if (i === 0 && have('castillo_fantasia')) { extraCastles.push({ x, z, sizes: [15, 12, 9.5] }); continue; }
+    put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(9, 12), x, z, { tries: 40, spread: 10, hide: true });
+  }   // (las ruinas de arcos de piedra se retiraron a petición)
   put('hospital', 13, -48, -16, { must: true, face: { x: -20, z: -12 }, tries: 40, spread: 8 });
   put('catedral', 27, -6, -46, { must: true, face: { x: DAIS.x, z: DAIS.z }, solidK: 0.7, tries: 40, spread: 6 });
 
   /* ---------- 3. OESTE (refugio) y SUR: ruinas bajas, castillo ---------- */
-  for (let i = 0; i < 4; i++) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(8, 11), -58 + rr(-10, 10), -2 + rr(-18, 22), { tries: 40, hide: true });
-  put('stone_ruins', 8, -52, 38, { tries: 30 });
+  for (let i = 0; i < 4; i++) {
+    const x = -58 + rr(-10, 10), z = -2 + rr(-18, 22);
+    if (i === 0 && have('castillo_fantasia')) { extraCastles.push({ x, z, sizes: [14, 11, 9] }); continue; }
+    put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', rr(8, 11), x, z, { tries: 40, hide: true });
+  }
+  put('stone_ruins', 8, -52, 38, { tries: 30, hide: true });
   put('castillo_fantasia', 22, -22, 52, { must: true, face: { x: -8, z: 14 }, tries: 40, spread: 8 });
+  // dos castillos más (mismo modelo, algo más pequeños) en el sitio de las ruinas retiradas; si no caben, ese sitio queda reservado como antes
+  for (const ec of extraCastles) {
+    const ok = ec.sizes.some((h) => put('castillo_fantasia', h, ec.x, ec.z, { face: { x: DAIS.x, z: DAIS.z }, tries: 80, spread: 22 }));
+    if (!ok) put(have('ap_ruinas') ? 'ap_ruinas' : 'casa_ruinas', 9, ec.x, ec.z, { tries: 40, spread: 10, hide: true });
+  }
   for (let i = 0; i < 3; i++) put('edificio2', rr(14, 18), rr(-20, 20), rr(52, 62), { face: { x: 0, z: 20 }, tries: 40, spread: 10 });
   put('templo', 11, 64, 4, { face: { x: DAIS.x, z: DAIS.z }, tries: 30 });
 
