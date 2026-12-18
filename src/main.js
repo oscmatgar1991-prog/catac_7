@@ -169,6 +169,7 @@ function showHero(i, burst = true) {
 /* ---------- modos ---------- */
 function enterTitle() {
   mode = 'title';
+  audio.setTrack('menu');
   worldSel.close();
   document.body.style.cursor = '';
   input.enabled = false;
@@ -230,6 +231,7 @@ if (URLQ.get('intro') !== '0') intro.showGate(); // ?intro=0 la omite
 window.__ws = worldSel; // acceso para pruebas
 function enterMissions() {
   mode = 'worlds';
+  audio.setTrack('menu');
   input.enabled = false;
   ui.hud(false);
   ui.showOverlay('inventory', false);
@@ -659,11 +661,38 @@ function setQuality(q) {
   $('btn-quality').textContent = label;
   $('btn-quality2').textContent = label;
 }
-function toggleSound() {
-  audio.setMuted(!audio.muted);
-  const label = `🔊 Sonido: ${audio.muted ? 'No' : 'Sí'}`;
+function labelSound() {
+  const label = `${audio.muted ? '🔇' : '🔊'} Sonido: ${audio.muted ? 'No' : 'Sí'}`;
   $('btn-sound').textContent = label;
   $('btn-sound2').textContent = label;
+}
+function toggleSound() {
+  audio.setMuted(!audio.muted);
+  labelSound();
+  if (!audio.muted) audio.click();
+}
+// Sonido de botones (clic y al pasar el ratón) para toda la interfaz + control de volumen
+function bindAudioUi() {
+  let lastBtn = null;
+  document.addEventListener('mouseover', (e) => {
+    const b = e.target.closest && e.target.closest('button, .btn, .hero-card, [role=button]');
+    if (b && b !== lastBtn && !b.disabled) { lastBtn = b; audio.hover(); } else if (!b) lastBtn = null;
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button, .btn');
+    if (b && !b.disabled && !b.closest('#touch')) audio.click(); // el límite de repetición evita el doble sonido si el botón ya llamaba a click()
+  }, true);
+  document.querySelectorAll('.vol-range').forEach((r) => {
+    r.value = Math.round(audio.volume * 100);
+    r.addEventListener('input', () => {
+      audio.init();
+      audio.setVolume(r.value / 100);
+      if (audio.muted && r.value > 0) { audio.setMuted(false); labelSound(); }
+      document.querySelectorAll('.vol-range').forEach((o) => { o.value = r.value; });
+    });
+    r.addEventListener('change', () => audio.click());
+  });
+  labelSound();
 }
 
 // Voces y subtítulos (src/voces/director.js), desde la pausa
@@ -700,6 +729,7 @@ function armMusic() {
 
 function bindUi() {
   armMusic();
+  bindAudioUi();
   setQuality(quality);
   initTitleVideo(); // vídeo de fondo del título (se reproduce solo mientras el título está a la vista)
   $('btn-intro').onclick = () => { audio.stopMusic?.(); intro.play(); };

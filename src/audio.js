@@ -7,9 +7,16 @@ let musicGain = null;
 let musicBuf = null;
 let musicSrc = null;
 let musicLoading = false;
-const MUSIC_URL = '/audio/melodia.mp3';
+// Pistas de música: menú (sounds/music/menu.mp3) y partida (melodía original del juego, /audio/melodia.mp3)
+const TRACKS = { menu: { url: '/sounds/music/menu.mp3', vol: 0.5 }, game: { url: '/audio/melodia.mp3', vol: 0.6 } };
+let track = 'menu';
+const trackBuf = {};
+let musicVolScale = 1;
+let masterVol = 0.7; // volumen general 0..1 (se guarda en el navegador)
+try { const v = parseFloat(localStorage.getItem('catac_vol')); if (v >= 0 && v <= 1) masterVol = v; } catch (e) { /* sin almacenamiento */ }
+try { muted = localStorage.getItem('catac_mute') === '1'; } catch (e) { /* sin almacenamiento */ }
 let hablando = 0; // frases sonando ahora mismo
-const MUSIC_VOL = 0.6; // única fuente de sonido
+const mv = () => TRACKS[track].vol; // volumen de la pista actual
 
 // Crea el contexto y el volumen maestro (idempotente). Se llama desde un gesto del usuario.
 function ensureCtx() {
@@ -23,7 +30,7 @@ function ensureCtx() {
     return false;
   }
   master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.7;
+  master.gain.value = muted ? 0 : masterVol;
   master.connect(ctx.destination);
   musicGain = ctx.createGain();
   musicGain.gain.value = 0;
@@ -66,6 +73,59 @@ function osc({ f0 = 440, f1 = f0, dur = 0.4, type = 'sine', vol = 0.2, attack = 
   const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+
+/* ---------- EFECTOS CON ARCHIVOS (carpeta public/sounds, licencia CC0 — ver public/sounds/CREDITOS.txt) ----------
+   Se cargan una sola vez (descarga en segundo plano tras el primer gesto), se reproducen con un nodo de ganancia propio y
+   tienen: tiempo mínimo entre repeticiones (gap) y máximo de copias a la vez (max), para no saturar ni ralentizar el juego.
+   Si un archivo falta, ese sonido simplemente no suena (el juego sigue igual). */
+const SAMPLES = {
+  click:       { url: 'ui/click.mp3',          vol: 0.7,  max: 3, gap: 0.04 },
+  hover:       { url: 'ui/hover.mp3',          vol: 0.35, max: 2, gap: 0.06 },
+  jump:        { url: 'player/jump.mp3',       vol: 0.5,  max: 2, gap: 0.12 },
+  land:        { url: 'player/land.mp3',       vol: 0.6,  max: 2, gap: 0.12 },
+  step1:       { url: 'player/step1.mp3',      vol: 0.35, max: 2, gap: 0.1 },
+  step2:       { url: 'player/step2.mp3',      vol: 0.35, max: 2, gap: 0.1 },
+  hit:         { url: 'combat/hit.mp3',        vol: 0.7,  max: 3, gap: 0.08 },
+  explosion:   { url: 'combat/explosion.mp3',  vol: 0.7,  max: 2, gap: 0.25 },
+  victory:     { url: 'reward/victory.mp3',    vol: 0.8,  max: 1, gap: 1 },
+  defeat:      { url: 'reward/defeat.mp3',     vol: 0.8,  max: 1, gap: 1 },
+  coin:        { url: 'reward/coin.mp3',       vol: 0.6,  max: 3, gap: 0.05 },
+  reward:      { url: 'reward/reward.mp3',     vol: 0.7,  max: 2, gap: 0.15 },
+  achievement: { url: 'reward/achievement.mp3', vol: 0.7, max: 1, gap: 0.6 },
+  power:       { url: 'power/power.mp3',       vol: 0.6,  max: 2, gap: 0.15 },
+};
+const sampleBuf = {};
+let sampleGain = null;
+let samplesLoading = false;
+const live = {}; // copias sonando por sonido
+const lastT = {}; // último instante de cada sonido
+function loadSamples() {
+  if (samplesLoading || !ensureCtx()) return;
+  samplesLoading = true;
+  const names = Object.keys(SAMPLES);
+  let i = 0;
+  const next = () => { // de uno en uno: no compite con la carga del juego
+    if (i >= names.length) return;
+    const n = names[i++];
+    fetch('/sounds/' + SAMPLES[n].url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then((ab) => ctx.decodeAudioData(ab)).then((b) => { sampleBuf[n] = b; })
+      .catch(() => { /* archivo ausente o no descodificable: sin ese sonido */ }).then(next);
+  };
+  next();
+}
+function playSample(name, vol = 1, rate = 1) {
+  const d = SAMPLES[name], b = sampleBuf[name];
+  if (muted || !d || !b || !ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime;
+  if (t - (lastT[name] || -9) < d.gap || (live[name] || 0) >= d.max) return;
+  lastT[name] = t; live[name] = (live[name] || 0) + 1;
+  if (!sampleGain) { sampleGain = ctx.createGain(); sampleGain.gain.value = 1; sampleGain.connect(master); }
+  const src = ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = d.vol * vol;
+  src.connect(g); g.connect(sampleGain);
+  src.onended = () => { live[name]--; g.disconnect(); };
+  src.start();
 }
 let blobN = 0;
 const SFX = {
@@ -142,6 +202,8 @@ const VOZ = {
   animo: () => { bl(740, 0.08, 0.1); bl(990, 0.08, 0.1, 0.09); bl(1480, 0.14, 0.11, 0.18, 1.1); },
   burbuja: () => { osc({ f0: 300, f1: 1100, dur: 0.1, type: 'sine', vol: 0.1, attack: 0.004 }); },
 };
+// efectos sintetizados del juego que además suenan con una muestra: nombre -> [muestra, volumen]
+const SAMPLE_OF = { boom: ['explosion', 0.9], blast: ['explosion', 0.8], eruption: ['explosion', 0.6], snap: ['hit', 0.8], crack: ['hit', 0.8], stick: ['hit', 0.6], land: ['land', 0.8], shimmer: ['power', 0.7], chime: ['reward', 0.8], warp: ['power', 0.6] };
 const VOZ_BASE = [740, 820, 900, 980, 1060, 1150, 880, 960, 1040];
 
 export const Audio3D = {
@@ -153,8 +215,8 @@ export const Audio3D = {
     src.buffer = buffer; g.gain.value = vol * 1.3;
     src.connect(g); g.connect(master);
     hablando++;
-    if (musicSrc) musicGain.gain.setTargetAtTime(MUSIC_VOL * 0.3, ctx.currentTime, 0.12);
-    src.onended = () => { hablando--; if (!hablando && musicSrc) musicGain.gain.setTargetAtTime(MUSIC_VOL, ctx.currentTime, 0.5); g.disconnect(); };
+    if (musicSrc) musicGain.gain.setTargetAtTime(mv() * 0.3, ctx.currentTime, 0.12);
+    src.onended = () => { hablando--; if (!hablando && musicSrc) musicGain.gain.setTargetAtTime(mv(), ctx.currentTime, 0.5); g.disconnect(); };
     src.start();
     return src;
   },
@@ -168,30 +230,67 @@ export const Audio3D = {
     } catch (e) { /* sin audio */ }
   },
   // sonido de un poder especial (ver SFX)
-  sfx(name) { try { if (name === 'blob' && this.onBlob) this.onBlob(); if (!muted && SFX[name]) SFX[name](); } catch (e) { /* sin audio */ } },
+  sfx(name) {
+    try {
+      if (name === 'blob' && this.onBlob) this.onBlob();
+      if (name === 'blob') playSample('coin', 1, 0.9 + (blobN % 5) * 0.07);
+      else if (SAMPLE_OF[name]) playSample(...SAMPLE_OF[name]);
+      if (!muted && SFX[name]) SFX[name]();
+    } catch (e) { /* sin audio */ }
+  },
   // Melodía de fondo en bucle (intro y todos los niveles). Idempotente: se puede llamar en cada gesto.
+  // Música en bucle. Pista 'menu' (menús) o 'game' (partida); setTrack cambia con fundido cruzado
   startMusic() {
-    if (!ensureCtx() || musicSrc || musicLoading) return;
+    if (!ensureCtx()) return;
+    loadSamples();
+    if (musicSrc || musicLoading) return;
+    const want = track;
     const play = () => {
-      if (musicSrc) return;
+      if (musicSrc || want !== track) return;
       musicSrc = ctx.createBufferSource();
-      musicSrc.buffer = musicBuf;
+      musicSrc.buffer = trackBuf[want];
       musicSrc.loop = true;
       musicSrc.connect(musicGain);
       musicSrc.start();
-      musicGain.gain.setTargetAtTime(MUSIC_VOL, ctx.currentTime, 1.2); // entrada suave
+      musicGain.gain.setTargetAtTime(mv(), ctx.currentTime, 1.2); // entrada suave
     };
-    if (musicBuf) return play();
+    if (trackBuf[want]) return play();
     musicLoading = true;
-    fetch(MUSIC_URL)
+    fetch(TRACKS[want].url)
       .then((r) => r.arrayBuffer())
       .then((ab) => ctx.decodeAudioData(ab))
-      .then((buf) => { musicBuf = buf; musicLoading = false; play(); })
+      .then((buf) => { trackBuf[want] = buf; musicLoading = false; if (want !== track) this.startMusic(); else play(); })
       .catch((e) => { musicLoading = false; console.warn('[música]', e); });
   },
+  setTrack(name) {
+    if (!TRACKS[name] || name === track) return;
+    track = name;
+    if (!musicSrc) return; // si aún no suena nada, startMusic usará la nueva pista
+    const old = musicSrc; musicSrc = null;
+    if (musicGain) musicGain.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
+    setTimeout(() => { try { old.stop(); } catch (e) { /* */ } old.disconnect(); this.startMusic(); }, 700);
+  },
+  get track() { return track; },
+  // Volumen general 0..1 (guardado) y silencio
+  setVolume(v) {
+    masterVol = Math.max(0, Math.min(1, v));
+    try { localStorage.setItem('catac_vol', String(masterVol)); } catch (e) { /* */ }
+    if (master) master.gain.setTargetAtTime(muted ? 0 : masterVol, ctx.currentTime, 0.03);
+  },
+  get volume() { return masterVol; },
+  // efectos con archivo
+  hover() { playSample('hover'); },
+  jump() { playSample('jump', 1, 0.95 + Math.random() * 0.1); },
+  land(speed = 8) { playSample('land', Math.min(1, 0.4 + speed / 18), 0.95 + Math.random() * 0.1); },
+  step(n = 0) { playSample(n % 2 ? 'step1' : 'step2', 0.8 + Math.random() * 0.4, 0.9 + Math.random() * 0.2); },
+  victory() { playSample('victory'); },
+  defeat() { playSample('defeat'); },
+  coin() { playSample('coin', 1, 0.95 + Math.random() * 0.1); },
+  reward() { playSample('reward'); },
+  achievement() { playSample('achievement'); },
   // Detiene la melodía (por ejemplo, para ver la intro cinematográfica); startMusic la vuelve a poner
   // música de fondo: baja casi a cero (derrota) o vuelve a su volumen
-  duck(on) { try { if (ctx && musicGain && musicSrc) musicGain.gain.setTargetAtTime(on ? MUSIC_VOL * 0.05 : MUSIC_VOL, ctx.currentTime, on ? 0.15 : 0.6); } catch (e) { /* sin audio */ } },
+  duck(on) { try { if (ctx && musicGain && musicSrc) musicGain.gain.setTargetAtTime(on ? mv() * 0.05 : mv(), ctx.currentTime, on ? 0.15 : 0.6); } catch (e) { /* sin audio */ } },
   // HELICÓPTERO (bucle continuo mientras se pilota): golpeteo grave del rotor (ruido filtrado modulado a ~13 Hz) + zumbido de turbina.
   // power 0..1 = régimen del rotor (0 apaga el sonido); water 0..1 = chorro de agua (siseo agudo). Se llama cada fotograma.
   heli(power, water = 0) {
@@ -255,7 +354,8 @@ export const Audio3D = {
   },
   setMuted(m) {
     muted = m;
-    if (master) master.gain.value = m ? 0 : 0.7;
+    try { localStorage.setItem('catac_mute', m ? '1' : '0'); } catch (e) { /* */ }
+    if (master) master.gain.value = m ? 0 : masterVol;
   },
   get muted() {
     return muted;
@@ -269,7 +369,12 @@ export const Audio3D = {
   // Efectos de sonido eliminados: solo suena la melodía. Se conservan las funciones (las llama el juego)
   // como no-ops para no tocar el resto del código; para devolver un efecto basta con reimplementar tone/noiseBurst.
   tone() {},
-  noiseBurst() {},
+  // golpes y explosiones: los estampidos fuertes de todo el juego usan las muestras (con límite de repetición)
+  noiseBurst(dur = 0.3, freq = 200, vol = 0.3, type = 'lowpass') {
+    if (type !== 'lowpass' || vol < 0.3) return;
+    if (vol >= 0.5 && dur >= 0.45) playSample('explosion', Math.min(1, vol + 0.2), 0.9 + Math.random() * 0.2);
+    else playSample('hit', Math.min(1, vol + 0.3), 0.9 + Math.random() * 0.2);
+  },
   thunder() {},
   rumble() {
     this.noiseBurst(2.5, 140, 0.6, 'lowpass');
@@ -280,20 +385,10 @@ export const Audio3D = {
   whoosh() {
     this.noiseBurst(0.35, 1800, 0.18, 'bandpass');
   },
-  click() {
-    this.tone(660, 0.07, 'triangle', 0.12);
-  },
-  found() {
-    this.tone(523, 0.12, 'triangle', 0.18);
-    this.tone(784, 0.18, 'triangle', 0.18, 0, 0.11);
-  },
-  pick() {
-    this.tone(392, 0.12, 'sine', 0.2);
-    this.tone(587, 0.2, 'sine', 0.2, 0, 0.1);
-  },
-  success() {
-    [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.2, 0, i * 0.1));
-  },
+  click() { playSample('click'); },
+  found() { playSample('coin'); },
+  pick() { playSample('reward'); },
+  success() { playSample('reward'); },
   alert() {
     for (let i = 0; i < 3; i++) this.tone(440, 0.22, 'sawtooth', 0.14, -120, i * 0.3);
   },
@@ -302,6 +397,7 @@ export const Audio3D = {
     else if (type === 'pillar') this.noiseBurst(0.6, 220, 0.6, 'lowpass');
     else if (type === 'surf') this.tone(300, 0.5, 'sine', 0.14, 500);
     else this.tone(220, 0.45, 'sawtooth', 0.12, 600);
+    playSample('power');
     this.whoosh();
   },
   tip() {

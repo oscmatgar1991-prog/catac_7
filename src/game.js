@@ -823,6 +823,7 @@ export class Game {
     ui.setGaugeMode(level.scenario === 'flood' ? null : level);
     ui.setPower(0);
     ui.showScreen(null);
+    audio.setTrack('game'); // música de la partida
     ui.hud(true);
     ui.minimap.init(world);
     // APARICIÓN EN EL PORTAL DE RESCATE (todos los mapas): el héroe sale de la puerta del portal y queda delante
@@ -859,6 +860,17 @@ export class Game {
   }
 
   /* ---------- eventos del jugador ---------- */
+  // Pasos: uno cada cierta distancia recorrida a pie (no al nadar, volar ni en el aire)
+  footsteps(dt) {
+    const p = this.player, now = p.pos;
+    if (!this._stepPos) { this._stepPos = { x: now.x, z: now.z }; this._stepD = 0; this._stepN = 0; }
+    const d = Math.hypot(now.x - this._stepPos.x, now.z - this._stepPos.z);
+    this._stepPos.x = now.x; this._stepPos.z = now.z;
+    if (d > 3 || !p.grounded || p.swimming || p.fly || p.locked || this.state !== 'playing' || dt <= 0) { this._stepD = 0; return; }
+    this._stepD += d;
+    if (this._stepD >= 2.0) { this._stepD = 0; audio.step(this._stepN++); }
+  }
+
   handlePlayerEvents() {
     const { player, fx, world } = this;
     for (const ev of player.events) {
@@ -866,6 +878,7 @@ export class Game {
       switch (ev.type) {
         case 'jump':
           audio.tone(300, 0.12, 'triangle', 0.08, 200);
+          if (!ev.water) audio.jump();
           if (ev.water) { fx.splash(p.x, world.waterY, p.z, 10, 0.8); audio.splash(); }
           break;
         case 'swimIn': case 'swimOut':
@@ -877,7 +890,7 @@ export class Game {
             fx.splash(p.x, world.waterY, p.z, 16, Math.min(1.6, ev.speed / 10));
             world.ripples.spawn(p.x, world.waterY + 0.03, p.z, 2.2, 1.1);
             audio.splash();
-          } else for (let i = 0; i < 5; i++) fx.dustPuff(p.x, p.y, p.z, 0.8);
+          } else { for (let i = 0; i < 5; i++) fx.dustPuff(p.x, p.y, p.z, 0.8); audio.land(ev.speed); }
           if (ev.speed > 15) this.chase.shake(0.12);
           break;
         case 'mantle':
@@ -2049,6 +2062,7 @@ export class Game {
     this.weapons.update(dtg); // después de animar al héroe: el arma sigue al hueso de la mano
     this.bubbles.update(dtg); // las burbujas de los rescatados siguen al héroe (después de que se mueva)
     this.handlePlayerEvents();
+    this.footsteps(dtg);
     player.events.length = 0;
     if (this.hazards && !this.arena.active && (this.state === 'playing' || this.state === 'ending')) this.hazards.update(envDt, this.t);
     if (this.levelRt && this.state === 'playing' && !this.boss) { if (!this.guard) this.guard = new EggGuard(this); this.guard.update(dt); }
@@ -2552,7 +2566,7 @@ export class Game {
     ui.clearEdges();
     ui.tips.el.classList.remove('show');
     if (kind === 'void') { audio.duck(true); audio.sfx('vacio'); ui.voidFallStart(); return; }
-    audio.success();
+    if (success) audio.victory(); else audio.defeat();
     if (success) {
       const bonus = Math.round(Math.max(0, this.missionTime - this.t)) * 2;
       this.score += bonus;

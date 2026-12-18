@@ -1,0 +1,25 @@
+SONIDOS DE CATAC 7 - Créditos y licencias
+=========================================
+Todos los archivos de esta carpeta vienen de Freesound.org con licencia Creative Commons 0 (CC0 / dominio público):
+se pueden usar en el juego, también comercialmente, sin obligación de dar crédito. Se listan igualmente por cortesía.
+
+Cómo cambiar un sonido: sustituye el archivo por otro con el MISMO nombre (mp3, también sirve renombrar la ruta en SAMPLES de src/audio.js).
+Música del menú: sounds/music/menu.mp3. Música de la partida: public/audio/melodia.mp3 (original del juego).
+
+- ui/click.mp3 | «SFX UI Button Click» de suntemple | CC0 | https://freesound.org/people/suntemple/sounds/253168/
+- ui/hover.mp3 | «Futuristic HUD Hover Tick - Clean Minimal» de oddwaveaudio | CC0 | https://freesound.org/people/oddwaveaudio/sounds/886114/
+- player/jump.mp3 | «Public Domain Jump Sound» de qubodup | CC0 | https://freesound.org/people/qubodup/sounds/331381/
+- player/land.mp3 | «Landing_Stone_2.wav» de KieranKeegan | CC0 | https://freesound.org/people/KieranKeegan/sounds/422754/
+- player/step1.mp3 | «Footstep_Grass_5.wav» de GiocoSound | CC0 | https://freesound.org/people/GiocoSound/sounds/421135/
+- player/step2.mp3 | «Grassy Footstep 4» de OwlStorm | CC0 | https://freesound.org/people/OwlStorm/sounds/151235/
+- combat/hit.mp3 | «Punch Hit 1.wav» de joe_anderson22 | CC0 | https://freesound.org/people/joe_anderson22/sounds/439747/
+- combat/explosion.mp3 | «large explosion 1» de V-ktor | CC0 | https://freesound.org/people/V-ktor/sounds/482993/
+- music/menu.mp3 | «menu.wav» de wi-photos | CC0 | https://freesound.org/people/wi-photos/sounds/480932/
+- reward/victory.mp3 | «Success Fanfare Trumpets.mp3» de FunWithSound | CC0 | https://freesound.org/people/FunWithSound/sounds/456966/
+- reward/defeat.mp3 | «Game Over Again.mp3» de Baltiyar13 | CC0 | https://freesound.org/people/Baltiyar13/sounds/564046/
+- reward/coin.mp3 | «Coin Pickup Sound V 0.2» de Davidsraba | CC0 | https://freesound.org/people/Davidsraba/sounds/347174/
+- reward/reward.mp3 | «Bonus Points – Success Reward SFX - 01» de boynet | CC0 | https://freesound.org/people/boynet/sounds/881295/
+- reward/achievement.mp3 | «Achievement Unlocked» de Qvantor | CC0 | https://freesound.org/people/Qvantor/sounds/878604/
+- power/power.mp3 | «rpgPowerup.wav» de colorsCrimsonTears | CC0 | https://freesound.org/people/colorsCrimsonTears/sounds/577965/
+
+Pendientes de conseguir (opcional): sonidos de paso distintos por superficie (arena, agua, nieve) y una música de partida adicional por mundo.

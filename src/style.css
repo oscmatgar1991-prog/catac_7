@@ -1592,3 +1592,9 @@ body:has(#touch.driving) .weaponchip { display: none; }
 }
 @media (orientation: portrait) and (max-width: 720px) { .hud-top { top: 112px; } .cf-hud { top: 160px; } }
 @media (orientation: portrait) and (max-width: 720px) { .tip { top: 198px; } }
+
+/* Control de volumen (título y pausa) */
+.vol-ctl { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff; font-size: 14px; }
+.vol-range { -webkit-appearance: none; appearance: none; width: 110px; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.28); outline: none; cursor: pointer; touch-action: none; }
+.vol-range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #ffa63a; border: 2px solid #fff; }
+.vol-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #ffa63a; border: 2px solid #fff; }
