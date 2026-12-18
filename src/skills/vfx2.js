@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { terrainH } from '../terrain.js';
+import { GroundSwirl } from './swirl.js';
 
 // EFECTOS VISUALES DE LOS PODERES ESPECIALES (segunda capa, junto a skills/vfx.js).
 // Solo mallas, sombreadores y ambiente: la lógica de juego vive en skills/powers.js.
@@ -638,10 +639,13 @@ export class Vfx2 {
     own(g);
     g.position.set(x, y0, z);
     this.scene.add(g);
+    // REMOLINO de arena sobre el disco (tres tonos: ocre oscuro, dorado, amarillo claro) con granos que giran hacia el centro
+    const sw = new GroundSwirl(this.scene, x, z, { r: r * 0.98, colors: [0x7a4a14, 0xe2a52e, 0xfff0a0], flow: -1, spin: 1, arms: 3, shape: 'dot', n: 90, rise: 0.45, strength: 0.9, hf });
+    let swT = 0;
     const h = {
       group: g, x, z, r,
-      setPhase: (a, grow, t) => { mat.uniforms.uA.value = a; mat.uniforms.uG.value = Math.max(0.001, grow); mat.uniforms.uT.value = t; veil.scale.set(Math.max(0.01, grow), 0.6 + 0.4 * a, Math.max(0.01, grow)); veil.rotation.y = -t * 0.9; },
-      kill: () => { if (!g.parent) return; g.parent.remove(g); geo.dispose(); mat.dispose(); veil.geometry.dispose(); veilMat.dispose(); },
+      setPhase: (a, grow, t) => { sw.update(Math.max(0, t - swT), a, grow); swT = t; mat.uniforms.uA.value = a; mat.uniforms.uG.value = Math.max(0.001, grow); mat.uniforms.uT.value = t; veil.scale.set(Math.max(0.01, grow), 0.6 + 0.4 * a, Math.max(0.01, grow)); veil.rotation.y = -t * 0.9; },
+      kill: () => { sw.dispose(); if (!g.parent) return; g.parent.remove(g); geo.dispose(); mat.dispose(); veil.geometry.dispose(); veilMat.dispose(); },
     };
     return h;
   }

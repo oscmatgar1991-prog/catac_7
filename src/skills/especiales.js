@@ -7,6 +7,7 @@ import { GEOS, COLORS } from '../characters/kyratails.js';
 import { V, ease, clamp, lerp } from './base.js';
 import { Skill } from './base.js';
 import { LeafStorm } from './magicfx.js';
+import { GroundSwirl } from './swirl.js';
 import { glowSprite } from '../blobfx.js';
 import { BUTTON_TIMES } from './config.js';
 import { Audio3D as audio } from '../audio.js';
@@ -925,6 +926,9 @@ export class LeafWardSkill extends Skill {
       return { pivot, ring, mat: rm, dir };
     });
     this.dome = dome; this.rings = rings; this.domeT = 0;
+    // REMOLINO DE HOJAS EN EL SUELO: brazos en espiral rojos, naranjas y dorados con hojas que giran hacia ella
+    this.swirl = new GroundSwirl(scene, p.pos.x, p.pos.z, { r: this.def.radius * 1.25, colors: [0x7a2410, 0xe8661a, 0xffd25a], flow: -1, spin: 1, arms: 3, shape: 'leaf', n: 70, rise: 0.9, strength: 0.9 });
+    this.track({ kill: () => this.swirl.dispose() });
     this.track({ kill: () => {
       storm.dispose(); scene.remove(wall, dome.mesh); dome.dispose();
       for (const R of rings) { scene.remove(R.pivot); R.mat.dispose(); R.ring.dispose(); }
@@ -954,6 +958,7 @@ export class LeafWardSkill extends Skill {
     const comp = clamp(this.hard / 0.3, 0, 1);
     this.storm.update(dt, c, { r: r * (1 - 0.12 * comp), h: h * (1 - 0.1 * comp), k: k * (1 - 0.35 * comp) });
     for (const m of this.storm.cores) m.material.opacity *= 0.45; // el embudo, tenue: Kyra se sigue viendo
+    this.swirl.moveTo(p.pos.x, p.pos.z); this.swirl.update(dt, clamp(k * 1.3, 0, 1), clamp(r / this.def.radius, 0.2, 1.3));
     const U = this.dome.uni, grow = 1 + sube * 0.18;
     U.uT.value += dt; U.uA.value = k; U.uHit.value = Math.min(1, U.uHit.value + dt * 2.2);
     this.dome.mesh.position.set(c.x, c.y + p.H * 0.5, c.z);

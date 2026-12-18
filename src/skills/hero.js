@@ -27,6 +27,7 @@ import { findSwingAnchor, swingStages, SwingMixin } from './swing.js';
 import { POWER3_CLASSES } from './powers3.js';
 import { ANIMESP_CLASSES, attachNiloExtras } from './animesp.js'; // animaciones especiales de Dona, Voya y Nilo
 import { AstralRingSkill, SaturnOrbitSkill, SaturnCrownSkill, GravityRiftSkill, LegendaryRegenSkill } from './voya.js';
+import { GroundSwirl } from './swirl.js';
 import { SandStorm, WaterGate, SpringWard, puddle, takeGate, returnGate } from './fx3.js';
 import { RainbowSlideSkill } from './rainbowslide.js';
 import { RockPillarSkill } from './rockpillar.js';
@@ -682,12 +683,16 @@ class SeasonsSkill extends Skill {
     this.track({ kill: () => ward.dispose() });
     this.vfx.ring(this.at.x, null, this.at.z, { r0: 0.3, r1: s.radius * 1.15, dur: 0.6, color: 0xff9ad0, opacity: 0.7 });
     this.vfx.petals(this.at.x, this.at.y + 0.5, this.at.z, 14);
+    // REMOLINO DE PÉTALOS en el suelo (primavera): rosa, verde fresco y crema, girando hacia ella
+    this.sw = new GroundSwirl(this.g.scene, this.at.x, this.at.z, { r: s.radius * 1.05, colors: [0x2f8a3a, 0xff8ac8, 0xfff0d0], flow: -1, spin: 1, arms: 3, shape: 'leaf', n: 70, rise: 0.8, strength: 0.85, hf: (x, z) => this.p.floorY(x, z, this.at.y + 1.5) });
+    this.track({ kill: () => this.sw.dispose() });
     audio.whoosh();
     this.sfx('chime');
   }
   tickSpring(dt, k) {
     const s = this.s, at = this.at, fx = this.g.fx, gy = (x, z) => this.p.floorY(x, z, at.y + 1);
     const fade = k > 0.85 ? 1 - (k - 0.85) / 0.15 : 1;
+    if (this.sw) this.sw.update(dt, fade * Math.min(1, k * 6), Math.min(1, k * 5));
     this.ward.update(dt, { fade, groundY: gy });
     this.pose.dy = 0; // de pie, apoyada en el suelo
     // la barrera: dentro, enraizados y daño (mecánica original); empujados hacia fuera; proyectiles desviados
@@ -730,10 +735,14 @@ class SeasonsSkill extends Skill {
     this.prop(this.cone);
     this.zone = this.track(this.vfx.telegraph('disc', { x: this.at.x, z: this.at.z, r: s.radius, color: s.color, opacity: 0.25 }));
     this.zone.setProgress(1);
+    // REMOLINO DE HOJAS OTOÑALES: rojo, naranja y oro; sale despedido hacia fuera (como la fuerza del poder)
+    this.sw = new GroundSwirl(this.g.scene, this.at.x, this.at.z, { r: s.radius * 1.05, colors: [0x7a2410, 0xe8661a, 0xffd25a], flow: 1, spin: 1, arms: 3, shape: 'leaf', n: 70, rise: 0.9, strength: 0.9, hf: (x, z) => this.gy(x, z) });
+    this.track({ kill: () => this.sw.dispose() });
     audio.whoosh();
   }
   tickAutumn(dt, k) {
     const s = this.s;
+    this.sw.update(dt, (k > 0.85 ? 1 - (k - 0.85) / 0.15 : 1) * Math.min(1, k * 6), Math.min(1, k * 5));
     this.cone.rotation.y += dt * 8;
     for (const t of this.combat.inCircle(this.at.x, this.at.z, s.radius)) {
       const { dx, dz } = this.awayFrom(t, this.at.x, this.at.z);

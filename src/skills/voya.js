@@ -4,6 +4,7 @@ import { rnd, TAU } from './attack.js';
 import { Skill, ease, lerp, clamp, V, DEG, boneWorld } from './base.js';
 import { ui } from '../ui.js';
 import { smotherFires } from './envreact.js';
+import { GroundSwirl } from './swirl.js';
 
 /* ======================================================================
    VOYA — EL LEÓN BLANCO DEL ÉTER (octavo héroe)
@@ -784,6 +785,9 @@ export class GravityRiftSkill extends Skill {
     this.well = gravityWell(this.def.radius * 1.6, (dx, dz) => this.gy(c.x + dx, c.z + dz) - gy0); this.well.m.position.set(c.x, gy0, c.z); this.prop(this.well.m);
     this.track({ kill: () => this.well.dispose() });
     this.depth = 0; this.wv = 0;
+    // REMOLINO GRAVITATORIO en el suelo: ondas y brazos violeta, azul y blanco que giran hacia el centro, con partículas de Éter
+    this.swirl = new GroundSwirl(this.g.scene, c.x, c.z, { r: this.def.radius * 1.15, colors: [0x2a1470, 0x6a4cff, 0xcfe8ff], flow: -1, spin: -1, arms: 4, shape: 'dot', n: 100, rise: 0.7, strength: 0.9, hf: (x, z) => this.gy(x, z) });
+    this.track({ kill: () => this.swirl.dispose() });
     this.halo = this.v2.shell(c, { r: 0.1, color: ETHER.violet, rim: ETHER.white, opacity: 0.6, power: 3.5, core: 0, life: 99, seg: 40 });
     this.track({ kill: () => { this.lens.kill(); this.halo.kill(); } });
     this.light = new THREE.PointLight(ETHER.blue, 0, 12, 1.6); this.light.position.copy(c); this.prop(this.light);
@@ -830,6 +834,7 @@ export class GravityRiftSkill extends Skill {
     this.depth += (depth - this.depth) * Math.min(1, dt * 7);
     this.wv += dt * waveSpd;
     U.uT.value = this.t; U.uDepth.value = this.depth; U.uWave.value = this.wv; U.uOp.value = op;
+    if (this.swirl) this.swirl.update(dt, clamp(op, 0, 1) * (0.4 + 0.6 * clamp(this.depth, 0, 1)), clamp(0.35 + this.depth * 0.8, 0.2, 1));
     if (op > 0.2 && Math.random() < 0.9) {
       const a = rnd(0, TAU), r = rnd(1.5, this.def.radius * 1.4), gx = c.x + Math.cos(a) * r, gz = c.z + Math.sin(a) * r, gy = this.gy(gx, gz) + 0.15;
       const tx = -Math.sin(a), tz = Math.cos(a), sp = 2 + 2 * this.depth;
