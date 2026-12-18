@@ -132,8 +132,10 @@ function eggMaterial(src, cfg) {
 export class CampFireRuntime {
   constructor(game, cfg, levelId) {
     this.g = game;
-    // de momento solo se recoge el HUEVO: sin Blobs (frutas) ni lugares secretos (llaves), y sin su contador en pantalla
-    this.cfg = { ...cfg, collectibles: cfg.collectibles.filter((c) => c.kind !== 'cone'), secrets: [] };
+    // Blobs (éter): contador hasta 100 (se reparten de forma pareja por todo el mapa); lugares secretos (llaves) desactivados
+    const cones = cfg.collectibles.filter((c) => c.kind === 'cone'), MAXB = 100;
+    const keep = cones.length > MAXB ? new Set(Array.from({ length: MAXB }, (_, i) => cones[Math.floor((i * cones.length) / MAXB)])) : null;
+    this.cfg = { ...cfg, collectibles: cfg.collectibles.filter((c) => c.kind !== 'cone' || !keep || keep.has(c)), secrets: [] };
     this.levelId = levelId;
     this.throneMats = [];
     this.solids = [];
@@ -146,8 +148,8 @@ export class CampFireRuntime {
     this.found = new Set();
     this.got = 0;
     this.medals = 0;
-    this.totalCones = cfg.collectibles.filter((c) => c.kind === 'cone').length;
-    this.totalMedals = cfg.collectibles.filter((c) => c.kind === 'medal' && !c.decor).length;
+    this.totalCones = this.cfg.collectibles.filter((c) => c.kind === 'cone').length;
+    this.totalMedals = this.cfg.collectibles.filter((c) => c.kind === 'medal' && !c.decor).length;
     this.t = 0;
     this.buildCollectibles();
     this.buildLogs();
@@ -361,7 +363,7 @@ export class CampFireRuntime {
       el.className = 'panel cf-hud';
       (document.getElementById('hud') || document.body).appendChild(el);
     }
-    el.style.display = 'none';   // contador de Blobs / lugares secretos desactivado
+    el.style.display = '';
     this.el = el;
     this.refresh();
   }
