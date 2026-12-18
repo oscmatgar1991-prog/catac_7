@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { clamp, damp } from './utils.js';
 import { streakTexture } from './helitank.js';
+import { makeTankHud } from './tankhud.js';
 
 /* ======================================================================
    ZEPPELIN CISTERNA (Lava) · gran depósito, compuertas y descarga de agua
@@ -16,20 +17,11 @@ import { streakTexture } from './helitank.js';
      capacidad: una cortina ancha y pesada, que trabaja sobre superficies enteras.
    ====================================================================== */
 const V0 = 7, G = 9, SPREAD = 0.26;
-const DRAIN = 1 / 14, FILL = 1 / 10;
+const DRAIN = 1 / 24, FILL = 1 / 10;
+export const ZEP_CAP = 6000;        // litros: 5 veces el helicóptero (24 s de descarga continua = 250 L/s)
+export const LITROS_DESCARGA = 1000; // una descarga amplia de ~4 s
 const RING_R = 8;
 const tmpV = new THREE.Vector3();
-
-let hudEl = null;
-function hud() {
-  if (hudEl) return hudEl;
-  hudEl = document.createElement('div');
-  hudEl.id = 'zep-tank';
-  hudEl.style.cssText = 'position:fixed;left:max(16px,env(safe-area-inset-left));bottom:150px;z-index:20;display:none;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:rgba(10,24,40,.55);border:1px solid rgba(120,200,255,.45);color:#dff3ff;font:700 12px system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(3px)';
-  hudEl.innerHTML = '<span style="font-size:16px">💧</span><div style="width:110px;height:10px;border-radius:5px;background:rgba(255,255,255,.16);overflow:hidden"><div class="ht-f" style="height:100%;width:100%;border-radius:5px;background:linear-gradient(90deg,#2f8fe8,#7fd6ff);transition:width .12s"></div></div><span class="ht-t" style="min-width:74px">100%</span>';
-  document.body.appendChild(hudEl);
-  return hudEl;
-}
 
 function labelSprite(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
@@ -112,7 +104,7 @@ export class ZeppelinTank {
     const lb = labelSprite('💧 RECARGA DE AGUA'); lb.position.y = 9;
     sg.add(sr, sd, col, lb); sg.position.set(this.st.x, this.st.y, this.st.z);
     sc.add(sg); this.stGroup = sg; this.stRing = sr; this.stCol = col;
-    this.el = hud();
+    this.hud = makeTankHud('zep');
   }
 
   nozzleWorld(out) { this.v.group.updateMatrixWorld(true); this.slot.updateWorldMatrix(true, false); return out.setFromMatrixPosition(this.slot.matrixWorld); }
@@ -142,6 +134,8 @@ export class ZeppelinTank {
     // ---- recarga en la estación
     const inSt = Math.hypot(v.pos.x - this.st.x, v.pos.z - this.st.z) < RING_R && v.pos.y - this.st.y < 7;
     this.refilling = inSt && this.level < 0.999 && this.open < 0.1;
+    if (driving && inSt && !this.inStPrev && this.level < 0.999 && g.floatAt) g.floatAt(v.pos, 4, '💧 Base de recarga: rellenando depósito', 'small');
+    this.inStPrev = inSt;
     if (this.refilling) { this.level = Math.min(1, this.level + FILL * dt); this.fullShown = false; if (g.fx && Math.random() < dt * 12) g.fx.mist(this.st.x + (Math.random() - 0.5) * 8, this.st.y + 0.5, this.st.z + (Math.random() - 0.5) * 8, 0xbfe6ff, 1.2); }
     else if (!this.fullShown && this.level >= 0.999) { this.fullShown = true; if (driving && g.floatAt) g.floatAt(v.pos, 4, '💧 Depósito lleno', 'small'); }
     // ---- compuertas
@@ -183,13 +177,8 @@ export class ZeppelinTank {
     this.glow.material.opacity = this.flow * (0.18 + 0.1 * Math.sin(this.t * 14));
     this.stRing.material.opacity = (this.refilling ? 0.85 : 0.5) + 0.12 * Math.sin(this.t * 3);
     this.stCol.material.opacity = this.refilling ? 0.2 : 0.09;
-    if (driving) {
-      this.el.style.display = 'flex';
-      const f = this.el.querySelector('.ht-f'), tx = this.el.querySelector('.ht-t');
-      f.style.width = `${Math.round(lv * 100)}%`;
-      f.style.background = lv < 0.2 ? 'linear-gradient(90deg,#d9822b,#ffb454)' : 'linear-gradient(90deg,#2f8fe8,#7fd6ff)';
-      tx.textContent = this.refilling ? 'RECARGANDO' : this.open > 0.05 ? 'DESCARGA' : `${Math.round(lv * 100)}%`;
-    } else this.el.style.display = 'none';
+    if (driving) this.hud.set(lv, ZEP_CAP, LITROS_DESCARGA, this.refilling ? 'recarga' : this.flow > 0.05 ? 'descarga' : inSt && lv >= 0.999 ? 'llena' : '', dt);
+    else this.hud.hide();
     if (g.audio && g.audio.zepWater) g.audio.zepWater(driving ? this.flow : 0);
   }
 
@@ -259,7 +248,7 @@ export class ZeppelinTank {
     const sc = this.v.sys.scene;
     sc.remove(this.curtain, this.ring, this.stGroup);
     this.v.body.remove(this.tank);
-    if (this.el) this.el.style.display = 'none';
+    if (this.hud) this.hud.hide();
     const g = this.v.sys.game; if (g.audio && g.audio.zepWater) g.audio.zepWater(0);
   }
 }

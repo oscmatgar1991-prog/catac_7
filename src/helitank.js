@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { clamp, damp } from './utils.js';
 import { pathDist } from './scenarios/common.js';
+import { makeTankHud } from './tankhud.js';
 
 /* ======================================================================
    HELICÓPTERO CISTERNA · depósito de agua y descarga cónica (Camp Fire)
@@ -12,13 +13,15 @@ import { pathDist } from './scenarios/common.js';
      (apaga más despacio): hay que bajar y apuntar sobre el foco.
    · Los focos de incendio dentro del círculo se apagan de verdad (hazards.js · sprayWater): encogen mientras les llega agua
      y al final dejan de quemar y de propagarse. Los que están fuera no se tocan.
-   · Depósito: 16 s de descarga continua. Se recarga volando bajo sobre el agua del río o del lago (≈ 4,5 s).
+   · Depósito: 1800 L = 24 s de descarga continua. Se recarga volando bajo sobre el agua del río o del lago (≈ 4,5 s).
    ====================================================================== */
 const HALF = 0.55;            // semiángulo del cono (rad)
 const V0 = 15;                // velocidad de salida del agua (m/s)
 const G = 9;                  // gravedad de las gotas
-const DRAIN = 1 / 16;         // fracción del depósito por segundo con la descarga abierta
-const FILL_LAKE = 1 / 4.5, FILL_PAD = 1 / 22;
+const DRAIN = 1 / 24;         // fracción del depósito por segundo con la descarga abierta
+const FILL_LAKE = 1 / 4.5;
+export const HELI_CAP = 1800;       // litros del depósito (24 s de descarga continua = 75 L/s)
+export const LITROS_FOCO = 130;     // agua que se estima por foco normal (≈1,7 s de chorro, con margen de maniobra): 1800 / 130 ≈ 13 focos por depósito
 const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0);
 
 export function streakTexture() {
@@ -35,17 +38,6 @@ export function streakTexture() {
   }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   return t;
-}
-
-let hudEl = null;
-function hud() {
-  if (hudEl) return hudEl;
-  hudEl = document.createElement('div');
-  hudEl.id = 'heli-tank';
-  hudEl.style.cssText = 'position:fixed;left:max(16px,env(safe-area-inset-left));bottom:150px;z-index:20;display:none;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:rgba(10,24,40,.55);border:1px solid rgba(120,200,255,.45);color:#dff3ff;font:700 12px system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(3px)';
-  hudEl.innerHTML = '<span style="font-size:16px">💧</span><div style="width:92px;height:9px;border-radius:5px;background:rgba(255,255,255,.16);overflow:hidden"><div class="ht-f" style="height:100%;width:100%;border-radius:5px;background:linear-gradient(90deg,#2f8fe8,#7fd6ff);transition:width .12s"></div></div><span class="ht-t" style="min-width:64px">100%</span>';
-  document.body.appendChild(hudEl);
-  return hudEl;
 }
 
 export class HeliTank {
@@ -81,7 +73,7 @@ export class HeliTank {
     this.disc = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: 0x4aa8f0, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.ring.visible = this.disc.visible = false; this.ring.renderOrder = this.disc.renderOrder = 6;
     sc.add(this.cone, this.ring, this.disc);
-    this.el = hud();
+    this.hud = makeTankHud('heli');
   }
 
   // posición de la boquilla en el mundo
@@ -117,7 +109,7 @@ export class HeliTank {
     let filling = 0, wy = 0;
     if (rv && v.pos.y - rv.y < 9 && v.pos.y - rv.y > -1 && pathDist(v.pos.x, v.pos.z, rv.pts).d < rv.half) { filling = FILL_LAKE; wy = rv.y; }
     else if (lk && Math.hypot(v.pos.x - lk.x, v.pos.z - lk.z) < lk.r + 1.5 && v.pos.y - lk.y < 9 && v.pos.y - lk.y > -1) { filling = FILL_LAKE; wy = lk.y; }
-    this.refilling = filling > 0 && this.level < 0.999;
+    this.refilling = filling > 0 && this.level < 0.999 && this.k < 0.15;   // no se recarga mientras se descarga
     if (this.refilling) {
       this.level = Math.min(1, this.level + filling * dt);
       this.fullShown = false;
@@ -167,13 +159,8 @@ export class HeliTank {
     // ---- depósito: nivel dentro de la cápsula, indicador y sonido
     const lv = clamp(this.level, 0, 1);
     this.fill.scale.set(0.45 + 0.55 * lv, Math.max(0.001, lv), 0.45 + 0.55 * lv); this.fill.visible = lv > 0.01;
-    if (driving) {
-      this.el.style.display = 'flex';
-      const f = this.el.querySelector('.ht-f'), tx = this.el.querySelector('.ht-t');
-      f.style.width = `${Math.round(lv * 100)}%`;
-      f.style.background = lv < 0.2 ? 'linear-gradient(90deg,#d9822b,#ffb454)' : 'linear-gradient(90deg,#2f8fe8,#7fd6ff)';
-      tx.textContent = this.refilling ? 'RECARGANDO' : `${Math.round(lv * 100)}%`;
-    } else this.el.style.display = 'none';
+    if (driving) this.hud.set(lv, HELI_CAP, LITROS_FOCO, this.refilling ? 'recarga' : spraying ? 'descarga' : lv >= 0.999 ? 'llena' : '', dt);
+    else this.hud.hide();
     if (g.audio && g.audio.heli) g.audio.heli(driving ? clamp(0.55 + 0.45 * (alt > 0.8 ? 1 : 0) + Math.abs(v.vf || 0) / 80, 0, 1) : 0, driving ? this.k : 0);
   }
 
@@ -201,7 +188,7 @@ export class HeliTank {
     const sc = this.v.sys.scene;
     sc.remove(this.cone, this.ring, this.disc);
     this.v.body.remove(this.tankGroup);
-    if (this.el) this.el.style.display = 'none';
+    if (this.hud) this.hud.hide();
     const g = this.v.sys.game; if (g.audio && g.audio.heli) g.audio.heli(0, 0);
   }
 }

@@ -125,7 +125,8 @@ class FireHazard {
       if (zn.state !== 'burn') continue;
       const d = Math.hypot(x - zn.x, z - zn.z);
       if (d > R + zn.r * 0.5) continue;
-      zn.r -= dt * rate * (d < R * 0.65 ? 6 : 3.5);   // un foco grande (hasta 8,6 m) cae en 1-2 s bajo el chorro
+      // el agua necesaria es proporcional a la SUPERFICIE del foco (r²): uno de 3,5 m cae en ~0,5 s bajo el chorro y uno de 8,4 m en ~3 s
+      zn.r = Math.sqrt(Math.max(0, zn.r * zn.r - dt * rate * (d < R * 0.65 ? 24 : 14)));
       zn.soak = (zn.soak || 0) + dt;
       zn.decal.scale.setScalar(Math.max(0.2, zn.r) * 1.05);
       if (Math.random() < dt * 30) this.ctx.fx.mist(zn.x + rnd(-1, 1) * zn.r * 0.7, zn.y + 0.7, zn.z + rnd(-1, 1) * zn.r * 0.7, 0xf2f6f8, 1.8);   // vapor
