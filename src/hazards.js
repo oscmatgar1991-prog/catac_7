@@ -630,7 +630,18 @@ class IceHazard {
       ctx.tip('cold');
       ui.banner('find', '🥶 ¡Tienes frío!', 'Acércate a una hoguera o al refugio');
     }
-    player.env.speedMul = this.cold > 0.75 ? Math.max(0.55, 1 - (this.cold - 0.75) * 1.8) : 1;
+    // RALENTIZACIÓN POR ESTADOS (no toca la velocidad base): `chill` = frío extremo (cold > 0,75 → hasta ×0,55) y `iced` = golpe de hielo de un jefe (slowPlayer).
+    // Una habilidad (velocidad, poder, escudo o especial) abre una ventana de protección (game.chillWardT) en la que ninguno de los dos frena al héroe.
+    const ward = (ctx.game.chillWardT || 0) > 0;
+    const chill = this.cold > 0.75, iced = player.slowT > 0 && player.slowF < 1;
+    if (ward && iced) { player.slowT = 0; player.slowF = 1; }
+    player.env.speedMul = chill && !ward ? Math.max(0.55, 1 - (this.cold - 0.75) * 1.8) : 1;
+    const slowedBy = ward ? null : chill ? 'chill' : iced ? 'iced' : null;
+    if (slowedBy !== this.slowMsg) { // el aviso aparece al empezar el efecto y se retira al terminar
+      this.slowMsg = slowedBy;
+      if (slowedBy) ui.alert(slowedBy === 'chill' ? '🥶 ¡El frío extremo ralentiza tu movimiento! Usa una habilidad o busca calor' : '❄️ ¡El hielo ralentiza tu movimiento!', 60000);
+      else ui.alertOff();
+    }
     ui.setOverlay('cold', Math.max(0, (this.cold - 0.45) * 1.6));
     // fuego de las hogueras
     this.fogatas.update(dt, player.pos, ctx.camera.position, fx);
@@ -727,6 +738,8 @@ class IceHazard {
     }
     this.fogatas.dispose();
     this.ctx.scene.remove(this.group);
+    this.ctx.player.env.speedMul = 1; this.ctx.player.env.slip = 1; // al salir del mundo no queda ningún modificador del glaciar
+    this.ctx.ui.alertOff();
   }
 }
 

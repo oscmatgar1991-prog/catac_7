@@ -120,7 +120,7 @@ export class Game {
     this.slowT = 0;
     this.abilities = [];
     this.abIndex = 0;
-    this.toolCd = {}; this.actT = {}; this.actMax = {}; this._wasAct = [];
+    this.toolCd = {}; this.actT = {}; this.actMax = {}; this._wasAct = []; this.chillWardT = 0;
     // habilidades de héroe y ataques de jefe: capa visual, combate compartido y gestor de habilidades
     this.vfx = new Vfx(scene, fx);
     this.vfx2 = new Vfx2(this); // cielo, aurora, lava, olas... de los poderes especiales
@@ -316,7 +316,7 @@ export class Game {
       const k = a.alt ? a.alt.key : a.id === 'power' ? (SPEED_DOUBLE[this.hero.id] || {}).double : ((set[a.key] || {}).doubleTap || {}).double;
       if (k && set[k]) a.dbl = { key: k, name: set[k].name, variant: !!((set[a.key] || {}).doubleTap || {}).variant };
     }
-    this.actT = {}; this.actMax = {}; this._wasAct = [];
+    this.actT = {}; this.actMax = {}; this._wasAct = []; this.chillWardT = 0;
     for (const id of Save.items) {
       const it = ITEMS[id];
       if (it && !it.passive) this.abilities.push({ id: it.id, icon: it.icon, name: it.name, cd: it.cd, tool: true }); // herramientas: grupo aparte
@@ -400,7 +400,7 @@ export class Game {
         p.events.length = nEv; // descarta el aviso "este poder funciona sobre el agua"
         used = this.bossStrike();
       }
-      if (used) this.energy.spend(cost);
+      if (used) { this.energy.spend(cost); this.wardChill('velocidad'); }
       if (used && this.boss) {
         this.boss.onPlayerAttack(p.pos);
         ui.battleLog(`⚡ ${this.hero.name}: ${a.name}`, 'hero');
@@ -445,6 +445,7 @@ export class Game {
       const res = this.skills.use(a.key);
       if (!res) return false;
       this.energy.spend(cost);
+      this.wardChill(a.role);
       if (a.role === 'arma') this.weaponStrikeObstacles();
       const hd = (HERO_SKILLS[this.hero.id] || {})[a.key] || {};
       if (hd.holdCd) { const p = this.player, t = BUTTON_TIMES.escudo.act; p.shieldT = Math.max(p.shieldT, t); p.shieldOwnT = Math.max(p.shieldOwnT, t); } // recarga al terminar (la pone la propia habilidad)
@@ -461,6 +462,16 @@ export class Game {
       return true;
     }
     return false;
+  }
+  // CONTRARRESTO DE LA RALENTIZACIÓN AMBIENTAL (frío del glaciar y hielo): usar VELOCIDAD, PODER, ESCUDO o la ESPECIAL protege del efecto durante lo que
+  // dura la habilidad (BUTTON_TIMES; la especial, lo que dure ella). No toca la velocidad base: solo suspende el estado «ralentizado» mientras dura.
+  wardChill(role) {
+    const T = BUTTON_TIMES[role];
+    let secs = T ? T.act : 0;
+    if (role === 'especial') { const sk = this.skills && this.skills.cur; secs = Math.max(5, (sk && sk.dur) || 0); }
+    if (!secs) return;
+    this.chillWardT = Math.max(this.chillWardT || 0, secs);
+    const p = this.player; if (p) { p.slowT = 0; p.slowF = 1; } // recupera al instante la velocidad que le quitaba el efecto
   }
   // UNO O DOS CLICS SIN ESPERAS: la 1.ª pulsación lanza al instante el poder del botón. Si llega otra dentro de la
   // ventana, lo recién lanzado se deshace (energía y recargas incluidas) y sale el de dos clics: una sola activación.
@@ -2029,6 +2040,7 @@ export class Game {
     // recargas de herramientas
     for (const k in this.toolCd) if (this.toolCd[k] > 0) this.toolCd[k] = Math.max(0, this.toolCd[k] - dtg);
     for (const k in this.actT) if (this.actT[k] > 0) this.actT[k] = Math.max(0, this.actT[k] - dtg);
+    if (this.chillWardT > 0) this.chillWardT = Math.max(0, this.chillWardT - dtg);
 
     // cuerda: movimiento guiado
     if (this.rope) {

@@ -892,6 +892,10 @@ export const ui = {
     clearTimeout(this._alertT);
     this._alertT = setTimeout(() => el.classList.remove('show'), ms);
   },
+  alertOff() {
+    clearTimeout(this._alertT);
+    $('alert').classList.remove('show');
+  },
   clickHint(on) {
     $('click-hint').style.display = on ? 'block' : 'none';
   },
