@@ -258,6 +258,10 @@ export class Vehicle {
     this.body = new THREE.Group(); this.body.add(inner);
     this.spinner = T.spin ? inner.getObjectByName(T.spin) : null; this.spinSpeed = 0; this.bob = 0; this.smokeT = 0;
     this.rotor = T.split ? inner.getObjectByName('heli_rotor') : null; this.rotorTail = T.split ? inner.getObjectByName('heli_cola') : null;
+    if (this.rotor) {   // disco difuminado de las palas a alta velocidad (solo un efecto: las palas siguen siendo las del modelo)
+      const bl = new THREE.Mesh(new THREE.CircleGeometry(0.92, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xdde6ee, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      bl.visible = false; bl.renderOrder = 4; this.rotor.add(bl); this.rotorBlur = bl;
+    }
     this.group.add(this.body);
     this.seatLocal = new THREE.Vector3(T.seat[0] * this.W, T.seat[1] * this.H, T.seat[2] * this.L);
     // en los aparatos que vuelan el radio de choque es el del fuselaje, no el de las alas: no se enganchan con todo
@@ -349,8 +353,10 @@ export class Vehicle {
     }
     if (this.rotor) {   // rotores del helicóptero: régimen alto al pilotar, medio en el aire, parados posado
       this.spinSpeed = damp(this.spinSpeed, driving ? 34 : flying ? 14 : 0, driving ? 1.1 : 0.45, dt);
-      this.rotor.rotation.y += this.spinSpeed * dt;
-      if (this.rotorTail) this.rotorTail.rotation.z -= this.spinSpeed * 1.6 * dt;
+      // el giro por fotograma se limita a ~40°: con pocos fps un paso de ~90° (el rotor tiene 4 palas) parecería quieto
+      this.rotor.rotation.y += Math.min(this.spinSpeed * dt, 0.7);
+      if (this.rotorTail) this.rotorTail.rotation.z -= Math.min(this.spinSpeed * 1.6 * dt, 0.9);
+      if (this.rotorBlur) { this.rotorBlur.visible = this.spinSpeed > 8; this.rotorBlur.material.opacity = Math.min(0.16, (this.spinSpeed - 8) * 0.006); }
     }
     if (T.bob) {
       this.bob = damp(this.bob, flying ? Math.sin(t * 1.15) * T.bob : 0, 2.5, dt);

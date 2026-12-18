@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { clamp, damp } from './utils.js';
+import { pathDist } from './scenarios/common.js';
 
 /* ======================================================================
    HELICÓPTERO CISTERNA · depósito de agua y descarga cónica (Camp Fire)
@@ -11,7 +12,7 @@ import { clamp, damp } from './utils.js';
      (apaga más despacio): hay que bajar y apuntar sobre el foco.
    · Los focos de incendio dentro del círculo se apagan de verdad (hazards.js · sprayWater): encogen mientras les llega agua
      y al final dejan de quemar y de propagarse. Los que están fuera no se tocan.
-   · Depósito: 16 s de descarga continua. Se recarga volando bajo sobre el lago (≈ 4,5 s) o posado en su plataforma (≈ 22 s).
+   · Depósito: 16 s de descarga continua. Se recarga volando bajo sobre el agua del río o del lago (≈ 4,5 s).
    ====================================================================== */
 const HALF = 0.55;            // semiángulo del cono (rad)
 const V0 = 15;                // velocidad de salida del agua (m/s)
@@ -111,16 +112,16 @@ export class HeliTank {
     this.t += dt;
     const alt = v.pos.y - v.groundY(v.pos.x, v.pos.z, v.pos.y);
     const flying = alt > 0.8;
-    // ---- recarga
-    const lk = v.def && v.def.lake, pad = v.home;
-    let filling = 0;
-    if (lk && Math.hypot(v.pos.x - lk.x, v.pos.z - lk.z) < lk.r + 1.5 && v.pos.y - lk.y < 9 && v.pos.y - lk.y > -1) filling = FILL_LAKE;
-    else if (pad && Math.hypot(v.pos.x - pad.x, v.pos.z - pad.z) < 10 && alt < 0.5) filling = FILL_PAD;
+    // ---- recarga: volando bajo sobre el agua del RÍO o del lago (la base ya no recarga)
+    const lk = v.def && v.def.lake, rv = v.def && v.def.river;
+    let filling = 0, wy = 0;
+    if (rv && v.pos.y - rv.y < 9 && v.pos.y - rv.y > -1 && pathDist(v.pos.x, v.pos.z, rv.pts).d < rv.half) { filling = FILL_LAKE; wy = rv.y; }
+    else if (lk && Math.hypot(v.pos.x - lk.x, v.pos.z - lk.z) < lk.r + 1.5 && v.pos.y - lk.y < 9 && v.pos.y - lk.y > -1) { filling = FILL_LAKE; wy = lk.y; }
     this.refilling = filling > 0 && this.level < 0.999;
     if (this.refilling) {
       this.level = Math.min(1, this.level + filling * dt);
       this.fullShown = false;
-      if (filling === FILL_LAKE && g.fx && Math.random() < dt * 28) g.fx.splash(v.pos.x + (Math.random() - 0.5) * 5, lk.y, v.pos.z + (Math.random() - 0.5) * 5, 3, 0.7);   // el rotor levanta agua del lago
+      if (g.fx && Math.random() < dt * 28) g.fx.splash(v.pos.x + (Math.random() - 0.5) * 5, wy, v.pos.z + (Math.random() - 0.5) * 5, 3, 0.7);   // el rotor levanta agua
     } else if (!this.fullShown && this.level >= 0.999) {
       this.fullShown = true;
       if (driving && g.floatAt) g.floatAt(v.pos, 3, '💧 Depósito lleno', 'small');
@@ -131,7 +132,7 @@ export class HeliTank {
     this.k = damp(this.k, can ? 1 : 0, can ? 9 : 6, dt);
     if (want && !can && (this.hintT -= dt) <= 0) {
       this.hintT = 2.5;
-      if (g.floatAt) g.floatAt(v.pos, 3, this.level <= 0.002 ? 'Depósito vacío · recarga en el lago o en la plataforma' : 'Despega para soltar agua', 'small');
+      if (g.floatAt) g.floatAt(v.pos, 3, this.level <= 0.002 ? 'Depósito vacío · vuela bajo sobre el río para recargar' : 'Despega para soltar agua', 'small');
     }
     if (this.hintT > 0 && !want) this.hintT = Math.max(0, this.hintT - dt);
     const spraying = can;

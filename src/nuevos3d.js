@@ -164,7 +164,9 @@ export function placeNuevos3D(K, sc, scenario, scene) {
 
 /* ---- el plan de cada mundo ---- */
 // HELICÓPTERO de rescate (Camp Fire): pradera despejada al oeste del pueblo, sin tapar la escalera; el lago de recarga está al sur-oeste
-const HELI = { x: -51, z: -19, ry: Math.PI / 2, lake: { x: -50, z: 51, r: 11, y: -0.6 } };
+const HELI = { x: -51, z: -19, ry: Math.PI / 2, lake: { x: -50, z: 51, r: 11, y: -0.6 },
+  // río de Camp Fire (mismo trazado que campfire.js): el depósito se recarga volando bajo sobre su agua
+  river: { half: 5.5, y: -0.6, pts: [[-80, 25], [-68, 30], [-50, 34], [-28, 31], [-8, 35], [14, 31], [36, 36], [58, 31], [80, 36], [100, 31], [124, 33]] } };
 const PLANS = {
   // APOCALIA: la nave espacial aterrizada en una plataforma llana, bien a la vista desde el camino al refugio
   extreme: {
@@ -188,7 +190,7 @@ const PLANS = {
   // más del mundo: solo registra el vehículo. (El ZEPPELIN que estaba aquí es ahora el zeppelin cisterna de Lava.)
   campfire: {
     need: ['helicoptero_rescate'],
-    run({ sc }) { sc.vehicles = [...(sc.vehicles || []), { type: 'helicoptero', x: HELI.x, z: HELI.z, ry: HELI.ry, lake: HELI.lake }]; },
+    run({ sc }) { sc.vehicles = [...(sc.vehicles || []), { type: 'helicoptero', x: HELI.x, z: HELI.z, ry: HELI.ry, lake: HELI.lake, river: HELI.river }]; },
   },
   // HURRICANE: pista de despegue de la avioneta (franja asfaltada con marcas, sin árboles ni sólidos en su corredor)
   hurricane: {

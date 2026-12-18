@@ -125,10 +125,11 @@ class FireHazard {
       if (zn.state !== 'burn') continue;
       const d = Math.hypot(x - zn.x, z - zn.z);
       if (d > R + zn.r * 0.5) continue;
-      zn.r -= dt * rate * (d < R * 0.65 ? 2.6 : 1.5);
+      zn.r -= dt * rate * (d < R * 0.65 ? 6 : 3.5);   // un foco grande (hasta 8,6 m) cae en 1-2 s bajo el chorro
       zn.soak = (zn.soak || 0) + dt;
       zn.decal.scale.setScalar(Math.max(0.2, zn.r) * 1.05);
-      if (Math.random() < dt * 14) this.ctx.fx.mist(zn.x + rnd(-1, 1) * zn.r * 0.7, zn.y + 0.7, zn.z + rnd(-1, 1) * zn.r * 0.7, 0xf2f6f8, 1.6);   // vapor
+      if (Math.random() < dt * 30) this.ctx.fx.mist(zn.x + rnd(-1, 1) * zn.r * 0.7, zn.y + 0.7, zn.z + rnd(-1, 1) * zn.r * 0.7, 0xf2f6f8, 1.8);   // vapor
+      if (Math.random() < dt * 12) this.ctx.fx.smokePuff(zn.x + rnd(-1, 1) * zn.r * 0.6, zn.y + 1.2, zn.z + rnd(-1, 1) * zn.r * 0.6, 2.2, 0x9a9a9a);   // humo que se disipa
       if (zn.r < 1.3) {
         zn.state = 'out'; zn.out = 0; zn.wet = true; n++;
         for (let i = 0; i < 12; i++) this.ctx.fx.mist(zn.x + rnd(-1, 1) * 1.4, zn.y + 0.6, zn.z + rnd(-1, 1) * 1.4, 0xffffff, 2.6);
