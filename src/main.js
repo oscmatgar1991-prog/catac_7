@@ -746,6 +746,12 @@ function bindUi() {
   $('btn-missions').onclick = () => enterMissions();
   $('btn-missions2').onclick = () => enterMissions();
   $('btn-next').onclick = () => startNextLevel();
+  // VOLVER A EMPEZAR: borra el progreso (mundos, estrellas, premios, Voya) tras confirmarlo
+  $('btn-restart').onclick = () => {
+    if (!window.confirm('¿Volver a empezar la aventura?\n\nSe borrarán mundos completados, estrellas, premios y a Voya volverá a estar bloqueada. No se puede deshacer.')) return;
+    Save.reset();
+    location.reload();
+  };
   $('btn-inv-m').onclick = () => ui.showInventory(curHero || HEROES[selected]);
   $('btn-inv-end').onclick = () => ui.showInventory(curHero || HEROES[selected]);
   $('btn-inv-close').onclick = () => ui.showOverlay('inventory', false);
