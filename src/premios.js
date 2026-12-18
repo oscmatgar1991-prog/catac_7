@@ -70,6 +70,7 @@ const BY_ID = Object.fromEntries(PRIZES.map((p) => [p.id, p]));
 export const prizeOf = (id) => BY_ID[id] || null;
 
 const FIRE_RE = /🔥|🌋|lava|llama|fuego|quem|ceniz/i;
+const NOT_FIRE_RE = /grieta/i; // la grieta del terremoto no es fuego
 const CD = { brujula: 40, salvavidas: 15 };
 const DUR = { brujula: 25, traje: 9, salvavidas: 12 };
 
@@ -88,6 +89,15 @@ export class Premios {
     this.chuteOn = false;
     this.hud(false);
     if (this.canopy) this.canopy.visible = false;
+    clearTimeout(this._tipT);
+    if (level && Save.prizes.length) this._tipT = setTimeout(() => this.startTip(), 14000);
+  }
+  // al empezar cada mundo, un recordatorio breve de los premios que ya tienes y cómo se usan
+  startTip() {
+    if (this.g.state !== 'playing' || this.g.ended) return;
+    const own = PRIZES.filter((p) => this.has(p.id));
+    if (!own.length) return;
+    ui.banner('find', `🏆 Premios: ${own.map((p) => p.emoji).join(' ')}`, 'Abre la mochila 🎒 (B) → Premios · los pasivos actúan solos');
   }
   has(id) { return Save.hasPrize(id); }
 
@@ -103,7 +113,8 @@ export class Premios {
   /* ---------- manuales (botón USAR de la mochila) ---------- */
   useManual(id) {
     const g = this.g;
-    if (g.state !== 'playing' || g.ended) return { ok: false, msg: 'Ahora no se puede usar' };
+    if (g.ended || g.state === 'ending' || g.state === 'done') return { ok: false, msg: 'La misión ya ha terminado' };
+    if (g.state === 'idle') return { ok: false, msg: 'Empieza una misión para usarlo' };
     if (!this.has(id)) return { ok: false, msg: 'Aún no lo has conseguido' };
     const st = this.stateOf(id);
     if (st.k === 'active') return { ok: false, msg: 'Ya está en uso' };
@@ -111,8 +122,7 @@ export class Premios {
     if (st.k === 'used') return { ok: false, msg: 'Ya lo usaste en este mundo' };
     const p = g.player;
     if (id === 'brujula') {
-      const egg = this.egg();
-      if (!egg) return { ok: false, msg: 'No queda ningún huevo secreto en este mundo' };
+      if (!this.target()) return { ok: false, msg: 'No queda nada que señalar en este mundo' };
       this.t.brujula = DUR.brujula; this.cd.brujula = CD.brujula + DUR.brujula;
       ui.banner('good', '🧭 Brújula del guardián', 'La flecha señala el huevo secreto');
       audio.found();
@@ -140,6 +150,19 @@ export class Premios {
   }
 
   egg() { const rt = this.g.levelRt; return rt ? rt.items.find((it) => it.kind === 'medal' && !it.taken && !it.decor) : null; }
+  // la brújula funciona en todos los mundos: señala el huevo secreto y, si ya lo tienes, a quien aún espera rescate
+  target() {
+    const egg = this.egg();
+    if (egg) return { x: egg.x, z: egg.z, label: '🥚 Huevo secreto' };
+    const p = this.g.player.pos;
+    let best = null, bd = 1e9;
+    for (const v of this.g.victims) {
+      if (v.state !== 'waiting') continue;
+      const d = Math.hypot(v.wpos.x - p.x, v.wpos.z - p.z);
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best ? { x: best.wpos.x, z: best.wpos.z, label: '🆘 Rescate más cercano' } : null;
+  }
 
   /* ---------- contextuales (tecla E / botón de interacción) ---------- */
   nearTrapped() {
@@ -183,7 +206,7 @@ export class Premios {
   /* ---------- daño: devuelve true si el premio lo anula ---------- */
   intercept(n, { dot = false, label = '', fire = false } = {}) {
     const g = this.g;
-    if (this.t.traje > 0 && (fire || FIRE_RE.test(label))) return true;
+    if (this.t.traje > 0 && (fire || (FIRE_RE.test(label) && !NOT_FIRE_RE.test(label)))) return true;
     if (this.t.salvavidas > 0 && !dot && label.includes('🌊')) return true;
     if (!dot && this.has('casco') && !this.used.casco) {
       this.used.casco = true;
@@ -228,7 +251,7 @@ export class Premios {
 
     // 🧭 brújula: flecha con rumbo y distancia al huevo
     if (this.t.brujula > 0) {
-      const egg = this.egg();
+      const egg = this.target();
       if (!egg) { this.t.brujula = 0; this.hud(false); }
       else {
         const dx = egg.x - p.pos.x, dz = egg.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -236,7 +259,7 @@ export class Premios {
         // rumbo del huevo respecto a donde mira la cámara (la cámara mira hacia -sin(yaw), -cos(yaw))
         let ang = Math.atan2(dx, dz) - (yaw + Math.PI);
         ang = Math.atan2(Math.sin(ang), Math.cos(ang));
-        this.hud(true, ang, d);
+        this.hud(true, ang, d, egg.label);
       }
     } else this.hud(false);
 
@@ -262,7 +285,7 @@ export class Premios {
     if (on) { this.canopy.position.set(p.pos.x, p.pos.y + p.H + 2.4, p.pos.z); this.canopy.rotation.y += 0.01; }
   }
 
-  hud(on, ang = 0, d = 0) {
+  hud(on, ang = 0, d = 0, label = '🥚 Huevo secreto') {
     let el = this._hud;
     if (!el) {
       if (!on) return;
@@ -276,7 +299,7 @@ export class Premios {
     el.classList.toggle('show', !!on);
     if (!on) return;
     el.firstChild.style.transform = `rotate(${-ang}rad)`;
-    el.lastChild.textContent = `🥚 Huevo secreto · ${Math.round(d)} m`;
+    el.lastChild.textContent = `${label} · ${Math.round(d)} m`;
   }
 
   /* ---------- panel de la mochila ---------- */
