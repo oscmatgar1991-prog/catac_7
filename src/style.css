@@ -1517,3 +1517,21 @@ body:has(#touch.driving) .weaponchip { display: none; }
 }
 /* el contador de Blobs va DEBAJO de la barra de habilidades (antes la tapaba) */
 @media (min-width: 701px) { .cf-hud { top: 150px; } }
+
+/* ---- barra superior de objetivos: tres tarjetas claras (personas, animales, huevo) + tiempo ---- */
+.hud-top { gap: 14px; padding: 8px 20px; }
+.hud-top .obj { display: flex; align-items: center; gap: 8px; padding: 4px 12px 5px 8px; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); transition: background .25s, border-color .25s; }
+.hud-top .obj-ico { font-size: 26px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.hud-top .obj-txt { display: flex; flex-direction: column; gap: 1px; min-width: 62px; }
+.hud-top .obj-name { font-size: 10px; letter-spacing: 2px; font-weight: 700; color: var(--muted); }
+.hud-top .obj .mission-count { font-size: 26px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.hud-top .obj .mission-count span { font-size: 15px; color: var(--muted); font-weight: 700; }
+.hud-top .obj-bar { display: block; height: 4px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; margin-top: 2px; }
+.hud-top .obj-bar b { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg,#ffd35c,#ffb62e); transition: width .3s; }
+.hud-top .obj-people .obj-bar b { background: linear-gradient(90deg,#5bd0ff,#3b9bff); }
+.hud-top .obj-animals .obj-bar b { background: linear-gradient(90deg,#ffb36b,#ff8f3a); }
+.hud-top .obj-lost { font-size: 12px; font-weight: 700; color: #ff9a8a; align-self: flex-start; }
+.hud-top .obj.done { background: rgba(80,220,140,.18); border-color: rgba(110,240,160,.65); }
+.hud-top .obj.done .mission-count { color: #8dffb8; }
+.hud-top .obj.done .obj-bar b { background: linear-gradient(90deg,#6df0a4,#3fd17f); }
+@media (max-width: 1100px) { .hud-top { gap: 8px; padding: 4px 10px; } .hud-top .obj { padding: 2px 8px 3px 5px; gap: 5px; } .hud-top .obj-ico { font-size: 18px; } .hud-top .obj .mission-count { font-size: 18px; } .hud-top .obj-name { font-size: 8px; letter-spacing: 1px; } .hud-top .obj-txt { min-width: 44px; } }

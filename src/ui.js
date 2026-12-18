@@ -459,8 +459,19 @@ export const ui = {
   energyDenied(cost) { $('en-pop').textContent = `Falta energía (${cost})`; this._energyFx('denied', 700); },
   // personas pendientes, animales y huevo bajo el contador principal
   setMission({ remaining, lost, animals, animalTotal, egg }) {
-    const el = $('hud-kinds');
-    if (el) el.innerHTML = `${remaining ? `Faltan ${remaining}` : 'Completo'}${lost ? ` 💔${lost}` : ''}<span class="an"> · 🐾 ${animals}/${animalTotal}</span> <span class="egg${egg ? ' got' : ''}">🥚${egg ? '✔' : '—'}</span>`;
+    this._obj('animals', animals, animalTotal);
+    const ea = $('obj-animals'); if (ea) ea.style.display = animalTotal > 0 ? '' : 'none';
+    this._obj('egg', egg ? 1 : 0, 1);
+    const l = $('obj-people-lost'); if (l) l.textContent = lost ? `💔 ${lost}` : '';
+  },
+  // una de las tres tarjetas de objetivo (personas / animales / huevo): cifra, barra de progreso y marca de completado
+  _obj(k, n, total) {
+    const card = $('obj-' + k), val = $(k === 'people' ? 'hud-rescued' : 'hud-' + k), bar = $('obj-' + k + '-bar');
+    if (!card || !val) return;
+    const done = total > 0 && n >= total;
+    val.innerHTML = done ? `✔<span> ${n}/${total}</span>` : `${n}<span>/${total}</span>`;
+    if (bar) bar.style.width = `${total ? Math.round((Math.min(n, total) / total) * 100) : 0}%`;
+    card.classList.toggle('done', done);
   },
   /* ---------- vida del héroe ---------- */
   setHeroHp(hp, max) {
@@ -805,12 +816,11 @@ export const ui = {
     });
   },
   setRescued(n, total) {
-    $('hud-rescued').innerHTML = `${n}<span>/${total}</span>`;
+    this._obj('people', n, total);
   },
   // contadores separados de personas y animales salvados
   setRescueKinds(p, pt, a, at) {
-    const el = $('hud-kinds');
-    if (el) el.innerHTML = `👤 ${p}/${pt} · 🐾 ${a}/${at}`;
+    this._obj('people', p, pt); this._obj('animals', a, at);
   },
   setTime(sec) {
     const s = Math.max(0, Math.ceil(sec));

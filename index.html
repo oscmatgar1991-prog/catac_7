@@ -154,9 +154,19 @@
       <div id="hud-power-name" class="hud-power-name">Impulso Ígneo</div>
 
       <div class="hud-top panel">
-        <div class="mission-title">PERSONAS</div>
-        <div id="hud-rescued" class="mission-count">0<span>/10</span></div>
-        <div id="hud-kinds" class="mission-kinds">👤 0/0 · 🐾 0/0</div>
+        <div class="obj obj-people" id="obj-people" title="Rescata a todas las personas">
+          <span class="obj-ico">🙋</span>
+          <div class="obj-txt"><div class="obj-name">PERSONAS</div><div id="hud-rescued" class="mission-count">0<span>/10</span></div><i class="obj-bar"><b id="obj-people-bar"></b></i></div>
+          <span id="obj-people-lost" class="obj-lost"></span>
+        </div>
+        <div class="obj obj-animals" id="obj-animals" title="Rescata a los animales">
+          <span class="obj-ico">🐶</span>
+          <div class="obj-txt"><div class="obj-name">ANIMALES</div><div id="hud-animals" class="mission-count">0<span>/0</span></div><i class="obj-bar"><b id="obj-animals-bar"></b></i></div>
+        </div>
+        <div class="obj obj-egg" id="obj-egg" title="Encuentra y coge el huevo del mundo">
+          <span class="obj-ico">🥚</span>
+          <div class="obj-txt"><div class="obj-name">HUEVO</div><div id="hud-egg" class="mission-count">0<span>/1</span></div><i class="obj-bar"><b id="obj-egg-bar"></b></i></div>
+        </div>
         <div class="sep"></div>
         <div class="mission-title">TIEMPO</div>
         <div id="hud-time" class="mission-time">6:00</div>
