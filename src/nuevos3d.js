@@ -163,7 +163,8 @@ export function placeNuevos3D(K, sc, scenario, scene) {
 }
 
 /* ---- el plan de cada mundo ---- */
-const ZEPPELIN = { x: -51, z: -19, ry: Math.PI / 2 };   // pradera despejada al oeste del pueblo, sin tapar la escalera
+// HELICÓPTERO de rescate (Camp Fire): pradera despejada al oeste del pueblo, sin tapar la escalera; el lago de recarga está al sur-oeste
+const HELI = { x: -51, z: -19, ry: Math.PI / 2, lake: { x: -50, z: 51, r: 11, y: -0.6 } };
 const PLANS = {
   // APOCALIA: la nave espacial aterrizada en una plataforma llana, bien a la vista desde el camino al refugio
   extreme: {
@@ -182,11 +183,12 @@ const PLANS = {
       apocaliaBases(K, sc, scene, spot, placed, p);
     },
   },
-  // CAMP FIRE: el ZEPPELIN espera posado en una explanada despejada (vehicles.js, tipo 'zeppelin'; se pilota como la nave).
-  // No añade ni mueve nada más del mundo: solo registra el vehículo.
+  // CAMP FIRE: el HELICÓPTERO DE RESCATE (HELICOPTERO_RESCATE.glb) espera posado en una explanada despejada (vehicles.js, tipo
+  // 'helicoptero': se pilota como la nave y lleva un depósito de agua para apagar focos: helitank.js). No añade ni mueve nada
+  // más del mundo: solo registra el vehículo. (El ZEPPELIN que estaba aquí se ha trasladado a Rockslide.)
   campfire: {
-    need: ['zeppelin'],
-    run({ sc }) { sc.vehicles = [...(sc.vehicles || []), { type: 'zeppelin', x: ZEPPELIN.x, z: ZEPPELIN.z, ry: ZEPPELIN.ry }]; },
+    need: ['helicoptero_rescate'],
+    run({ sc }) { sc.vehicles = [...(sc.vehicles || []), { type: 'helicoptero', x: HELI.x, z: HELI.z, ry: HELI.ry, lake: HELI.lake }]; },
   },
   // HURRICANE: pista de despegue de la avioneta (franja asfaltada con marcas, sin árboles ni sólidos en su corredor)
   hurricane: {
@@ -230,7 +232,7 @@ const PLANS = {
   // ROCKSLIDE: torres de roca, el TRONO de roca (punto de interés destacado en el centro del valle) y montículos de roca
   // repartidos por el mapa. Las casas del pueblo (CASA_ROCA_AZUL, CASA_ROCA, CASA_CALAVERA, CASA_MEDIEVAL) las coloca rockslide.js
   rockslide: {
-    need: ['trono_roca', 'rock_pile'],
+    need: ['trono_roca', 'rock_pile', 'zeppelin'],
     run({ K, sc, placed, fits }) {
       // (las dos torres de roca ya no van en lo alto: las coloca rockslide.js en el fondo del valle)
       // EL TRONO, a un lado del camino y mirando hacia él, en un sitio FIJO (igual en PC y en móvil), con la medalla
@@ -258,6 +260,18 @@ const PLANS = {
       }
       if (best) { sc.medals.push({ x: best.x, y: best.g + 1.5, z: best.z, kind: 'medal', secret: 'cima', solid: true }); sc.eggPeak = best; }
       sc.rockClear = [{ x: x + 1.5, z, r: 8 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
+      // ZEPPELIN suspendido sobre la ladera OESTE del valle: el huevo está en la cima de la montaña ESTE (sc.eggPeak), así que el
+      // zeppelin queda en el lado opuesto, al pie de la ladera por la que bajan las rocas pero entre dos canales (a más de 8 m de
+      // cualquiera, para no estorbar ni desviar las rocas: su campo de fuerza solo actúa sobre lo que cae dentro de él). Flota en el
+      // aire (hold) a una altura que libra la ladera y a la que se llega desde el suelo del valle (E), y se pilota como en cualquier mundo.
+      {
+        const zz = -24, zx = 8 * Math.sin(zz * 0.025) - 24, zry = 0;   // eje del valle en z = -24, 24 m hacia el oeste
+        let top = -1e9;
+        for (let dx = -2.6; dx <= 2.6; dx += 1.3) for (let dz = -6.5; dz <= 6.5; dz += 2.6) top = Math.max(top, terrainH(zx + dx, zz + dz));
+        sc.vehicles = [...(sc.vehicles || []), { type: 'zeppelin', x: zx, z: zz, ry: zry, hold: true, hy: top + 1.1 }];
+        placed.push({ x: zx, z: zz, r: 9 });
+        for (const list of new Set([sc.cands, K.cands])) if (list) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - zx, list[i].z - zz) < 8) list.splice(i, 1);
+      }
       // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)
     },
   },

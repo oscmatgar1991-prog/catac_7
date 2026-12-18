@@ -1425,11 +1425,13 @@ html.touch .hs-hint { display: none; }
 #touch .veh-ctl { width: 76px; height: 76px; font-size: 30px; border-color: #2fd6ff; }
 #touch.driving.fly .v-up, #touch.driving.fly .v-down { display: grid; }
 #touch.driving.strafe .v-left, #touch.driving.strafe .v-right { display: grid; }
+#touch.driving.water .v-water { display: grid; }
 #touch.driving.car .v-brake { display: grid; font-size: 15px; font-weight: 800; }
 .v-up { right: max(20px, env(safe-area-inset-right)); bottom: 120px; }
 .v-down { right: max(20px, env(safe-area-inset-right)); bottom: 28px; }
 .v-left { right: 190px; bottom: 28px; }
 .v-right { right: 106px; bottom: 28px; }
+.v-water { right: 148px; bottom: 120px; border-color: #5fb8ff; }
 .v-brake { right: max(22px, env(safe-area-inset-right)); bottom: 34px; }
 body:has(#touch.driving) .weaponchip { display: none; }
 @media (orientation: landscape) and (max-height: 560px) {

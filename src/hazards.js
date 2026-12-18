@@ -116,6 +116,32 @@ class FireHazard {
     return n;
   }
 
+  // CHORRO DE AGUA (helicóptero cisterna): apaga poco a poco los focos que caen dentro del círculo (x, z, radio R) de impacto.
+  // El foco encoge mientras le llega agua (menos llamas, menos calor); al bajar de 1,3 m queda apagado de verdad (state 'out':
+  // ya no quema ni se propaga, solo humea). Los focos fuera del círculo no se tocan. Devuelve cuántos ha apagado en esta llamada.
+  sprayWater(x, z, R, dt, rate = 1) {
+    let n = 0;
+    for (const zn of this.zones) {
+      if (zn.state !== 'burn') continue;
+      const d = Math.hypot(x - zn.x, z - zn.z);
+      if (d > R + zn.r * 0.5) continue;
+      zn.r -= dt * rate * (d < R * 0.65 ? 2.6 : 1.5);
+      zn.soak = (zn.soak || 0) + dt;
+      zn.decal.scale.setScalar(Math.max(0.2, zn.r) * 1.05);
+      if (Math.random() < dt * 14) this.ctx.fx.mist(zn.x + rnd(-1, 1) * zn.r * 0.7, zn.y + 0.7, zn.z + rnd(-1, 1) * zn.r * 0.7, 0xf2f6f8, 1.6);   // vapor
+      if (zn.r < 1.3) {
+        zn.state = 'out'; zn.out = 0; zn.wet = true; n++;
+        for (let i = 0; i < 12; i++) this.ctx.fx.mist(zn.x + rnd(-1, 1) * 1.4, zn.y + 0.6, zn.z + rnd(-1, 1) * 1.4, 0xffffff, 2.6);
+      }
+    }
+    if (n) {
+      this.extinguished += n; this.ctx.addScore(30 * n);
+      this.ctx.ui.banner('good', `💧 ¡${n} ${n > 1 ? 'focos apagados' : 'foco apagado'} desde el aire!`, '+' + 30 * n + ' puntos');
+      this.ctx.audio.found();
+    }
+    return n;
+  }
+
   update(dt, t) {
     const { ctx } = this;
     const { player, fx, camera, world } = ctx;
@@ -732,6 +758,7 @@ class ExtremeHazard {
   urgentAt(pos) { return this.parts.some((p) => p.urgentAt(pos)); }
   onPower(a, b, c) { this.parts.forEach((p) => p.onPower(a, b, c)); }
   douse(x, z, r) { return this.parts[1].douse(x, z, r); }
+  sprayWater(x, z, R, dt, rate) { return this.parts[1].sprayWater(x, z, R, dt, rate); }
   gust(...a) { this.parts[2].gust(...a); }
   cool(f) { this.parts[1].heat = Math.max(0, this.parts[1].heat - f); }
   gauge() {

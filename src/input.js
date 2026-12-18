@@ -16,7 +16,7 @@ export class Input {
     this.padPrev = [];
     this.pad = { x: 0, y: 0, lx: 0, ly: 0, sprint: false, jump: false };
     this.canLock = !IS_TOUCH;
-    this.touch = { x: 0, y: 0, run: false, sprint: false, jumpHeld: false, downHeld: false, leftHeld: false, rightHeld: false, lookX: 0, lookY: 0 };
+    this.touch = { x: 0, y: 0, run: false, sprint: false, jumpHeld: false, downHeld: false, leftHeld: false, rightHeld: false, waterHeld: false, lookX: 0, lookY: 0 };
     this.attach();
     if (IS_TOUCH) this.attachTouch();
   }
@@ -175,6 +175,7 @@ export class Input {
         else if (act === 'vdown') this.touch.downHeld = true;
         else if (act === 'vleft') this.touch.leftHeld = true;
         else if (act === 'vright') this.touch.rightHeld = true;
+        else if (act === 'vwater') this.touch.waterHeld = true;
       });
       const up = () => {
         b.classList.remove('down');
@@ -182,6 +183,7 @@ export class Input {
         if (act === 'vdown') this.touch.downHeld = false;
         if (act === 'vleft') this.touch.leftHeld = false;
         if (act === 'vright') this.touch.rightHeld = false;
+        if (act === 'vwater') this.touch.waterHeld = false;
       };
       b.addEventListener('pointerup', up);
       b.addEventListener('pointercancel', up);
@@ -284,6 +286,7 @@ export class Input {
       // solo para vehículos: bajar altura (nunca por empujar la palanca a fondo) y desplazamiento lateral
       down: k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyV') || this.pad.sprint || this.touch.downHeld,
       strafe: (k.has('KeyF') || this.touch.rightHeld ? 1 : 0) - (k.has('KeyQ') || this.touch.leftHeld ? 1 : 0),
+      water: k.has('KeyN') || this.touch.waterHeld,   // helicóptero cisterna: soltar agua (mantener)
       jumpPressed: this.jumpPressed,
       downPressed: !!this.downPressed,
       landPressed: !!this.landPressed,

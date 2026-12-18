@@ -3,6 +3,8 @@ import { terrainH } from './terrain.js';
 import { propModel } from './props.js';
 import { clamp, damp, dampAngle } from './utils.js';
 import { IS_TOUCH } from './platform.js';
+import { splitHeli } from './helisplit.js';
+import { HeliTank } from './helitank.js';
 
 /* ======================================================================
    VEHÍCULOS CONDUCIBLES (mecánica adicional: no sustituye a nada del juego)
@@ -122,6 +124,19 @@ const TYPES = {
     recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
     cam: { dist: 23, pitch: 0.24, aim: 4.5 },
   },
+  // HELICÓPTERO DE RESCATE (HELICOPTERO_RESCATE.glb) en Camp Fire: vuela con el sistema de la nave (kind 'ship'): W/S avance, A/D giro,
+  // Espacio sube, Shift/V baja, Q/F lateral. split: reparte la malla en cuerpo + rotor principal + rotor de cola (helisplit.js) para
+  // que giren · tank: depósito y chorro cónico de agua (helitank.js; tecla N).
+  helicoptero: {
+    kind: 'ship', aligned: true, yawFix: Math.PI / 2,   // la proa del modelo mira a -x: se gira hacia +z
+    label: 'helicóptero de rescate', icon: '🚁', model: 'helicoptero_rescate', len: 8, hideRider: true,
+    maxF: 28, maxR: 7, accel: 6, brake: 11, steer: 1.05, climb: 9, ceil: 95, soft: true, strafe: 8,
+    vyDamp: 2.4, tilt: 1.5, lean: 0.8,
+    split: true, bob: 0.08, tank: true,
+    seat: [0, 0.3, 0.17],
+    recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
+    cam: { dist: 17, pitch: 0.3, aim: 2.6 },
+  },
   boat: {
     kind: 'boat',
     label: 'lancha', icon: '🚤', model: 'lancha', len: 3.4, aligned: true, flip: true,   // flip: la proa en punta mira hacia donde avanza
@@ -173,6 +188,7 @@ export class Vehicle {
   }
   // aparcado y casi parado: se ancla (ni la pendiente, ni los choques ni la corriente lo mueven)
   canAnchor() {
+    if (this.hold != null) return false;
     const slow = Math.hypot(this.vx, this.vz) < 1.2;
     if (this.T.kind === 'car') return slow && !this.air;
     if (this.T.kind === 'boat') return slow;
@@ -216,6 +232,7 @@ export class Vehicle {
     if (this.ready) return;
     const T = this.T, m = propModel(T.model);
     if (!m) return;
+    if (T.split) splitHeli(m);   // hélices como mallas aparte (solo en el clon de este vehículo)
     m.updateMatrixWorld(true);
     let box = new THREE.Box3().setFromObject(m);
     let inner = m;
@@ -237,12 +254,14 @@ export class Vehicle {
     inner.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.body = new THREE.Group(); this.body.add(inner);
     this.spinner = T.spin ? inner.getObjectByName(T.spin) : null; this.spinSpeed = 0; this.bob = 0; this.smokeT = 0;
+    this.rotor = T.split ? inner.getObjectByName('heli_rotor') : null; this.rotorTail = T.split ? inner.getObjectByName('heli_cola') : null;
     this.group.add(this.body);
     this.seatLocal = new THREE.Vector3(T.seat[0] * this.W, T.seat[1] * this.H, T.seat[2] * this.L);
     // en los aparatos que vuelan el radio de choque es el del fuselaje, no el de las alas: no se enganchan con todo
     this.R = T.kind === 'plane' || T.kind === 'ship' ? Math.min(this.W * 0.5, this.L * 0.24) : this.W * 0.5;
     this.ready = true;
     this.settle(true);
+    if (T.tank && !this.tank) this.tank = new HeliTank(this);   // depósito de agua (necesita L, H y el cuerpo ya colocados)
   }
 
   // cuatro (o dos) ruedas independientes de RUEDA.glb: cada una con pivote de dirección + pivote de giro propios
@@ -293,7 +312,7 @@ export class Vehicle {
     const W = this.sys.world;
     if (this.type === 'boat') this.bodyY = W.waterY + waveAt(this.pos.x, this.pos.z, W.time || 0, this.sys.amp()) - this.T.draft;
     else { this.bodyY = this.groundY(this.pos.x, this.pos.z); }
-    if (snap) { this.vy = 0; this.air = false; this.pitch = 0; this.roll = 0; this.pos.y = this.bodyY; }
+    if (snap) { this.vy = 0; this.air = false; this.pitch = 0; this.roll = 0; this.pos.y = this.hold != null ? this.hold : this.bodyY; }
     this.applyTransform(0);
   }
 
@@ -313,8 +332,9 @@ export class Vehicle {
     if (!driving && this.canAnchor()) this.anchor(dt);
     else if (this.T.kind === 'car') this.updateCar(dt, inp, driving); else if (this.T.kind === 'plane') this.updatePlane(dt, inp, driving); else if (this.T.kind === 'ship') this.updateShip(dt, inp, driving); else this.updateBoat(dt, inp, driving);
     if (this.wheels) this.updateWheels(dt, driving, inp);
-    if (this.spinner) this.updateDetails(dt, driving);
+    if (this.spinner || this.rotor) this.updateDetails(dt, driving);
     this.applyTransform(dt);
+    if (this.tank) this.tank.update(dt, inp, driving);
   }
 
   // hélice, vaivén en el aire y humo de la chimenea (solo los aparatos que lo definen: zeppelin)
@@ -323,6 +343,11 @@ export class Vehicle {
     if (this.spinner) {
       this.spinSpeed = damp(this.spinSpeed, driving ? 9 + Math.abs(this.vf || 0) * 0.9 : flying ? 5 : 0.7, 1.6, dt);
       this.spinner.rotation.x += this.spinSpeed * dt;
+    }
+    if (this.rotor) {   // rotores del helicóptero: régimen alto al pilotar, medio en el aire, parados posado
+      this.spinSpeed = damp(this.spinSpeed, driving ? 34 : flying ? 14 : 0, driving ? 1.1 : 0.45, dt);
+      this.rotor.rotation.y += this.spinSpeed * dt;
+      if (this.rotorTail) this.rotorTail.rotation.z -= this.spinSpeed * 1.6 * dt;
     }
     if (T.bob) {
       this.bob = damp(this.bob, flying ? Math.sin(t * 1.15) * T.bob : 0, 2.5, dt);
@@ -502,7 +527,7 @@ export class Vehicle {
     const hl = this.L * 0.4, ref = this.pos.y;
     const g = Math.max(-1, this.groundY(this.pos.x, this.pos.z, ref), this.groundY(this.pos.x + sy * hl, this.pos.z + cy * hl, ref), this.groundY(this.pos.x - sy * hl, this.pos.z - cy * hl, ref));
     const alt = this.pos.y - g;
-    let vyT = driving ? ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb : (alt > 0.15 ? -4 : 0);
+    let vyT = driving ? ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb : (this.hold != null ? clamp((this.hold - this.pos.y) * 1.5, -3, 3) : alt > 0.15 ? -4 : 0);   // hold: suspendido en el aire hasta que alguien lo pilota
     // zeppelin (T.soft): se posa sin golpe al acercarse al suelo y deja de bajar en cuanto se suelta Shift
     if (T.soft && driving && down && !up) vyT = Math.max(vyT, -(1 + alt * 0.5));
     this.vy = damp(this.vy, vyT, T.soft && driving && !down && this.vy < -0.5 ? 6 : T.vyDamp ?? 3, dt);
@@ -722,6 +747,7 @@ export class Vehicle {
   }
 
   dispose() {
+    if (this.tank) this.tank.dispose();
     this.sys.scene.remove(this.group);
     if (this.shield) { this.sys.scene.remove(this.shield); this.shield.material.dispose(); }
     if (this.beacon) { this.sys.scene.remove(this.beacon); this.beacon.material.map.dispose(); this.beacon.material.dispose(); }
@@ -770,7 +796,7 @@ export class Vehicles {
   // vehículos que el escenario añade después de montarse (los modelos 3D llegan por carga diferida: nuevos3d.js)
   sync() {
     const sc = this.world.sc, defs = (sc && sc.vehicles) || [];
-    for (; this.nDefs < defs.length; this.nDefs++) { const d = defs[this.nDefs]; const v = new Vehicle(this, d.type, d.x, d.z, d.ry); v.home = { x: d.x, z: d.z, ry: d.ry }; this.list.push(v); }
+    for (; this.nDefs < defs.length; this.nDefs++) { const d = defs[this.nDefs]; const v = new Vehicle(this, d.type, d.x, d.z, d.ry); v.home = { x: d.x, z: d.z, ry: d.ry }; v.def = d; v.hold = d.hold ? d.hy : null; this.list.push(v); }
   }
   dispose() {
     if (this.driving) this.exit(true);
@@ -800,7 +826,7 @@ export class Vehicles {
   prompt(KEY) {
     if (this.driving) {
       const v = this.driving;
-      return IS_TOUCH ? null : `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : v.T.kind === 'plane' ? ' · Espacio subir · Shift bajar y aterrizar' : v.T.kind === 'ship' ? ` · Espacio subir · ${v.T.soft ? 'Shift bajar y aterrizar' : 'Mayús bajar'} · Q/F de lado` : ''}`;
+      return IS_TOUCH ? null : `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : v.T.kind === 'plane' ? ' · Espacio subir · Shift bajar y aterrizar' : v.T.kind === 'ship' ? ` · Espacio subir · ${v.T.soft ? 'Shift bajar y aterrizar' : 'Mayús bajar'} · Q/F de lado${v.T.tank ? ` · ${KEY('N', '💧')} soltar agua` : ''}` : ''}`;
     }
     const v = this.nearest();
     return v && !IS_TOUCH ? `${KEY('E', v.T.icon)} PULSA E PARA CONDUCIR · ${v.T.label}` : null; // en táctil: botón propio
@@ -818,7 +844,7 @@ export class Vehicles {
   }
   enter(v) {
     const g = this.game, p = g.player, ch = g.chase;
-    this.driving = v;
+    this.driving = v; v.hold = null;
     p.driving = v; p.scripted = true;
     p.vx = p.vz = p.vy = 0;
     if (g.skills && g.skills.cancelAll) g.skills.cancelAll();
@@ -895,12 +921,13 @@ export class Vehicles {
     root.classList.toggle('car', kind === 'car');
     root.classList.toggle('fly', kind === 'plane' || kind === 'ship');
     root.classList.toggle('strafe', kind === 'ship');
+    root.classList.toggle('water', !!(v && v.T.tank));
     btn.classList.toggle('on-screen', !!near);
     btn.classList.remove('down');
     if (near) { btn.querySelector('.vi').textContent = near.T.icon; btn.querySelector('.vt').textContent = v ? 'BAJAR' : 'SUBIR · ' + near.T.label.toUpperCase(); }
     // al cambiar de modo no queda ningún botón «pulsado»
     const t = g.input && g.input.touch;
-    if (t) { t.jumpHeld = t.downHeld = t.leftHeld = t.rightHeld = false; t.sprint = false; const s = root.querySelector('.t-sprint'); if (s) s.classList.remove('on'); }
+    if (t) { t.jumpHeld = t.downHeld = t.leftHeld = t.rightHeld = t.waterHeld = false; t.sprint = false; const s = root.querySelector('.t-sprint'); if (s) s.classList.remove('on'); }
   }
 
   update(dt, inp) {

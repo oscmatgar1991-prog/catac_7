@@ -182,6 +182,37 @@ export const Audio3D = {
   // Detiene la melodía (por ejemplo, para ver la intro cinematográfica); startMusic la vuelve a poner
   // música de fondo: baja casi a cero (derrota) o vuelve a su volumen
   duck(on) { try { if (ctx && musicGain && musicSrc) musicGain.gain.setTargetAtTime(on ? MUSIC_VOL * 0.05 : MUSIC_VOL, ctx.currentTime, on ? 0.15 : 0.6); } catch (e) { /* sin audio */ } },
+  // HELICÓPTERO (bucle continuo mientras se pilota): golpeteo grave del rotor (ruido filtrado modulado a ~13 Hz) + zumbido de turbina.
+  // power 0..1 = régimen del rotor (0 apaga el sonido); water 0..1 = chorro de agua (siseo agudo). Se llama cada fotograma.
+  heli(power, water = 0) {
+    try {
+      if (!ensureCtx()) return;
+      if (!this._heli) {
+        const out = sfxOut(); if (!out) return;
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.8;
+        const thump = ctx.createGain(); thump.gain.value = 0;
+        const lfo = ctx.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 12;
+        const lfoG = ctx.createGain(); lfoG.gain.value = 0.5; lfo.connect(lfoG); lfoG.connect(thump.gain);
+        const g = ctx.createGain(); g.gain.value = 0;
+        src.connect(lp); lp.connect(thump); thump.connect(g); g.connect(out);
+        const tur = ctx.createOscillator(); tur.type = 'triangle'; tur.frequency.value = 90;
+        const tg = ctx.createGain(); tg.gain.value = 0; tur.connect(tg); tg.connect(out);
+        const hs = ctx.createBufferSource(); hs.buffer = noiseBuf; hs.loop = true;
+        const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 3200; hp.Q.value = 0.6;
+        const wg = ctx.createGain(); wg.gain.value = 0; hs.connect(hp); hp.connect(wg); wg.connect(out);
+        src.start(0, Math.random()); lfo.start(); tur.start(); hs.start(0, Math.random());
+        this._heli = { g, tg, wg, lfo, tur, lp };
+      }
+      const h = this._heli, t = ctx.currentTime, on = muted ? 0 : power;
+      h.g.gain.setTargetAtTime(on * 0.55, t, 0.15);
+      h.tg.gain.setTargetAtTime(on * 0.035, t, 0.2);
+      h.lfo.frequency.setTargetAtTime(7 + on * 7, t, 0.3);
+      h.tur.frequency.setTargetAtTime(70 + on * 60, t, 0.3);
+      h.lp.frequency.setTargetAtTime(260 + on * 300, t, 0.3);
+      h.wg.gain.setTargetAtTime(muted ? 0 : water * 0.16, t, 0.08);
+    } catch (e) { /* sin audio */ }
+  },
   stopMusic() {
     if (!musicSrc) return;
     try { musicSrc.stop(); } catch (e) { /* */ }
