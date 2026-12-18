@@ -77,12 +77,13 @@ export const Save = {
   get completed() { return data.completed; },
   // PRUEBAS: todos los mundos abiertos (UNLOCK_ALL). Para volver a la progresión normal, ponerlo a false.
   isUnlocked(n) { return UNLOCK_ALL || n <= 1 || data.completed >= n - 1; },
-  hasItem(id) { return data.items.includes(id); },
+  // Herramientas antiguas (hacha, cuerda, piolet...): retiradas; los premios de los mundos las sustituyen. Los datos guardados no se borran.
+  hasItem() { return false; },
   // Voya empieza bloqueada: se rescata en Apocalia. Los demás héroes están disponibles desde el principio.
   heroUnlocked(id) { return id !== 'voya' || UNLOCK_ALL || !!data.voya; },
   hasPrize(id) { return data.prizes.includes(id); },
   get prizes() { return data.prizes; },
-  get items() { return data.items; },
+  get items() { return []; },
   get hero() { return data.hero; },
   setHero(id) { data.hero = id; persist(); },
   get team() { return data.team || []; },
@@ -101,7 +102,7 @@ export const Save = {
   },
   bossDefeated(id) { return (data.bosses || []).includes(id); },
   markBoss(id) { data.bosses = data.bosses || []; if (!data.bosses.includes(id)) { data.bosses.push(id); persist(); } },
-  toolSet() { return new Set(data.items); },
+  toolSet() { return new Set(); },
   // Xochi (guía): qué ha enseñado ya, si las ayudas están desactivadas y cuántas partidas lleva el jugador
   get guide() { return (data.guide = { off: false, plays: 0, taught: {}, tools: [], skips: 0, ...(data.guide || {}) }); },
   saveGuide() { persist(); },

@@ -77,6 +77,10 @@ const DUR = { brujula: 25, traje: 9, salvavidas: 12 };
 export class Premios {
   constructor(g) {
     this.g = g;
+    // el juego se vuelve a crear al cargar cada mundo: el panel de la mochila (HTML) es único y debe usar siempre la partida actual
+    const prev = Premios.current;
+    Premios.current = this;
+    if (prev) { this.box = prev.box; this.tabs = prev.tabs; this.bag = prev.bag; this._bound = prev._bound; this.panelOn = prev.panelOn; this._hud = prev._hud; }
     this.reset(null);
   }
   /* una partida nueva en un mundo: se recargan los usos (los premios conseguidos no se tocan) */
@@ -320,15 +324,16 @@ export class Premios {
       const b = e.target.closest('button[data-tab]');
       if (!b) return;
       e.preventDefault(); e.stopPropagation();
-      this.showTab(b.dataset.tab);
+      Premios.current.showTab(b.dataset.tab);
     });
     box.addEventListener('pointerdown', (e) => {
       const b = e.target.closest('button[data-use]');
       if (!b) return;
       e.preventDefault(); e.stopPropagation();
-      const r = this.useManual(b.dataset.use);
+      const cur = Premios.current;
+      const r = cur.useManual(b.dataset.use);
       if (!r.ok && r.msg) ui.bagMsg(r.msg);
-      this.refresh();
+      cur.refresh();
     });
     this.box = box; this.tabs = tabs; this.bag = bag;
     this.refresh();
@@ -363,3 +368,4 @@ export class Premios {
     this.box.innerHTML = rows.join('');
   }
 }
+Premios.current = null;

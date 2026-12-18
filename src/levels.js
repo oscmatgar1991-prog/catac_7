@@ -106,7 +106,8 @@ export const WORLD_ORDER = ['campfire', 'ice', 'sandstorm', 'hurricane', 'rocksl
 export const OLD_WORLD_ORDER = ['campfire', 'sandstorm', 'quake', 'rockslide', 'hurricane', 'flood', 'fire', 'ice', 'extreme'];
 export const LEVELS = WORLD_ORDER.map((id, i) => {
   const l = LEVELS_BASE.find((x) => x.id === id);
-  return { ...l, n: i + 1, kicker: l.kicker.replace(/MUNDO \d+/, 'MUNDO ' + (i + 1)) };
+  // las herramientas antiguas ya no se dan: cada mundo da solo su premio (premios_data.js)
+  return { ...l, reward: null, n: i + 1, kicker: l.kicker.replace(/MUNDO \d+/, 'MUNDO ' + (i + 1)) };
 });
 
 export const MISSIONS = LEVELS;
