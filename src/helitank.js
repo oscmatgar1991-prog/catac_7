@@ -20,7 +20,7 @@ const DRAIN = 1 / 16;         // fracción del depósito por segundo con la desc
 const FILL_LAKE = 1 / 4.5, FILL_PAD = 1 / 22;
 const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0);
 
-function streakTexture() {
+export function streakTexture() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const g = c.getContext('2d');
   g.clearRect(0, 0, 128, 256);

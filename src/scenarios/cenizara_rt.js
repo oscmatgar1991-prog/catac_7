@@ -20,6 +20,7 @@ import { Eruption } from './cenizara_fx.js';
      con las armas y los poderes
    ====================================================================== */
 const TAU = Math.PI * 2;
+const COOL_LIFE = 26;   // s que dura la roca enfriada
 const rnd = (a, b) => a + Math.random() * (b - a);
 const LAVA_T = { value: 0 };
 
@@ -79,6 +80,10 @@ export class CenizaraRuntime {
       rope: new THREE.MeshStandardMaterial({ color: 0x9a7a4a, roughness: 0.95 }),
       steam: new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false }),
     };
+    // enfriamiento de lava (zeppelin cisterna): parches de roca volcánica temporales; ver cool()
+    this.patches = []; this.damp = [];
+    this.coolGeo = new THREE.CircleGeometry(1, 30).rotateX(-Math.PI / 2);
+    this.coolRingGeo = new THREE.RingGeometry(0.82, 1, 30).rotateX(-Math.PI / 2);
     this.buildPlatforms(G);
     this.buildBlades(G);
     this.buildRopes(G);
@@ -247,6 +252,7 @@ export class CenizaraRuntime {
   terraceY(z) { const L = this.cfg.lava; return z < L.W2 ? L.T[2] : z < L.W1 ? L.T[1] : L.T[0]; }
   // ¿pisa lava? devuelve la dirección para salir (o null)
   lavaAt(p) {
+    if (this.coolSafe(p)) return null;   // roca enfriada por el agua: se puede pisar mientras dure
     const L = this.cfg.lava;
     const rz = this.riverZ(p.x);
     if (Math.abs(p.z - rz) < L.riverHalf && p.y < L.riverY + 1.1) return { x: 0, z: 1 };
@@ -264,6 +270,91 @@ export class CenizaraRuntime {
       if (d < o.r && !(o.hole && d < o.hole) && p.y < o.y + 0.9) { const l = d || 1; return { x: (p.x - o.x) / l, z: (p.z - o.z) / l }; }
     }
     return null;
+  }
+
+  /* ---------- ENFRIAMIENTO DE LAVA (zeppelin cisterna · zeppelintank.js) ----------
+     El agua que cae sobre lava forma, tras ~1,3 s, un parche de ROCA VOLCÁNICA oscura (vapor, grietas rojas que se apagan) que
+     no quema y, en el río, el lago y los charcos, es SÓLIDA (un bloque transitable a ras de la lava: pasos e islas). Dura
+     COOL_LIFE s; en los últimos segundos las grietas vuelven a brillar (aviso) y después recupera su estado original. No toca
+     las erupciones, el cauce ni la geometría del mundo: solo añade y retira parches temporales. */
+  // ¿hay lava en (x, z)? → { y, solid } (y = altura de su superficie; solid = admite isla) o null
+  lavaSurface(x, z) {
+    const L = this.cfg.lava, rz = this.riverZ(x);
+    if (Math.abs(z - rz) < L.riverHalf) return { y: L.riverY, solid: true };
+    if (z < rz - L.bank) for (const s of L.streams) if (pathDist(x, z, s).d < 2.3) return { y: terrainH(x, z) + 0.05, solid: false };
+    for (const s of L.coneStreams) if (pathDist(x, z, s).d < 1.7) return { y: terrainH(x, z) + 0.05, solid: false };
+    for (const o of L.pools) { const d = Math.hypot(x - o.x, z - o.z); if (d < o.r && !(o.hole && d < o.hole)) return { y: o.y, solid: true }; }
+    return null;
+  }
+  coolSafe(p) {
+    for (const c of this.patches) if (c.prog >= 1 && Math.hypot(p.x - c.x, p.z - c.z) < c.r * 1.02) return true;
+    return false;
+  }
+  // el agua cae sobre el círculo (x, z, R): cada llamada acumula agua en los puntos de lava que hay bajo él
+  cool(x, z, R, dt) {
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.2566, r = i ? R * 0.55 : 0, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      const s = this.lavaSurface(px, pz);
+      if (!s) continue;
+      let c = null, bd = 1.5;
+      for (const q of this.patches) { const d = Math.hypot(q.x - px, q.z - pz); if (d < bd) { bd = d; c = q; } }
+      if (!c) {
+        if (this.patches.length >= 40) continue;
+        c = { x: px, z: pz, y: s.y, r: 2.0, prog: 0, life: 0, wet: 0, solid: null, canSolid: s.solid };
+        c.m = new THREE.Mesh(this.coolGeo, new THREE.MeshStandardMaterial({ color: 0x241d1b, roughness: 0.95, emissive: 0xff4a10, emissiveIntensity: 0.0, transparent: true, opacity: 0.0, depthWrite: false }));
+        c.m.position.set(px, s.y + 0.07, pz); c.m.renderOrder = 3; c.m.scale.setScalar(0.1);
+        c.ring = new THREE.Mesh(this.coolRingGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a2a).multiplyScalar(1.6), transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+        c.ring.position.set(px, s.y + 0.09, pz); c.ring.renderOrder = 4;
+        this.group.add(c.m, c.ring);
+        this.patches.push(c);
+      }
+      c.wet = 0.8;
+      if (c.prog < 1) c.prog = Math.min(1, c.prog + dt / 1.3);
+    }
+    // los focos de lava de ambiente (llamas) bajan de intensidad un rato (las erupciones no se tocan)
+    this.damp.push({ x, z, r: R + 3, t: 9 });
+    if (this.damp.length > 60) this.damp.shift();
+  }
+  updateCool(dt) {
+    const fx = this.g.fx, W = this.g.world, cam = this.g.camera.position;
+    for (let i = this.damp.length - 1; i >= 0; i--) { this.damp[i].t -= dt; if (this.damp[i].t <= 0) this.damp.splice(i, 1); }
+    for (let i = this.patches.length - 1; i >= 0; i--) {
+      const c = this.patches[i], mat = c.m.material;
+      c.wet = Math.max(0, c.wet - dt);
+      if (c.prog >= 1 && !c.done) {
+        c.done = true; c.life = COOL_LIFE;
+        if (c.canSolid) {
+          const h = c.r * 0.9;
+          c.solid = { x0: c.x - h, x1: c.x + h, z0: c.z - h, z1: c.z + h, y0: c.y - 1.2, y1: c.y + 0.12, tag: 'roca_enfriada', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
+          W.dynSolids.push(c.solid);
+        }
+        c.m.scale.setScalar(c.r); c.ring.scale.setScalar(c.r);
+        if (fx) for (let k = 0; k < 16; k++) fx.smoke.emit(c.x + rnd(-1, 1), c.y + 0.4, c.z + rnd(-1, 1), rnd(-0.6, 0.6), rnd(6, 10), rnd(-0.6, 0.6), 2.8, 1.4, 6.5, 0xffffff, 0xdfe6ea, 0.65, 0, -0.5, 0.2);   // gran columna de vapor al solidificarse
+      }
+      if (!c.done) {
+        // formándose: la costra oscura crece mientras llega agua; sin agua vuelve a fundirse
+        if (c.wet <= 0) c.prog -= dt * 0.7;
+        if (c.prog <= 0) { this.removePatch(i); continue; }
+        mat.opacity = 0.85 * c.prog; c.m.scale.setScalar(c.r * (0.25 + 0.75 * c.prog)); c.ring.scale.setScalar(c.r * (0.25 + 0.75 * c.prog));
+        c.ring.material.opacity = 0.7 * (1 - c.prog);
+            } else {
+        c.life -= dt;
+        const warn = c.life < 5;
+        mat.opacity = 0.9; mat.emissiveIntensity = warn ? (0.5 + 0.5 * Math.sin(this.t * 14)) * (1 - c.life / 5) * 0.9 : 0;
+        c.ring.material.opacity = warn ? (1 - c.life / 5) * 0.8 : 0;
+        if (fx && Math.hypot(cam.x - c.x, cam.z - c.z) < 70 && Math.random() < dt * (warn ? 9 : 2)) fx.smokePuff(c.x + rnd(-1.2, 1.2), c.y + 0.5, c.z + rnd(-1.2, 1.2), warn ? 1.2 : 1.8, warn ? 0x5a4a44 : 0xdfe6ea);
+        if (c.life <= 0) {
+          if (fx) for (let k = 0; k < 6; k++) fx.flame(c.x + rnd(-1.4, 1.4), c.y + 0.2, c.z + rnd(-1.4, 1.4), 1.2, 0.2);   // la lava recupera su sitio
+          this.removePatch(i);
+        }
+      }
+    }
+  }
+  removePatch(i) {
+    const c = this.patches[i], W = this.g.world;
+    if (c.solid) { const k = W.dynSolids.indexOf(c.solid); if (k >= 0) W.dynSolids.splice(k, 1); }
+    this.group.remove(c.m, c.ring); c.m.material.dispose(); c.ring.material.dispose();
+    this.patches.splice(i, 1);
   }
 
   banner(id, icon, text) {
@@ -351,13 +442,15 @@ export class CenizaraRuntime {
       }
     }
     if (this.eruption) this.eruption.update(dt);
+    this.updateCool(dt);
     // ambiente: llamas, fumarolas, cascadas de lava, cráter, ascuas
     this.fxAcc += dt;
     if (this.fxAcc > 0.05) {
       const k = this.fxAcc; this.fxAcc = 0;
       for (const [x, y, z, s] of this.cfg.flames || []) {
         const d = Math.hypot(cam.x - x, cam.z - z);
-        if (d < 60 && Math.random() < k * 6 * s) fx.flame(x + rnd(-0.3, 0.3) * s, y, z + rnd(-0.3, 0.3) * s, s, 0.2);
+        const dampK = this.damp.some((q) => Math.hypot(q.x - x, q.z - z) < q.r) ? 0.12 : 1;   // el agua los apaga un rato
+        if (d < 60 && Math.random() < k * 6 * s * dampK) fx.flame(x + rnd(-0.3, 0.3) * s, y, z + rnd(-0.3, 0.3) * s, s, 0.2);
       }
       for (const [x, y, z, col] of this.cfg.fumaroles || []) {
         const d = Math.hypot(cam.x - x, cam.z - z);
@@ -406,6 +499,7 @@ export class CenizaraRuntime {
   dispose() {
     const W = this.g.world;
     for (const pl of this.platforms) { const i = W.dynSolids.indexOf(pl.solid); if (i >= 0) W.dynSolids.splice(i, 1); }
+    while (this.patches.length) this.removePatch(0);
     if (this.group.parent) this.group.parent.remove(this.group);
     if (this.eruption) this.eruption.dispose();
   }

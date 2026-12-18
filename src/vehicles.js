@@ -5,6 +5,7 @@ import { clamp, damp, dampAngle } from './utils.js';
 import { IS_TOUCH } from './platform.js';
 import { splitHeli } from './helisplit.js';
 import { HeliTank } from './helitank.js';
+import { ZeppelinTank } from './zeppelintank.js';
 
 /* ======================================================================
    VEHÍCULOS CONDUCIBLES (mecánica adicional: no sustituye a nada del juego)
@@ -119,6 +120,7 @@ const TYPES = {
     label: 'zeppelin', icon: '🎈', model: 'zeppelin', len: 12, hideRider: true,
     maxF: 19, maxR: 6, accel: 5, brake: 9, steer: 0.75, climb: 7, ceil: 72, soft: true, strafe: 6,
     vyDamp: 1.4, tilt: 0.45, lean: 0.35,
+    tank: 'zeppelin',   // ZEPPELIN CISTERNA (Lava): depósito de cobre bajo la barquilla, compuertas y cortina de agua (zeppelintank.js)
     spin: 'helice', bob: 0.14, chimney: [0, 0.33, -0.26], bulk: { w: 0.24, l: 0.64, h: 0.4 },
     seat: [0, 0.2, 0.2],
     recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
@@ -132,7 +134,7 @@ const TYPES = {
     label: 'helicóptero de rescate', icon: '🚁', model: 'helicoptero_rescate', len: 8, hideRider: true,
     maxF: 28, maxR: 7, accel: 6, brake: 11, steer: 1.05, climb: 9, ceil: 95, soft: true, strafe: 8,
     vyDamp: 2.4, tilt: 1.5, lean: 0.8,
-    split: true, bob: 0.08, tank: true,
+    split: true, bob: 0.08, tank: 'heli',
     seat: [0, 0.3, 0.17],
     recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
     cam: { dist: 17, pitch: 0.3, aim: 2.6 },
@@ -251,6 +253,7 @@ export class Vehicle {
     inner.scale.multiplyScalar(k);
     this.L = size.z * k; this.W = size.x * k; this.H = size.y * k;
     if (T.wheelset) { this.buildWheels(m, T.wheelset, k); if (this.lift) { inner.position.y += this.lift * k; this.H += this.lift * k; } }
+    if (T.tank === 'zeppelin') { inner.position.y += 0.35; this.H += 0.35; }   // el depósito cuelga bajo la barquilla: el casco se alza lo justo para posarse sin hundirlo
     inner.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.body = new THREE.Group(); this.body.add(inner);
     this.spinner = T.spin ? inner.getObjectByName(T.spin) : null; this.spinSpeed = 0; this.bob = 0; this.smokeT = 0;
@@ -261,7 +264,7 @@ export class Vehicle {
     this.R = T.kind === 'plane' || T.kind === 'ship' ? Math.min(this.W * 0.5, this.L * 0.24) : this.W * 0.5;
     this.ready = true;
     this.settle(true);
-    if (T.tank && !this.tank) this.tank = new HeliTank(this);   // depósito de agua (necesita L, H y el cuerpo ya colocados)
+    if (T.tank && !this.tank) this.tank = T.tank === 'zeppelin' ? new ZeppelinTank(this) : new HeliTank(this);   // depósito de agua (necesita L, H y el cuerpo ya colocados)
   }
 
   // cuatro (o dos) ruedas independientes de RUEDA.glb: cada una con pivote de dirección + pivote de giro propios

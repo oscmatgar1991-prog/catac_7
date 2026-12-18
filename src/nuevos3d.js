@@ -185,7 +185,7 @@ const PLANS = {
   },
   // CAMP FIRE: el HELICÓPTERO DE RESCATE (HELICOPTERO_RESCATE.glb) espera posado en una explanada despejada (vehicles.js, tipo
   // 'helicoptero': se pilota como la nave y lleva un depósito de agua para apagar focos: helitank.js). No añade ni mueve nada
-  // más del mundo: solo registra el vehículo. (El ZEPPELIN que estaba aquí se ha trasladado a Rockslide.)
+  // más del mundo: solo registra el vehículo. (El ZEPPELIN que estaba aquí es ahora el zeppelin cisterna de Lava.)
   campfire: {
     need: ['helicoptero_rescate'],
     run({ sc }) { sc.vehicles = [...(sc.vehicles || []), { type: 'helicoptero', x: HELI.x, z: HELI.z, ry: HELI.ry, lake: HELI.lake }]; },
@@ -223,8 +223,31 @@ const PLANS = {
   // VOLCANO FURY (Lava): siete casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca
   // cenizara_fx.js. Los árboles secos son ARBOL_SECO_ROBLE (ver cenizara.js)
   fire: {
-    need: ['casa_mundo_lava', 'casas_mundo_lava'],
-    run({ put }) {
+    need: ['casa_mundo_lava', 'casas_mundo_lava', 'zeppelin'],
+    run({ put, fits, sc, placed, solids }) {
+      // ZEPPELIN CISTERNA: suspendido sobre la terraza del mirador del este, con vista al río de lava (z≈14), a la cascada de lava
+      // del este (x≈62) y al lago de lava; lejos del cráter y del huevo (norte), de la arena del jefe (0,-50) y del camino de
+      // los eventos. Casco a lo largo de z (ry 0), a +2,6 m sobre el suelo: se sube desde el suelo con E.
+      {
+        // busca el solar libre más cercano al objetivo (76, -6): suelo casi llano bajo todo el casco (8 × 14 m) y ningún sólido dentro
+        let best = null;
+        for (let x = 40; x <= 100; x += 2) for (let z = -44; z <= 6; z += 2) {
+          if (!fits(x, z, 4, 3, 0.6)) continue;
+          let lo = 1e9, hi = -1e9;
+          for (let dx = -4; dx <= 4; dx += 2) for (let dz = -8; dz <= 8; dz += 2) { const h = terrainH(x + dx, z + dz); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+          if (hi - lo > 2.2 || lo < 3) continue;
+          if (solids.some((q) => q.x0 < x + 5 && q.x1 > x - 5 && q.z0 < z + 9 && q.z1 > z - 9 && q.y1 > lo + 0.2 && q.y0 < hi + 14)) continue;
+          const d = Math.hypot(x - 76, z + 6);
+          if (!best || d < best.d) best = { x, z, d };
+        }
+        const p = best ? [best.x, best.z] : null;
+        if (p) {
+          let top = -1e9;
+          for (let dx = -2.6; dx <= 2.6; dx += 1.3) for (let dz = -6.5; dz <= 6.5; dz += 2.6) top = Math.max(top, terrainH(p[0] + dx, p[1] + dz));
+          sc.vehicles = [...(sc.vehicles || []), { type: 'zeppelin', x: p[0], z: p[1], ry: 0, hold: true, hy: top + 2.6 }];
+          placed.push({ x: p[0], z: p[1], r: 8 });
+        }
+      }
       // siete casas más, mezclando los dos modelos y en coronas distintas del mapa (no juntas): solo en solares libres
       [24, 52, 34, 62, 28, 44, 70].forEach((rMin, i) => put(i % 2 ? 'casas_mundo_lava' : 'casa_mundo_lava', i % 2 ? 9 : 7.5, { rMin, solidK: 0.8, topK: 0.9, sink: 0.15, slope: 0.35 }));
     },
@@ -232,7 +255,7 @@ const PLANS = {
   // ROCKSLIDE: torres de roca, el TRONO de roca (punto de interés destacado en el centro del valle) y montículos de roca
   // repartidos por el mapa. Las casas del pueblo (CASA_ROCA_AZUL, CASA_ROCA, CASA_CALAVERA, CASA_MEDIEVAL) las coloca rockslide.js
   rockslide: {
-    need: ['trono_roca', 'rock_pile', 'zeppelin'],
+    need: ['trono_roca', 'rock_pile'],
     run({ K, sc, placed, fits }) {
       // (las dos torres de roca ya no van en lo alto: las coloca rockslide.js en el fondo del valle)
       // EL TRONO, a un lado del camino y mirando hacia él, en un sitio FIJO (igual en PC y en móvil), con la medalla
@@ -260,18 +283,6 @@ const PLANS = {
       }
       if (best) { sc.medals.push({ x: best.x, y: best.g + 1.5, z: best.z, kind: 'medal', secret: 'cima', solid: true }); sc.eggPeak = best; }
       sc.rockClear = [{ x: x + 1.5, z, r: 8 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
-      // ZEPPELIN suspendido sobre la ladera OESTE del valle: el huevo está en la cima de la montaña ESTE (sc.eggPeak), así que el
-      // zeppelin queda en el lado opuesto, al pie de la ladera por la que bajan las rocas pero entre dos canales (a más de 8 m de
-      // cualquiera, para no estorbar ni desviar las rocas: su campo de fuerza solo actúa sobre lo que cae dentro de él). Flota en el
-      // aire (hold) a una altura que libra la ladera y a la que se llega desde el suelo del valle (E), y se pilota como en cualquier mundo.
-      {
-        const zz = -24, zx = 8 * Math.sin(zz * 0.025) - 24, zry = 0;   // eje del valle en z = -24, 24 m hacia el oeste
-        let top = -1e9;
-        for (let dx = -2.6; dx <= 2.6; dx += 1.3) for (let dz = -6.5; dz <= 6.5; dz += 2.6) top = Math.max(top, terrainH(zx + dx, zz + dz));
-        sc.vehicles = [...(sc.vehicles || []), { type: 'zeppelin', x: zx, z: zz, ry: zry, hold: true, hy: top + 1.1 }];
-        placed.push({ x: zx, z: zz, r: 9 });
-        for (const list of new Set([sc.cands, K.cands])) if (list) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - zx, list[i].z - zz) < 8) list.splice(i, 1);
-      }
       // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)
     },
   },

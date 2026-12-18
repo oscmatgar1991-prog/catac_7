@@ -71,6 +71,16 @@ let blobN = 0;
 const SFX = {
   // GAME OVER por caída al vacío (una sola vez): tono grave descendente que se hunde, golpe cinematográfico a 1,7 s con su eco,
   // cierre descendente en acorde menor grave y, después, un silencio de casi un segundo antes de «MISIÓN FALLIDA»
+  // ZEPPELIN CISTERNA: golpe mecánico de las compuertas (abrir = grave y pesado, cerrar = seco) y chorro de vapor a presión
+  zepValve: () => {
+    osc({ f0: 120, f1: 55, dur: 0.35, type: 'square', vol: 0.18, attack: 0.005 });
+    osc({ f0: 760, f1: 300, dur: 0.12, type: 'sawtooth', vol: 0.07, attack: 0.002, delay: 0.04 });
+    noise({ dur: 0.5, f0: 2600, f1: 700, q: 0.8, type: 'bandpass', vol: 0.12, attack: 0.01, delay: 0.06 });
+  },
+  zepValveClose: () => {
+    osc({ f0: 90, f1: 48, dur: 0.28, type: 'square', vol: 0.16, attack: 0.004 });
+    noise({ dur: 0.25, f0: 1800, f1: 500, q: 1, type: 'bandpass', vol: 0.08, attack: 0.005 });
+  },
   vacio: () => {
     osc({ f0: 330, f1: 46, dur: 1.8, type: 'sine', vol: 0.3, attack: 0.05 });
     osc({ f0: 165, f1: 40, dur: 1.8, type: 'sawtooth', vol: 0.07, attack: 0.1 });
@@ -211,6 +221,22 @@ export const Audio3D = {
       h.tur.frequency.setTargetAtTime(70 + on * 60, t, 0.3);
       h.lp.frequency.setTargetAtTime(260 + on * 300, t, 0.3);
       h.wg.gain.setTargetAtTime(muted ? 0 : water * 0.16, t, 0.08);
+    } catch (e) { /* sin audio */ }
+  },
+  // ZEPPELIN CISTERNA (bucle): estruendo de agua cayendo (ruido grave filtrado). amount 0..1; se llama cada fotograma.
+  zepWater(amount) {
+    try {
+      if (!ensureCtx()) return;
+      if (!this._zw) {
+        const out = sfxOut(); if (!out) return;
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 0.6;
+        const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(out); src.start(0, Math.random());
+        this._zw = { g, f };
+      }
+      const t = ctx.currentTime;
+      this._zw.g.gain.setTargetAtTime(muted ? 0 : amount * 0.5, t, 0.12);
+      this._zw.f.frequency.setTargetAtTime(500 + amount * 900, t, 0.2);
     } catch (e) { /* sin audio */ }
   },
   stopMusic() {
