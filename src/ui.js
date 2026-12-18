@@ -462,14 +462,14 @@ export const ui = {
     this._obj('animals', animals, animalTotal);
     const ea = $('obj-animals'); if (ea) ea.style.display = animalTotal > 0 ? '' : 'none';
     this._obj('egg', egg ? 1 : 0, 1);
-    const l = $('obj-people-lost'); if (l) l.textContent = lost ? `💔 ${lost}` : '';
+    const l = $('obj-people-lost'); if (l) l.innerHTML = lost ? `<svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.409 5.824c-.702.792-1.15 1.496-1.415 2.166l2.153 2.156a.5.5 0 0 1 0 .707l-2.293 2.293a.5.5 0 0 0 0 .707L12 15" /> <path d="M13.508 20.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5a5.5 5.5 0 0 1 9.591-3.677.6.6 0 0 0 .818.001A5.5 5.5 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5z" /></svg> ${lost}` : '';
   },
   // una de las tres tarjetas de objetivo (personas / animales / huevo): cifra, barra de progreso y marca de completado
   _obj(k, n, total) {
     const card = $('obj-' + k), val = $(k === 'people' ? 'hud-rescued' : 'hud-' + k), bar = $('obj-' + k + '-bar');
     if (!card || !val) return;
     const done = total > 0 && n >= total;
-    val.innerHTML = done ? `✔<span> ${n}/${total}</span>` : `${n}<span>/${total}</span>`;
+    val.innerHTML = done ? `<svg class="ic-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg><span>${n}/${total}</span>` : `${n}<span>/${total}</span>`;
     if (bar) bar.style.width = `${total ? Math.round((Math.min(n, total) / total) * 100) : 0}%`;
     card.classList.toggle('done', done);
   },
