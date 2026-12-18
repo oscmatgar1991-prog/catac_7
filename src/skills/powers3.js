@@ -6,6 +6,7 @@ import { terrainH } from '../terrain.js';
 import { ui } from '../ui.js';
 import { douseFires } from './envreact.js';
 import { cloudMat } from './fx3.js';
+import { GroundSwirl } from './swirl.js';
 
 /* RAYO DE VERDAD (Tormenta de Ámbar): trayectoria quebrada con ramas, hecha de tubos (núcleo blanco que satura el
    bloom + halo azul aditivo), con el parpadeo real de un relámpago (destello, apagón, segundo destello y se apaga).
@@ -216,6 +217,9 @@ export class OverloadShieldSkill extends Skill {
     this.yaw = this.p.facing;
     this.sh = aegisArc(this.half);
     this.prop(this.sh.m);
+    // REMOLINO ELÉCTRICO bajo sus pies (se añade al Aegis, no lo sustituye): dorado, amarillo y azul eléctrico con chispas en espiral
+    this.swirl = new GroundSwirl(this.g.scene, this.p.pos.x, this.p.pos.z, { r: this.arcR * 1.25, colors: [0x16408a, 0xffc61f, 0xfff4b0], flow: -1, spin: 1, arms: 4, shape: 'dot', n: 80, rise: 0.7, strength: 0.9, hf: (x, z) => terrainH(x, z) });
+    this.track({ kill: () => this.swirl.dispose() });
     this.light = new THREE.PointLight(0x6ab4ff, 0, 7, 1.8);
     this.prop(this.light);
     this.zapT = 0; this.arcT = 0; this.hitK = 0; this.wingK = 0; this.formed = false;
@@ -309,6 +313,7 @@ export class OverloadShieldSkill extends Skill {
   place(k, dt = 1 / 60) {
     const p = this.p, S = this.sh;
     if (!S) return;
+    if (this.swirl) { this.swirl.moveTo(p.pos.x, p.pos.z); this.swirl.update(dt, clamp(k, 0, 1), clamp(0.3 + k * 0.8, 0.2, 1)); }
     const da = Math.atan2(Math.sin(p.facing - this.yaw), Math.cos(p.facing - this.yaw));
     this.yaw += da * Math.min(1, dt * 12);
     S.m.position.set(p.pos.x, p.pos.y + 0.05, p.pos.z);

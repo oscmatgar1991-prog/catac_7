@@ -1034,6 +1034,9 @@ export class LegendaryRegenSkill extends Skill {
     const c = this.center(0.5);
     this.field = this.v2.shell(c, { r: 0.1, color: ETHER.blue, rim: ETHER.sky, opacity: 0.55, power: 2.2, core: 0.05, life: 99, seg: 40 });
     this.track({ kill: () => this.field.kill() });
+    // REMOLINO GRAVITATORIO bajo sus pies (se añade al escudo; no lo sustituye): violeta, azul y blanco, giro hacia el centro
+    this.swirl = new GroundSwirl(this.g.scene, this.p.pos.x, this.p.pos.z, { r: this.rad * 1.9, colors: [0x2a1470, 0x6a4cff, 0xcfe8ff], flow: -1, spin: -1, arms: 4, shape: 'dot', n: 80, rise: 0.6, strength: 0.9, hf: (x, z) => this.gy(x, z) });
+    this.track({ kill: () => this.swirl.dispose() });
     // ESCUDO HEXAGONAL que se forma celda a celda + anillos de escaneo que recorren su cuerpo + cruces de vida
     this.hex = hexShield(); this.prop(this.hex.m); this.track({ kill: () => this.hex.dispose() });
     this.scanMat = new THREE.MeshBasicMaterial({ color: ETHER.sky, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -1060,6 +1063,7 @@ export class LegendaryRegenSkill extends Skill {
     });
   }
   place(dt, size) {
+    if (this.swirl) { this.swirl.moveTo(this.p.pos.x, this.p.pos.z); this.swirl.update(dt, clamp(size, 0, 1), clamp(0.3 + size * 0.8, 0.2, 1)); }
     const c = this.center(0.5), R = this.rad, t = this.t;
     this.field.mesh.position.copy(c);
     this.field.mesh.scale.set(R * size * 0.75, R * size * (1.05 + 0.02 * Math.sin(t * 5)), R * size * 0.75);

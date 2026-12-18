@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GroundSwirl } from './swirl.js';
+import { terrainH } from '../terrain.js';
 import { rnd, TAU } from './attack.js';
 import { clamp, lerp, V, boneWorld } from './base.js';
 import { Trail } from '../weapons/system.js';
@@ -468,6 +470,9 @@ export const SPEED2 = {
     T.base.rotation.z = -T.spin * 0.6;
     T.base.scale.setScalar(1 + spread * 0.9);
     T.U.uT.value = this.t; T.U.uK.value = W.k; T.U.uGrow.value = grow; T.U.uSpread.value = spread;
+    // ONDAS DE VIENTO EN EL SUELO bajo sus pies: remolino dorado y azul eléctrico que se expande suave mientras dura el poder
+    if (!T.sw) T.sw = new GroundSwirl(this.g.scene, p.pos.x, p.pos.z, { r: p.H * 1.5, colors: [0x16408a, 0xffc84a, 0xdff0ff], flow: 1, spin: 1, arms: 3, shape: 'dot', n: 40, rise: 0.9, strength: 0.85, hf: (x, z) => terrainH(x, z) });
+    T.sw.moveTo(p.pos.x, p.pos.z); T.sw.update(dt, clamp(W.k, 0, 1), clamp(0.3 + W.k * 0.9, 0.2, 1));
     T.group.visible = W.k > 0.01;
     if (W.ph === 'out' && W.t > OUT) { T.group.visible = false; return; }
     if (W.k < 0.02) return;
@@ -507,7 +512,7 @@ export const SPEED2 = {
     const nW = Math.round(1 + 2.5 * I);
     for (let i = 0; i < nW; i++) {
       const a = rnd(0, TAU), u = rnd(0, grow), r = R * (0.4 + 0.8 * u) * (1 + spread), tg = 4 + 6 * W.k, outV = spread * 6;
-      if (Math.random() < 0.5) fx.mist(p.pos.x + Math.cos(a) * r, p.pos.y + H * u, p.pos.z + Math.sin(a) * r, 0xeaf4ff, 0.3 + 0.25 * W.k);
+      if (Math.random() < 0.12) fx.mist(p.pos.x + Math.cos(a) * r, p.pos.y + H * u, p.pos.z + Math.sin(a) * r, 0xeaf4ff, 0.2 + 0.15 * W.k); // poca niebla: se ve a través
       fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + H * u, p.pos.z + Math.sin(a) * r, -Math.sin(a) * tg + Math.cos(a) * outV - bx * sp * 0.4, rnd(1, 3), Math.cos(a) * tg + Math.sin(a) * outV - bz * sp * 0.4, rnd(0.2, 0.35), 0.06, 0.02, 0xdff0ff, 0x4a9cff, 0.85, 0, -2, 1);
     }
     // PLUMAS del color de Ámbar arrastradas por el remolino (identidad del águila)
@@ -516,7 +521,7 @@ export const SPEED2 = {
       fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + H * u, p.pos.z + Math.sin(a) * r, -Math.sin(a) * tg - bx * sp * 0.3, rnd(0.5, 1.8), Math.cos(a) * tg - bz * sp * 0.3, rnd(0.5, 0.8), 0.09, 0.05, W.featherCol, W.featherCol, 0.9, 0, -1.5, 0);
     }
     // TURBULENCIA EN LA BASE: polvo que el remolino levanta y arrastra a ras de suelo
-    if (Math.random() < 0.55 * I) { const a = rnd(0, TAU), r = rnd(0.5, 1.4) * (1 + spread); fx.dust.emit(p.pos.x + Math.cos(a) * r, p.pos.y + 0.05, p.pos.z + Math.sin(a) * r, -Math.sin(a) * 3.2 + Math.cos(a) * spread * 3, rnd(0.5, 1.4), Math.cos(a) * 3.2 + Math.sin(a) * spread * 3, rnd(0.5, 0.8), 0.18, 0.6, 0xd8d0c0, 0xb8b0a0, 0.35, 0, 0, 1); }
+    if (Math.random() < 0.25 * I) { const a = rnd(0, TAU), r = rnd(0.5, 1.4) * (1 + spread); fx.dust.emit(p.pos.x + Math.cos(a) * r, p.pos.y + 0.05, p.pos.z + Math.sin(a) * r, -Math.sin(a) * 3.2 + Math.cos(a) * spread * 3, rnd(0.5, 1.4), Math.cos(a) * 3.2 + Math.sin(a) * spread * 3, rnd(0.5, 0.8), 0.18, 0.6, 0xd8d0c0, 0xb8b0a0, 0.35, 0, 0, 1); }
     // ESTELA DE VIENTO detrás del tornado: dos corrientes a los lados y anillos de aire que se quedan atrás
     const tr = trails(this, '_windTr', 0xcfe6ff, 0xffffff, 18, 0.32);
     const sx = -bz, sz = bx; // lateral
@@ -663,7 +668,12 @@ function ambarFunnel(scene) {
         // al dispersarse, la banda se rompe en jirones antes de desaparecer
         float tear = uSpread > 0.0 ? smoothstep(uSpread * 1.1 - 0.25, uSpread * 1.1, n(vec2(vUv.x * 6.0, y * 4.0 + uSeed * 9.0))) : 1.0;
         vec3 col = mix(uTint, vec3(1.0), streak * 0.6) + vec3(0.5, 0.8, 1.0) * zap * 1.6;
-        gl_FragColor = vec4(col, (streak * 0.8 + 0.08 + zap * 0.8) * edge * grow * tear * uK * uA);
+        // ESPIRAL ASCENDENTE ABIERTA: solo quedan 2 cintas de aire que suben enroscadas; entre ellas la pared es transparente
+        // (se ve a Ámbar y a los enemigos). Más delgadas arriba y con el borde suave.
+        float fr = fract(vUv.x * 2.0 + y * 1.35 * uDir - uT * 0.32 * uDir + uSeed);
+        float rib = smoothstep(0.0, 0.18, fr) * (1.0 - smoothstep(0.34, 0.52, fr));
+        rib *= 1.0 - 0.35 * y;
+        gl_FragColor = vec4(col, (streak * 0.8 + 0.08 + zap * 0.8) * edge * grow * tear * uK * uA * mix(0.06, 1.0, rib));
       }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
   });
@@ -697,7 +707,7 @@ function ambarFunnel(scene) {
   group.add(baseHolder);
   // VOLUMEN: un núcleo de aire denso y una piel exterior de nube que sube girando (sombreado de nube, no aditivo):
   // el tornado deja de ser solo bandas brillantes y tiene masa, profundidad y sombra propia
-  const shells = [[0.5, 0.42, 0x50627c, 0xdfeaff, 2.6, 1.6, 1.1], [1.16, 0.3, 0x6a7e98, 0xeef5ff, 3.2, 1.1, -0.8]].map(([r, op, dk, lt, sc, rise, sw], i) => {
+  const shells = [[0.5, 0.12, 0x50627c, 0xdfeaff, 2.6, 1.6, 1.1], [1.16, 0.07, 0x6a7e98, 0xeef5ff, 3.2, 1.1, -0.8]].map(([r, op, dk, lt, sc, rise, sw], i) => {
     const mat = cloudMat({ dark: dk, light: lt, opacity: op, scale: sc, rise, swirl: sw, puff: 0.22, vertical: true, rim: 0.15 });
     const m = new THREE.Mesh(_funGeo, mat); m.scale.set(r, 1 - i * 0.04, r); m.renderOrder = 4 + i; m.userData.op = op; m.userData.sp = i ? -0.6 : 1.1;
     group.add(m); return m;
@@ -706,7 +716,7 @@ function ambarFunnel(scene) {
   scene.add(group);
   return {
     group, bands, base, U, k: 0, spin: 0, shells,
-    dispose() { scene.remove(group); for (const b of bands) b.material.dispose(); for (const s of shells) s.material.dispose(); baseMat.dispose(); },
+    dispose() { if (this.sw) this.sw.dispose(); scene.remove(group); for (const b of bands) b.material.dispose(); for (const s of shells) s.material.dispose(); baseMat.dispose(); },
   };
 }
 
