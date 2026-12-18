@@ -214,16 +214,19 @@ export function createApocaliaNuevoFX(scene, K, C) {
 
   /* ---------- 9. red de seguridad: nadie se queda en el abismo ---------- */
   const lastGood = new THREE.Vector3(safe.x, safe.y + 0.5, safe.z);
+  const voidFall = (why) => { const g = window.__g && window.__g.game; if (g && g.voidFall) g.voidFall(why, { ultimoSueloSeguro: [lastGood.x, lastGood.y, lastGood.z].map((n) => Math.round(n * 10) / 10) }); };
   let goodT = 0, overT = 0;
   ticks.push((dt, t, cam, player) => {
     if (!player || player.y > 45) return; // (arena del jefe, a 60 m)
     goodT -= dt;   // (isla o formación rocosa: lo que no es abismo)
     if (player.y > -20 && H(player.x, player.z) > -30 && Math.abs(player.y - H(player.x, player.z)) < 0.8 && edgeAt(player.x, player.z) > 0.05) { if (goodT <= 0) { lastGood.copy(player); goodT = 0.5; } }
-    else if (player.y < -38) { player.copy(lastGood); player.y += 0.6; overT = 0; return; }
-    // sobre el abismo o sobre las rocas lejanas, fuera de la isla (volando, planeando o posado), más de 2 s: vuelve al último suelo firme, no se queda en el limbo
+    else if (player.y < -38) { voidFall('Apocalia: por debajo de y = -38'); return; }
+    // sobre el abismo o bajo las rocas lejanas, fuera de la isla, más de 2,2 s sin estar en el aire por encima: ya no hay vuelta atrás
+    // (caída al vacío: derrota). Volando o planeando por encima del abismo (y > 2) no cuenta.
     const drv = window.__g && window.__g.game && window.__g.game.vehicles && window.__g.game.vehicles.driving;
-    if (!drv && (H(player.x, player.z) < -30 || edgeAt(player.x, player.z) < -0.08 || player.y < -8) && player.y < 60) overT += dt; else overT = Math.max(0, overT - dt * 2);
-    if (overT > 2.2) { player.copy(lastGood); player.y += 0.6; overT = 0; }
+    const lost = ((H(player.x, player.z) < -30 || edgeAt(player.x, player.z) < -0.08) && player.y < 2 && !drv) || player.y < -8;
+    if (lost && player.y < 60) overT += dt; else overT = Math.max(0, overT - dt * 2);
+    if (overT > 2.2) { voidFall('Apocalia: fuera de la isla o bajo el suelo (H=' + H(player.x, player.z).toFixed(1) + ', borde=' + edgeAt(player.x, player.z).toFixed(2) + ')'); overT = 0; }
   });
 
   return { root, eye, tick(dt, t, cam, player) { uT.value = t; for (const f of ticks) f(dt, t, cam, player); } };

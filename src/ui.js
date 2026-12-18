@@ -933,6 +933,43 @@ export const ui = {
     this.edges = {};
   },
 
+  /* ---------- CAÍDA AL VACÍO: oscurecimiento progresivo y pantalla de derrota propia ---------- */
+  voidEl() {
+    if (this._void) return this._void;
+    const st = document.createElement('style');
+    st.textContent = `
+#void-fall{position:fixed;inset:0;z-index:70;pointer-events:none;opacity:0;background:#000;display:none;font-family:inherit}
+#void-fall.on{display:block;animation:vfDark 2.4s ease-in forwards}
+#void-fall .vf-vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 45%,#000 85%)}
+#void-fall .vf-lines{position:absolute;inset:-20% 0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0) 0 38px,rgba(190,170,255,.16) 38px 40px,rgba(255,255,255,0) 40px 97px);animation:vfRise .55s linear infinite;opacity:.75}
+#void-fall .vf-box{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;pointer-events:auto;background:#000}
+#void-fall.done{animation:none;opacity:1}
+#void-fall.done .vf-lines,#void-fall.done .vf-vig{display:none}
+#void-fall.done .vf-box{display:flex;animation:vfIn .9s ease-out both}
+#void-fall h1{margin:0;font-size:clamp(28px,6vw,58px);letter-spacing:3px;color:#ff6a5a;text-shadow:0 0 28px rgba(255,80,60,.55)}
+#void-fall p{margin:0;font-size:clamp(15px,2.4vw,22px);color:#d7cfe8;max-width:30em}
+#void-fall .vf-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+@keyframes vfDark{0%{opacity:0}35%{opacity:.35}100%{opacity:1}}
+@keyframes vfRise{from{transform:translateY(0)}to{transform:translateY(-97px)}}
+@keyframes vfIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}`;
+    document.head.appendChild(st);
+    const el = document.createElement('div'); el.id = 'void-fall';
+    el.innerHTML = `<div class="vf-lines"></div><div class="vf-vig"></div>
+<div class="vf-box"><h1>¡HAS CAÍDO AL VACÍO!</h1><p>No has podido sobrevivir a la caída. La misión ha terminado.</p>
+<div class="vf-row"><button id="vf-retry" class="btn primary">↻ VOLVER A INTENTAR</button><button id="vf-menu" class="btn">Menú</button></div></div>`;
+    document.body.appendChild(el);
+    return (this._void = el);
+  },
+  voidFallStart() { const el = this.voidEl(); el.classList.remove('done'); void el.offsetWidth; el.classList.add('on'); },
+  showVoidDefeat() {
+    const el = this.voidEl();
+    el.classList.add('on', 'done');
+    const go = (id) => { this.hideVoid(); const b = document.getElementById(id); if (b) b.click(); };
+    el.querySelector('#vf-retry').onclick = () => go('btn-again');
+    el.querySelector('#vf-menu').onclick = () => go('btn-menu2');
+  },
+  hideVoid() { if (this._void) this._void.classList.remove('on', 'done'); },
+
   /* ---------- resultados, recompensa e inventario ---------- */
   showResults(d) {
     $('end-mission').textContent = d.level ? `${d.level.icon} ${d.level.name}` : '';

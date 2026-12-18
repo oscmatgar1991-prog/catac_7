@@ -347,7 +347,7 @@ export function createApocaliaFX(scene, K, D, { safe, onIsland }) {
     if (player.y > -20 && onIsland && onIsland(player.x, player.z) && Math.abs(player.y - terrainH(player.x, player.z)) < 0.6) {
       if (goodT <= 0) { lastGood.copy(player); goodT = 0.5; }
     } else if (player.y < -38) {
-      player.copy(lastGood); player.y += 0.6;
+      const g = window.__g && window.__g.game; if (g && g.voidFall) g.voidFall('Apocalia (antiguo): por debajo de y = -38');
     }
   });
 

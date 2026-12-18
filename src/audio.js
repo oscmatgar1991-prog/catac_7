@@ -69,6 +69,15 @@ function osc({ f0 = 440, f1 = f0, dur = 0.4, type = 'sine', vol = 0.2, attack = 
 }
 let blobN = 0;
 const SFX = {
+  // CAÍDA AL VACÍO: silbido de aire que se hunde, impacto sordo muy lejano y eco ambiental que se apaga
+  vacio: () => {
+    osc({ f0: 1100, f1: 70, dur: 2.0, type: 'triangle', vol: 0.12, attack: 0.15 });
+    noise({ dur: 2.0, f0: 4200, f1: 300, type: 'highpass', vol: 0.16, attack: 0.15 });
+    noise({ dur: 1.7, f0: 280, f1: 38, vol: 0.8, attack: 0.004, delay: 2.0 });
+    osc({ f0: 72, f1: 26, dur: 1.6, vol: 0.55, attack: 0.004, delay: 2.0 });
+    noise({ dur: 1.4, f0: 200, f1: 40, vol: 0.3, attack: 0.01, delay: 2.65 });
+    noise({ dur: 1.2, f0: 160, f1: 36, vol: 0.14, attack: 0.01, delay: 3.3 });
+  },
   rumble: () => { noise({ dur: 1.4, f0: 160, f1: 60, vol: 0.55, attack: 0.25 }); osc({ f0: 55, f1: 38, dur: 1.4, vol: 0.25, attack: 0.3 }); },
   // rugido grave de la bestia de magma (Volcán)
   roar: () => { noise({ dur: 1.1, f0: 420, f1: 110, type: 'bandpass', q: 1.4, vol: 0.6, attack: 0.08 }); osc({ f0: 130, f1: 55, dur: 1.1, type: 'sawtooth', vol: 0.22, attack: 0.1 }); osc({ f0: 97, f1: 44, dur: 1.2, type: 'sawtooth', vol: 0.18, attack: 0.15 }); },

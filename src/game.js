@@ -776,6 +776,7 @@ export class Game {
     // vida del héroe (se conserva entre partidas) y objetos de recuperación del mapa
     this.life = { id: def.id, hp: Save.heroHp(def.id, HEALTH.max), max: HEALTH.max, ko: false };
     this.hpSaveT = 0; this.hpDirty = false; this.dotAcc = 0; this.blockT = 0; this.bossFxDone = false;
+    this._vw = null; this.voidDeath = false; ui.hideVoid(); // CAÍDA AL VACÍO: detector reiniciado en cada intento
     this.bag.load();
     ui.bagCounts(this.bag);
     this.pickups.placeLevel(level, world, slots);
@@ -1571,6 +1572,63 @@ export class Game {
     ui.hpBlock();
     audio.sfx('chime');
   }
+
+  /* ---------- CAÍDA AL VACÍO (regla obligatoria): vida a cero, misión fallida y pantalla de derrota propia ----------
+     Detecta caídas reales (no la posición visual): por debajo del límite de seguridad del mundo, o cayendo sin parar
+     varios segundos. Funciona a pie y en vehículo. No actúa durante los primeros segundos de la misión ni con saltos,
+     vuelo, planeo o teletransportes (un teletransporte es un salto de posición, no una caída). Cada caída se registra
+     (consola + localStorage 'h3d_void_reports') con el punto, el último suelo pisado y los sólidos cercanos, para
+     poder corregir el mapa: la penalización no oculta los errores de colisión. */
+  voidWatch(real) {
+    const p = this.player, pos = p.pos;
+    let V = this._vw;
+    if (!V) {
+      // límite de seguridad: bajo y = -30 no hay suelo jugable en ningún mundo (solo Apocalia tiene vacío: su abismo, con fondo a -48)
+      V = this._vw = { y: -30, py: pos.y, fallT: 0, belowT: 0, g: [pos.x, pos.y, pos.z], gt: 0 };
+    }
+    const dy = pos.y - V.py; V.py = pos.y;
+    if (this.t < 2.5 || p.locked) { V.fallT = 0; V.belowT = 0; return; }
+    const drv = !!this.vehicles.driving, vy = real > 0 ? dy / real : 0;
+    if (p.grounded || p.swimming) { V.g = [pos.x, pos.y, pos.z]; V.gt = this.t; }
+    // 1) por debajo del límite del mundo (con un breve margen para no confundir un salto de posición con una caída)
+    if (pos.y < V.y) V.belowT += real; else V.belowT = 0;
+    // 2) caída continua (a pie): rápido hacia abajo durante muchos segundos sin tocar suelo ni agua, sin volar ni planear
+    const flying = p.fly || p.glideT > 0 || drv;
+    if (!flying && !p.grounded && !p.swimming && vy < -22 && vy > -75) V.fallT += real; else V.fallT = 0;
+    if (Math.abs(pos.x) > 420 || Math.abs(pos.z) > 420) this.voidFall('fuera de los límites del mapa');
+    else if (V.belowT > 0.4) this.voidFall('por debajo del límite de seguridad del mundo (y < ' + V.y.toFixed(0) + ')');
+    else if (V.fallT > 2.6) this.voidFall('caída continua de más de 2,6 s sin tocar suelo');
+  }
+  voidFall(cause, extra = {}) {
+    if (this.ended || this.state !== 'playing') return false;
+    const p = this.player, pos = p.pos, V = this._vw || {};
+    const r1 = (n) => Math.round(n * 10) / 10;
+    const near = [];
+    try {
+      this.world.solidsNear(pos.x - 6, pos.x + 6, pos.z - 6, pos.z + 6, near);
+    } catch (e) { /* sin sólidos */ }
+    const rep = {
+      fecha: new Date().toISOString(), nivel: this.mission.id, heroe: this.hero.id, causa: cause,
+      punto: [r1(pos.x), r1(pos.y), r1(pos.z)], ultimoSuelo: V.g ? V.g.map(r1) : null, segundosDesdeSuelo: V.gt != null ? r1(this.t - V.gt) : null,
+      tiempoMision: r1(this.t), enVehiculo: !!this.vehicles.driving,
+      solidosCercanos: near.slice(0, 12).map((s) => [s.tag || '?', r1(s.x0), r1(s.x1), r1(s.y0), r1(s.y1), r1(s.z0), r1(s.z1)]),
+      ...extra,
+    };
+    // el aviso queda registrado: si la caída viene de una roca, plataforma o superficie que debería ser sólida, se puede corregir
+    console.error('[CAÍDA AL VACÍO]', rep);
+    try {
+      (window.__voidReports = window.__voidReports || []).push(rep);
+      const all = JSON.parse(localStorage.getItem('h3d_void_reports') || '[]'); all.push(rep);
+      localStorage.setItem('h3d_void_reports', JSON.stringify(all.slice(-40)));
+    } catch (e) { /* almacenamiento no disponible */ }
+    // la vida se reduce a cero de inmediato (en un combate de equipo, todo el equipo)
+    this.life.hp = 0;
+    if (this.team.on) for (const m of this.team.members) { m.hp = 0; m.ko = true; }
+    this.hpDirty = true;
+    this.voidDeath = true;
+    this.end(false, '¡HAS CAÍDO AL VACÍO!', 'void');
+    return true;
+  }
   // Vida a cero fuera de un jefe: derrota
   heroDefeated() {
     const p = this.player.pos;
@@ -2099,6 +2157,7 @@ export class Game {
     this.portal.update(real, { carrying: player.carrying.length > 0, dSafe, glare: this.glare });
     this.updatePrompt(inSafe);
     this.missionEvents(real);
+    if (this.state === 'playing' && !this.ended) this.voidWatch(real);
     if (this.state === 'playing') this.contextTips();
     ui.tips.update(real);
     this.guia.update(real);
@@ -2129,7 +2188,7 @@ export class Game {
     }
     if (this.state === 'ending') {
       this.endT += real;
-      if (this.endT > 3.4) this.finish();
+      if (this.endT > (this.voidDeath ? 2.7 : 3.4)) this.finish();
     }
   }
 
@@ -2452,7 +2511,7 @@ export class Game {
   }
 
   /* ---------- final ---------- */
-  end(success, reason) {
+  end(success, reason, kind) {
     if (this.ended) return;
     this.saveHp(true);
     this.ended = true;
@@ -2461,15 +2520,16 @@ export class Game {
     this.teamLost = !success && !!this.boss && this.team.on && !this.team.anyAlive; // derrota del equipo ante el jefe
     this.state = 'ending';
     this.endT = 0;
-    dialogo.decir(this.hero.id, success ? 'victoria' : 'derrota', { espera: this.boss ? 2.6 : 0.4 });
+    if (kind !== 'void') dialogo.decir(this.hero.id, success ? 'victoria' : 'derrota', { espera: this.boss ? 2.6 : 0.4 });
     this.skills.reset();
     ui.bossFight(false);
-    this.player.locked = true;
+    this.player.locked = kind !== 'void'; // en la caída el héroe sigue cayendo (sin control) mientras la pantalla se oscurece
     this.player.celebrate = success;
     this.player.celebrateTimer = 0;
     ui.prompt(null);
     ui.clearEdges();
     ui.tips.el.classList.remove('show');
+    if (kind === 'void') { audio.sfx('vacio'); ui.voidFallStart(); return; }
     audio.success();
     if (success) {
       const bonus = Math.round(Math.max(0, this.missionTime - this.t)) * 2;
@@ -2497,6 +2557,11 @@ export class Game {
     const res = Save.completeLevel(this.mission, { success: this.success, stars, score: this.score, people: this.stats.people, animals: this.stats.animals, eco: this.stats.eco });
     Save.setHero(this.hero.id);
     const idx = LEVELS.findIndex((l) => l.id === this.mission.id);
+    if (this.voidDeath) {
+      ui.showVoidDefeat({ level: this.mission, heroName: this.hero.name, time: this.t, score: this.score });
+      this.player.celebrate = false; this.player.model.setVisible(true);
+      return;
+    }
     ui.showResults({
       level: this.mission, success: this.success, rescued: d, total, people: this.stats.people, animals: this.stats.animals,
       score: this.score, eco: this.stats.eco, time: this.t, stars, egg, failReason: this.failReason, learned, heroName: this.hero.name,

@@ -587,7 +587,17 @@ export function build(K, { scene }) {
     for (const [x, z, h] of [[-66, 52, 3.2], [-66, 60, 1.4], [-66, 68, 4.4], [-66, 76, 2.1], [-92, 72, 2.8], [-70, 84, 3.6]]) { K.cyl(x, T1Y, z, 0.55, h, 0x8a8074, { solid: true, tag: 'column' }); K.cyl(x, T1Y + h, z, 0.7, 0.3, 0x7a7064); }
     K.box(-64, T1Y + 0.3, 64, 4.2, 0.6, 1.1, 0x8a8074, { solid: false, ry: 0.6 }); // fuste caído
     for (const [x, z] of [[-74, 82], [-90, 86], [-86, 30]]) {
-      K.house({ x, z, w: 7, d: 6, h: rr(1.6, 2.6), color: 0x7a7064, roofColor: 0x3a302a, roof: 'none', facing: Math.PI / 2, cand: 'ciudad alta', base: G(x, z) });
+      rr(1.6, 2.6); // (el bloque marrón de piedra se retiró a petición; se conserva la tirada de azar)
+      // en su lugar, una casa de CASAS_MUNDO_LAVA.glb apoyada en el punto más bajo de su perímetro
+      let gl = G(x, z);
+      for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; gl = Math.min(gl, G(x + Math.cos(a) * 5, z + Math.sin(a) * 5)); }
+      const cm = prop('casas_mundo_lava', 9, x, gl - 0.15, z, Math.PI / 2);
+      if (cm) {
+        cm.updateMatrixWorld(true);
+        const bb = new THREE.Box3().setFromObject(cm), hx = (bb.max.x - bb.min.x) * 0.5 * 0.8, hz = (bb.max.z - bb.min.z) * 0.5 * 0.8, cx = (bb.max.x + bb.min.x) / 2, cz = (bb.max.z + bb.min.z) / 2;
+        K.solid(cx - hx, cx + hx, gl - 1, bb.max.y - 0.5, cz - hz, cz + hz, 'building');
+        cand('roof', cx, bb.max.y - 0.45, cz, { zone: 'ciudad alta' });
+      }
       rubble(x + 2, z, 6, 1.1, G(x, z) + 1);
     }
     for (const [x, z, h] of [[-70, 30, 7], [-94, 46, 6.5], [-68, 90, 7.5], [-92, 62, 6], [-76, 70, 6.8]]) {
@@ -782,7 +792,7 @@ export function build(K, { scene }) {
   for (let i = 1; i < 12; i++) { const p = pathPoint(TRAIL, i / 12); coneG(p[0], p[1]); }
   {
     const rx = 0, rz = VOLC.z + VOLC.crater + 1.4;
-    coll.push({ x: rx, y: G(rx, rz) + 1.6, z: rz, kind: 'medal', secret: 'crater' });
+    coll.push({ x: rx, y: G(rx, rz) + 1.6, z: rz, kind: 'medal', secret: 'crater', solid: true });
     K.cand('ledge', rx + 1.5, G(rx + 1.5, rz) + 0.02, rz, { zone: 'borde del cráter', needsTool: 'rope' });
   }
   extra.fumaroles.push([-28, G(-28, -96), -96, 0x3a3634], [26, G(26, -100), -100, 0x3a3634], [-40, G(-40, -62), -62, 0x5a5654], [48, G(48, -78), -78, 0x5a5654], [-8, G(-8, -40), -40, 0x5a5654]);
@@ -844,8 +854,16 @@ export function build(K, { scene }) {
       if (!p) continue;
       let g = G(p[0], p[1]);
       for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; g = Math.min(g, G(p[0] + Math.cos(a) * 0.8 * h, p[1] + Math.sin(a) * 0.8 * h)); } // el punto más bajo de su borde: así no queda ningún lado al aire
-      const base = g - 0.5 * h, top = base + 0.69 * h;
-      if (prop('montana', h, p[0], base, p[1], ry)) K.solid(p[0] - 0.62 * h, p[0] + 0.62 * h, g - 1, top, p[1] - 0.6 * h, p[1] + 0.6 * h, 'rock');
+      // (el peñasco de lava se retiró a petición: en su sitio, una casa de CASA_MUNDO_LAVA.glb apoyada en el punto más bajo de su borde)
+      const HH = 9;
+      g = G(p[0], p[1]);
+      for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; g = Math.min(g, G(p[0] + Math.cos(a) * 5, p[1] + Math.sin(a) * 5)); }
+      const hm = prop('casa_mundo_lava', HH, p[0], g - 0.15, p[1], ry);
+      if (hm) {
+        hm.updateMatrixWorld(true);
+        const bb = new THREE.Box3().setFromObject(hm), hx = (bb.max.x - bb.min.x) * 0.5 * 0.8, hz = (bb.max.z - bb.min.z) * 0.5 * 0.8, cx = (bb.max.x + bb.min.x) / 2, cz = (bb.max.z + bb.min.z) / 2;
+        K.solid(cx - hx, cx + hx, g - 1, bb.max.y - 0.5, cz - hz, cz + hz, 'building');
+      }
     }
     // el hospital abandonado al fondo de la ciudad, mirando a las calles; en su azotea, el helicóptero de rescate
     {
