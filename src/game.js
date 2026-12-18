@@ -41,7 +41,7 @@ import { BlobDrops } from './blobdrops.js';
 import { addExtra } from './skills/animesp.js';
 
 // duración (s) de cada tramo de la presentación de inicio
-const INTRO = { pan: 5.5, blend: 2.6, hold: 0.9, turn: 1.3, front: 1.8, back: 0.9 };
+const INTRO = { pan: 7, blend: 2.6, hold: 0.6, turn: 1.2, front: 1.4, back: 0.8 };
 // Voya posa en reposo de medio lado: en el plano frontal se compensa (solo en la presentación; el modelo no se toca)
 const INTRO_POSE_YAW = { voya: -0.6 };
 import { starsFor, missionState, need85, PASS_STARS } from './mission_rules.js';
@@ -408,7 +408,7 @@ export class Game {
       return used;
     }
     // GIGANTE DE ROCA (Jaglion): mientras está transformado, el botón ARMA da puñetazos de piedra (no usa la katana)
-    if (a.role === 'arma') { const gi = [this.skills.cur, ...this.skills.bg].find((s) => s && s.canPunch); if (gi) { const r = gi.punchCmd(); if (r) this.weaponStrikeObstacles(); return r; } }
+    if (a.role === 'arma') { const gi = [this.skills.cur, ...this.skills.bg].find((s) => s && s.canPunch); if (gi) { const c = this.energy.cost(this.hero.id, a.key, 'arma'); if (!this.energy.require(c)) return false; const r = gi.punchCmd(); if (r) { this.energy.spend(c); this.weaponStrikeObstacles(); } return r; } }
     // ARMAS — DOBLE PULSACIÓN: la primera pulsación solo saca y equipa el arma (nunca dispara);
     // la segunda pulsación de la misma tecla ataca. Así el jugador decide cuándo atacar.
     if (a.role === 'arma' && this.weapons && !this.weapons.isOut) {
@@ -2283,17 +2283,23 @@ export class Game {
     }
   }
 
-  // PANORAMA de entrada: un único paneo lateral corto, sin órbitas ni zooms, mirando hacia el recorrido (horizonte estable)
+  // PANORAMA de entrada: PLANO GENERAL del mundo. La cámara empieza alta y lejos, detrás y a un lado del héroe, y desciende en un arco
+  // amplio y muy suave (sin giros bruscos ni zoom: solo se acerca y baja con arranque y llegada suaves) mientras la mirada pasa del
+  // centro del mundo al recorrido. Termina en el mismo punto de siempre, desde el que se funde con la cámara de juego.
   introFlyData() {
     if (this.introFly) return this.introFly;
     const sp = this.spawn || { x: CFG.START.x, z: CFG.START.z, yaw: Math.PI };
     const f = this.introRoute ?? sp.yaw, ox = Math.sin(f), oz = Math.cos(f), sx = oz, sz = -ox;
     const at = (t, side) => { const x = clamp(sp.x + ox * t + sx * side, -116, 116), z = clamp(sp.z + oz * t + sz * side, -116, 116); return new THREE.Vector3(x, terrainH(x, z), z); };
+    const raw = (t, side, y) => new THREE.Vector3(sp.x + ox * t + sx * side, y, sp.z + oz * t + sz * side); // en el aire: sin recortar al mundo
     const up = (v, h) => { v.y += h; return v; };
-    const a = at(30, -15), b = at(22, 9), top = Math.max(a.y, b.y, at(26, -3).y) + 12;
-    a.y = top + 1; b.y = top - 1.5;                                                  // altura estable por encima del relieve
-    const la = up(at(68, -8), 2), lb = up(at(60, 5), 2);
-    this.introFly = { a, b, la, lb };
+    const b = at(22, 9), top = Math.max(at(30, -15).y, b.y, at(26, -3).y) + 12;
+    b.y = top + 3;                                                                   // algo más alto que antes: no roza las copas
+    let hMax = -1e9; for (const gx of [-100, -50, 0, 50, 100]) for (const gz of [-100, -50, 0, 50, 100]) hMax = Math.max(hMax, terrainH(gx, gz));
+    const yA = Math.max(hMax + 62, top + 48);                                         // por encima de todo el relieve
+    const a = raw(-80, -120, yA), c = raw(10, -70, b.y + (yA - b.y) * 0.45);              // inicio y punto de control del arco
+    const la = up(at(38, -4), 2), lb = up(at(60, 5), 2);
+    this.introFly = { a, c, b, la, lb };
     return this.introFly;
   }
 
@@ -2313,8 +2319,9 @@ export class Game {
       pos.fromArray(V0.from).lerp(new THREE.Vector3().fromArray(V0.to), smooth(u)).lerp(F.a, back);
       look.fromArray(V0.look).lerp(F.la, back);
     } else if (t < T.pan) {
-      const u = t / T.pan, e = u * 0.6 + smooth(u) * 0.4;
-      pos.lerpVectors(F.a, F.b, e); look.lerpVectors(F.la, F.lb, e);
+      const u = t / T.pan, e = smooth(u) * 0.85 + u * 0.15, w = 1 - e;       // casi uniforme (nada de acelerones) con arranque y llegada suaves
+      pos.set(w * w * F.a.x + 2 * w * e * F.c.x + e * e * F.b.x, w * w * F.a.y + 2 * w * e * F.c.y + e * e * F.b.y, w * w * F.a.z + 2 * w * e * F.c.z + e * e * F.b.z);
+      look.lerpVectors(F.la, F.lb, smooth(u));
     } else if (t < D) { // retrocede sin girar hasta quedar detrás del héroe
       const e = smooth((t - T.pan) / T.blend);
       pos.lerpVectors(F.b, this.chase.pos, e); look.lerpVectors(F.lb, this.chase.look, e);
@@ -2509,7 +2516,7 @@ export class Game {
       ui.setCarry(player.carrying, player.capacity);
       const act = this.abilities.map((ab) => Math.max(this.abilityActive(ab), ab.alt ? this.abilityActive(ab.alt) : 0, ab.dbl && ab.dbl.variant ? this.abilityActive({ ...ab, key: ab.dbl.key }) : 0));
       ui.setAbilityStates(this.abilities.map((ab) => ({
-        noen: !ab.tool && ab.role !== 'arma' && this.energy.cost(this.hero.id, ab.key || 'power', ab.role) > this.energy.v, // agotada: falta energía
+        noen: !ab.tool && this.energy.cost(this.hero.id, ab.key || 'power', ab.role) > this.energy.v, // agotada: falta energía
         altCd: !!ab.dbl && (this.toolCd['hs:' + ab.dbl.key] || 0) > 0,
         altLive: !!ab.dbl && this.skills.isActive(ab.dbl.key),
       })));

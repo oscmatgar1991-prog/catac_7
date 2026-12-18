@@ -3,8 +3,8 @@
 export const ENERGY = {
   max: 100,
   blob: 20,
-  // coste según el papel de la habilidad. Las armas (ataques básicos) y las herramientas del inventario no gastan.
-  cost: { velocidad: 20, poder: 20, escudo: 30, especial: 30, arma: 0 },
+  // coste según el papel de la habilidad. El arma gasta en cada ataque (no al sacarla). Las herramientas del inventario no gastan.
+  cost: { velocidad: 10, poder: 20, escudo: 20, especial: 40, arma: 10 },
   especialDoble: 50,   // habilidad especial de DOS clics: coste total de la activación (no se suma al de un clic)
 };
 
