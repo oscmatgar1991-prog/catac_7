@@ -63,7 +63,7 @@ export class Player {
     this.env = { slip: 1, wind: { x: 0, z: 0 }, speedMul: 1 };
     this.boostT = 0;
     this.grip = false;
-    this.scripted = false;
+    this.scripted = false; this.voidAnim = null;
     this.climbT = 0;
     this.shieldT = 0;
     this.torchT = 0;
@@ -352,7 +352,7 @@ export class Player {
       if (this.model) {
         this.model.root.position.copy(pos);
         this.model.root.rotation.y = this.facing;
-        this.model.update(dt, { speed: 0, grounded: false, vy: 4, power: 0.6, carrying: 0 }); // los rescatados van en burbujas: el héroe no los lleva encima
+        this.model.update(dt, this.voidAnim ? { speed: 0, grounded: false, vy: -22, power: 0, carrying: 0 } : { speed: 0, grounded: false, vy: 4, power: 0.6, carrying: 0 }); // (caída al vacío: pose de caída libre, brazos abiertos) // los rescatados van en burbujas: el héroe no los lleva encima
         this.applyPose();
       }
       return;

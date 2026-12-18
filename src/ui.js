@@ -938,32 +938,43 @@ export const ui = {
     if (this._void) return this._void;
     const st = document.createElement('style');
     st.textContent = `
-#void-fall{position:fixed;inset:0;z-index:70;pointer-events:none;opacity:0;background:#000;display:none;font-family:inherit}
-#void-fall.on{display:block;animation:vfDark 2.4s ease-in forwards}
-#void-fall .vf-vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 45%,#000 85%)}
-#void-fall .vf-lines{position:absolute;inset:-20% 0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0) 0 38px,rgba(190,170,255,.16) 38px 40px,rgba(255,255,255,0) 40px 97px);animation:vfRise .55s linear infinite;opacity:.75}
-#void-fall .vf-box{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;pointer-events:auto;background:#000}
-#void-fall.done{animation:none;opacity:1}
-#void-fall.done .vf-lines,#void-fall.done .vf-vig{display:none}
-#void-fall.done .vf-box{display:flex;animation:vfIn .9s ease-out both}
-#void-fall h1{margin:0;font-size:clamp(28px,6vw,58px);letter-spacing:3px;color:#ff6a5a;text-shadow:0 0 28px rgba(255,80,60,.55)}
-#void-fall p{margin:0;font-size:clamp(15px,2.4vw,22px);color:#d7cfe8;max-width:30em}
-#void-fall .vf-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:10px}
-@keyframes vfDark{0%{opacity:0}35%{opacity:.35}100%{opacity:1}}
-@keyframes vfRise{from{transform:translateY(0)}to{transform:translateY(-97px)}}
-@keyframes vfIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}`;
+#void-fall{position:fixed;inset:0;z-index:70;pointer-events:none;display:none;font-family:inherit}
+#void-fall.on{display:block}
+#void-fall .vf-dark{position:absolute;inset:0;background:#000;opacity:0;animation:vfDark 2.9s ease-in forwards}
+#void-fall .vf-vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 20%,rgba(0,0,0,.65) 62%,#000 95%);opacity:0;animation:vfVig 2.2s ease-in forwards}
+#void-fall .vf-flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(255,235,220,.9),rgba(255,70,50,.5) 45%,rgba(0,0,0,0) 75%);opacity:0;animation:vfFlash .9s ease-out 1.65s both}
+#void-fall .vf-bar{position:absolute;left:0;right:0;height:11vh;background:#000;transform:scaleY(0);animation:vfBar .9s ease-out forwards}
+#void-fall .vf-bar.t{top:0;transform-origin:top}#void-fall .vf-bar.b{bottom:0;transform-origin:bottom}
+#void-fall .vf-box{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:16px;pointer-events:auto;background:#000}
+#void-fall.done .vf-dark{animation:none;opacity:1}
+#void-fall.done .vf-vig,#void-fall.done .vf-flash,#void-fall.done .vf-bar{display:none}
+#void-fall.done .vf-box{display:flex}
+#void-fall h1{margin:0;font-size:clamp(28px,6.4vw,66px);letter-spacing:.18em;color:#f2ede6;text-shadow:0 0 30px rgba(255,70,50,.6);animation:vfTitle 1.6s cubic-bezier(.2,.7,.2,1) both}
+#void-fall h2{margin:0;font-size:clamp(16px,3vw,30px);letter-spacing:.5em;color:#ff5a48;font-weight:800;opacity:0;animation:vfSub 1.1s ease-out 1.05s both}
+#void-fall .vf-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:14px;opacity:0;animation:vfSub .9s ease-out 1.9s both}
+@keyframes vfDark{0%{opacity:0}30%{opacity:.25}75%{opacity:.8}100%{opacity:1}}
+@keyframes vfVig{from{opacity:0}to{opacity:1}}
+@keyframes vfFlash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+@keyframes vfBar{to{transform:scaleY(1)}}
+@keyframes vfTitle{0%{opacity:0;letter-spacing:.7em;filter:blur(8px)}100%{opacity:1;letter-spacing:.18em;filter:none}}
+@keyframes vfSub{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}`;
     document.head.appendChild(st);
     const el = document.createElement('div'); el.id = 'void-fall';
-    el.innerHTML = `<div class="vf-lines"></div><div class="vf-vig"></div>
-<div class="vf-box"><h1>¡HAS CAÍDO AL VACÍO!</h1><p>No has podido sobrevivir a la caída. La misión ha terminado.</p>
+    el.innerHTML = `<div class="vf-dark"></div><div class="vf-vig"></div><div class="vf-flash"></div><div class="vf-bar t"></div><div class="vf-bar b"></div>
+<div class="vf-box"><h1>HAS CAÍDO AL VACÍO</h1><h2>MISIÓN FALLIDA</h2>
 <div class="vf-row"><button id="vf-retry" class="btn primary">↻ VOLVER A INTENTAR</button><button id="vf-menu" class="btn">Menú</button></div></div>`;
     document.body.appendChild(el);
     return (this._void = el);
   },
-  voidFallStart() { const el = this.voidEl(); el.classList.remove('done'); void el.offsetWidth; el.classList.add('on'); },
+  voidFallStart() {
+    const el = this.voidEl(); el.classList.remove('on', 'done'); void el.offsetWidth; el.classList.add('on');
+    el.querySelectorAll('.vf-dark,.vf-vig,.vf-flash,.vf-bar').forEach((n) => { n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; }); // reinicia las animaciones en cada caída
+  },
   showVoidDefeat() {
     const el = this.voidEl();
     el.classList.add('on', 'done');
+    const box = el.querySelector('.vf-box');
+    box.querySelectorAll('h1,h2,.vf-row').forEach((n) => { n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; }); // el título entra y, tras el silencio, «MISIÓN FALLIDA»
     const go = (id) => { this.hideVoid(); const b = document.getElementById(id); if (b) b.click(); };
     el.querySelector('#vf-retry').onclick = () => go('btn-again');
     el.querySelector('#vf-menu').onclick = () => go('btn-menu2');

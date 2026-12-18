@@ -776,7 +776,7 @@ export class Game {
     // vida del héroe (se conserva entre partidas) y objetos de recuperación del mapa
     this.life = { id: def.id, hp: Save.heroHp(def.id, HEALTH.max), max: HEALTH.max, ko: false };
     this.hpSaveT = 0; this.hpDirty = false; this.dotAcc = 0; this.blockT = 0; this.bossFxDone = false;
-    this._vw = null; this.voidDeath = false; ui.hideVoid(); // CAÍDA AL VACÍO: detector reiniciado en cada intento
+    this._vw = null; this.voidDeath = false; this.voidAnim = null; player.voidAnim = null; ui.hideVoid(); audio.duck(false); // CAÍDA AL VACÍO: detector reiniciado en cada intento
     this.bag.load();
     ui.bagCounts(this.bag);
     this.pickups.placeLevel(level, world, slots);
@@ -1626,6 +1626,10 @@ export class Game {
     if (this.team.on) for (const m of this.team.members) { m.hp = 0; m.ko = true; }
     this.hpDirty = true;
     this.voidDeath = true;
+    if (this.vehicles.driving) this.vehicles.exit(true);
+    // el héroe cae sin control: movimiento guiado (solo se anima el modelo), pose de caída libre con los brazos abiertos
+    p.scripted = true; p.fly = null; p.vx = p.vz = 0; p.vy = 0;
+    this.voidAnim = p.voidAnim = { t: 0, vy: 2, y0: pos.y, spin: Math.random() < 0.5 ? -1 : 1, fp: new THREE.Vector3(pos.x, pos.y, pos.z) };
     this.end(false, '¡HAS CAÍDO AL VACÍO!', 'void');
     return true;
   }
@@ -2163,7 +2167,23 @@ export class Game {
     this.guia.update(real);
     this.updateFX(dtg, real);
 
-    if (this.state === 'ending') {
+    if (this.state === 'ending' && this.voidAnim) {
+      // CAÍDA: el héroe gana velocidad, pierde el equilibrio (cabeceo y giro suaves) y la cámara lo sigue a distancia, mirándolo desde
+      // arriba mientras se hunde, con el campo de visión más abierto para dar profundidad; sin atravesar nada (es la cámara de siempre)
+      const A = this.voidAnim; A.t += real;
+      A.vy = Math.min(38, A.vy + 26 * real);
+      p.y -= A.vy * real;
+      player.facing += A.spin * real * (0.6 + A.t * 0.5);
+      const mr = player.model && player.model.root;
+      if (mr) { mr.position.copy(p); mr.rotation.order = 'YXZ'; mr.rotation.x = 0.35 + Math.sin(A.t * 5) * 0.35 + A.t * 0.35; mr.rotation.z = Math.sin(A.t * 3.3) * 0.5 * A.spin; }
+      const k = Math.min(1, A.t / 1.6);
+      A.fp.set(p.x, A.y0 + (p.y - A.y0) * (0.45 - 0.2 * k), p.z); // la cámara sigue solo en parte: se ve cómo pierde altura
+      chase.fovKick = 6 + 12 * k;
+      chase.pitch = damp(chase.pitch, 0.5, 2.2, real);
+      chase.distTarget = player.cam.dist * (0.9 + 0.5 * k);
+      chase.yaw += real * 0.25;
+      chase.update(real, A.fp, null);
+    } else if (this.state === 'ending') {
       chase.yaw += real * 0.45;
       chase.pitch = damp(chase.pitch, 0.22, 3, real);
       chase.distTarget = player.cam.dist * 0.7;
@@ -2188,7 +2208,7 @@ export class Game {
     }
     if (this.state === 'ending') {
       this.endT += real;
-      if (this.endT > (this.voidDeath ? 2.7 : 3.4)) this.finish();
+      if (this.endT > (this.voidDeath ? 3.0 : 3.4)) this.finish();
     }
   }
 
@@ -2523,13 +2543,13 @@ export class Game {
     if (kind !== 'void') dialogo.decir(this.hero.id, success ? 'victoria' : 'derrota', { espera: this.boss ? 2.6 : 0.4 });
     this.skills.reset();
     ui.bossFight(false);
-    this.player.locked = kind !== 'void'; // en la caída el héroe sigue cayendo (sin control) mientras la pantalla se oscurece
+    this.player.locked = true;
     this.player.celebrate = success;
     this.player.celebrateTimer = 0;
     ui.prompt(null);
     ui.clearEdges();
     ui.tips.el.classList.remove('show');
-    if (kind === 'void') { audio.sfx('vacio'); ui.voidFallStart(); return; }
+    if (kind === 'void') { audio.duck(true); audio.sfx('vacio'); ui.voidFallStart(); return; }
     audio.success();
     if (success) {
       const bonus = Math.round(Math.max(0, this.missionTime - this.t)) * 2;

@@ -220,7 +220,7 @@ export function createApocaliaNuevoFX(scene, K, C) {
     if (!player || player.y > 45) return; // (arena del jefe, a 60 m)
     goodT -= dt;   // (isla o formación rocosa: lo que no es abismo)
     if (player.y > -20 && H(player.x, player.z) > -30 && Math.abs(player.y - H(player.x, player.z)) < 0.8 && edgeAt(player.x, player.z) > 0.05) { if (goodT <= 0) { lastGood.copy(player); goodT = 0.5; } }
-    else if (player.y < -38) { voidFall('Apocalia: por debajo de y = -38'); return; }
+    else if (player.y < -14 && H(player.x, player.z) < -30) { voidFall('Apocalia: cayendo al abismo (y < -14)'); return; }
     // sobre el abismo o bajo las rocas lejanas, fuera de la isla, más de 2,2 s sin estar en el aire por encima: ya no hay vuelta atrás
     // (caída al vacío: derrota). Volando o planeando por encima del abismo (y > 2) no cuenta.
     const drv = window.__g && window.__g.game && window.__g.game.vehicles && window.__g.game.vehicles.driving;

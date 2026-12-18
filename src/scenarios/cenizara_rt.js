@@ -172,16 +172,48 @@ export class CenizaraRuntime {
       const [ax, ay, az] = R.anchor, [bx, by, bz] = R.bottom;
       const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by + 0.2, bz);
       const len = a.distanceTo(b);
-      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, len, 6), this.M.rope);
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, len, 6), this.M.rope);
       rope.position.copy(a).add(b).multiplyScalar(0.5);
       rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize());
       this.group.add(rope);
       // estaca de hierro arriba y nudos a lo largo de la cuerda
       const stake = new THREE.Mesh(G.cyl, this.M.iron); stake.scale.set(0.1, 0.8, 0.1); stake.position.set(ax, ay - 0.1, az); this.group.add(stake);
       for (let k = 1; k < len / 0.9; k++) { const kn = new THREE.Mesh(G.ball, this.M.rope); kn.position.copy(b).lerp(a, k * 0.9 / len); kn.scale.setScalar(0.7); this.group.add(kn); }
-      // marca en el suelo: aro brillante al pie y en el borde
-      const marks = [R.bottom, R.edge].map((p) => { const r = new THREE.Mesh(G.ring, this.M.glowY); r.rotation.x = Math.PI / 2; r.scale.setScalar(0.55); r.position.set(p[0], p[1] + 0.06, p[2]); this.group.add(r); return r; });
-      return { ...R, marks, armed: true };
+      // SUBIDA DE LUZ: círculo grande en el suelo (al pie y en el borde), columna de luz con flechas que suben y rótulo
+      // flotante «SUBIR ▲» / «BAJAR ▼»: se entiende de un vistazo que pisar el círculo te lleva arriba
+      const ac = (hex, op) => new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+      const mkRing = (up) => {
+        const g = new THREE.Group(), col = up ? 0x6fe9ff : 0xffd86a;
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.0, 40), ac(col, 0.22)); disc.rotation.x = -Math.PI / 2; g.add(disc);
+        const outer = new THREE.Mesh(new THREE.RingGeometry(0.88, 1.02, 48), ac(0xffffff, 0.95)); outer.rotation.x = -Math.PI / 2; outer.position.y = 0.01; g.add(outer);
+        const inner = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 6), ac(col, 0.9)); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.02; inner.userData.spin = up ? 1.2 : -1.2; g.add(inner);
+        return g;
+      };
+      const label = (txt, col) => {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 72; const x = c.getContext('2d');
+        x.fillStyle = 'rgba(10,14,26,0.78)'; x.beginPath(); x.roundRect(4, 4, 248, 64, 32); x.fill();
+        x.lineWidth = 4; x.strokeStyle = col; x.stroke();
+        x.fillStyle = '#ffffff'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 128, 38);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }));
+        sp.scale.set(3.2, 0.9, 1); return sp;
+      };
+      const marks = [];
+      const up = mkRing(true); up.position.set(R.bottom[0], R.bottom[1] + 0.2, R.bottom[2]); this.group.add(up); marks.push(up);
+      const down = mkRing(false); down.scale.setScalar(0.8); down.position.set(R.edge[0], R.edge[1] + 0.2, R.edge[2]); this.group.add(down); marks.push(down);
+      const lu = label('SUBIR  ▲', '#6fe9ff'); lu.position.set(R.bottom[0], R.bottom[1] + Math.max(3, R.edge[1] - R.bottom[1] + 1.5) + 0.9, R.bottom[2]); this.group.add(lu);
+      const ld = label('BAJAR  ▼', '#ffd86a'); ld.scale.set(2.6, 0.73, 1); ld.position.set(R.edge[0], R.edge[1] + 2.4, R.edge[2]); this.group.add(ld);
+      // columna de luz entre el círculo del pie y el borde de arriba, con flechas que suben
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const cx = cv.getContext('2d');
+      const gr = cx.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      cx.strokeStyle = gr; cx.lineWidth = 12; cx.lineCap = 'round'; cx.lineJoin = 'round';
+      for (const yy of [38, 94]) { cx.beginPath(); cx.moveTo(10, yy + 14); cx.lineTo(32, yy - 8); cx.lineTo(54, yy + 14); cx.stroke(); }
+      const Hb = Math.max(3, R.edge[1] - R.bottom[1] + 1.5);
+      const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, Hb / 2.2);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, Hb, 24, 1, true), new THREE.MeshBasicMaterial({ map: tex, color: 0xcff9ff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
+      beam.position.set(R.bottom[0], R.bottom[1] + Hb / 2, R.bottom[2]);
+      this.group.add(beam);
+      const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, Hb, 24, 1, true), ac(0x6fe9ff, 0.16)); glow.position.copy(beam.position); this.group.add(glow);
+      return { ...R, marks, tex, armed: true };
     });
   }
 
@@ -275,11 +307,14 @@ export class CenizaraRuntime {
       for (const R of this.ropes) {
         const db = Math.hypot(p.x - R.bottom[0], p.z - R.bottom[2]), de = Math.hypot(p.x - R.edge[0], p.z - R.edge[2]);
         if (!R.armed) { if (db > 2.6 && de > 2.6) R.armed = true; continue; }
-        if (db < 1.0 && Math.abs(p.y - R.bottom[1]) < 1.3) this.climb(R, R.top, 'sube');
+        if (db < 1.05 && Math.abs(p.y - R.bottom[1]) < 1.3) this.climb(R, R.top, 'sube');
         else if (de < 0.9 && Math.abs(p.y - R.edge[1]) < 1.3) this.climb(R, [R.bottom[0], R.bottom[1], R.bottom[2]], 'baja');
       }
     }
-    for (const R of this.ropes) for (const m of R.marks) { m.scale.setScalar(0.55 + 0.06 * Math.sin(t * 4)); }
+    for (const R of this.ropes) {
+      R.tex.offset.y -= dt * 0.55; // las flechas suben por la columna de luz
+      R.marks.forEach((m, i) => { m.scale.setScalar((i ? 0.8 : 1) * (1 + 0.05 * Math.sin(t * 4))); m.children[2].rotation.z += dt * m.children[2].userData.spin; });
+    }
     // géiseres
     for (const Gy of this.geysers) {
       Gy.T -= dt;

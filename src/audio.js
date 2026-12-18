@@ -69,14 +69,20 @@ function osc({ f0 = 440, f1 = f0, dur = 0.4, type = 'sine', vol = 0.2, attack = 
 }
 let blobN = 0;
 const SFX = {
-  // CAÍDA AL VACÍO: silbido de aire que se hunde, impacto sordo muy lejano y eco ambiental que se apaga
+  // GAME OVER por caída al vacío (una sola vez): tono grave descendente que se hunde, golpe cinematográfico a 1,7 s con su eco,
+  // cierre descendente en acorde menor grave y, después, un silencio de casi un segundo antes de «MISIÓN FALLIDA»
   vacio: () => {
-    osc({ f0: 1100, f1: 70, dur: 2.0, type: 'triangle', vol: 0.12, attack: 0.15 });
-    noise({ dur: 2.0, f0: 4200, f1: 300, type: 'highpass', vol: 0.16, attack: 0.15 });
-    noise({ dur: 1.7, f0: 280, f1: 38, vol: 0.8, attack: 0.004, delay: 2.0 });
-    osc({ f0: 72, f1: 26, dur: 1.6, vol: 0.55, attack: 0.004, delay: 2.0 });
-    noise({ dur: 1.4, f0: 200, f1: 40, vol: 0.3, attack: 0.01, delay: 2.65 });
-    noise({ dur: 1.2, f0: 160, f1: 36, vol: 0.14, attack: 0.01, delay: 3.3 });
+    osc({ f0: 330, f1: 46, dur: 1.8, type: 'sine', vol: 0.3, attack: 0.05 });
+    osc({ f0: 165, f1: 40, dur: 1.8, type: 'sawtooth', vol: 0.07, attack: 0.1 });
+    noise({ dur: 1.7, f0: 3000, f1: 160, type: 'lowpass', vol: 0.14, attack: 0.2 });
+    // golpe
+    noise({ dur: 1.5, f0: 380, f1: 32, vol: 0.95, attack: 0.003, delay: 1.7 });
+    osc({ f0: 88, f1: 24, dur: 1.5, type: 'sine', vol: 0.8, attack: 0.003, delay: 1.7 });
+    noise({ dur: 0.35, f0: 5000, f1: 900, type: 'highpass', vol: 0.3, attack: 0.002, delay: 1.7 });
+    noise({ dur: 1.2, f0: 220, f1: 36, vol: 0.28, attack: 0.02, delay: 2.4 });
+    // cierre: tres notas que descienden y un acorde menor grave sostenido que se apaga
+    [[196, 1.95], [175, 2.2], [147, 2.45]].forEach(([f, d]) => osc({ f0: f, f1: f * 0.985, dur: 0.5, type: 'triangle', vol: 0.2, attack: 0.01, delay: d }));
+    [73.4, 87.3, 110].forEach((f) => osc({ f0: f, f1: f * 0.97, dur: 1.5, type: 'sawtooth', vol: 0.06, attack: 0.04, delay: 2.7 }));
   },
   rumble: () => { noise({ dur: 1.4, f0: 160, f1: 60, vol: 0.55, attack: 0.25 }); osc({ f0: 55, f1: 38, dur: 1.4, vol: 0.25, attack: 0.3 }); },
   // rugido grave de la bestia de magma (Volcán)
@@ -174,6 +180,8 @@ export const Audio3D = {
       .catch((e) => { musicLoading = false; console.warn('[música]', e); });
   },
   // Detiene la melodía (por ejemplo, para ver la intro cinematográfica); startMusic la vuelve a poner
+  // música de fondo: baja casi a cero (derrota) o vuelve a su volumen
+  duck(on) { try { if (ctx && musicGain && musicSrc) musicGain.gain.setTargetAtTime(on ? MUSIC_VOL * 0.05 : MUSIC_VOL, ctx.currentTime, on ? 0.15 : 0.6); } catch (e) { /* sin audio */ } },
   stopMusic() {
     if (!musicSrc) return;
     try { musicSrc.stop(); } catch (e) { /* */ }

@@ -47,12 +47,18 @@ export function buildRockGrid(file, piece, items, { x0 = -128, z0 = -128, size =
       }
     });
   }
-  // el personaje tiene cuerpo: el suelo de cada celda es la roca más alta de su vecindad (1 celda), así nunca queda a medias dentro de un saliente o un borde
+  // el personaje tiene cuerpo: en las celdas CON roca, el suelo sube hasta la roca vecina menos 1,5 m por metro (solo en paredes muy
+  // empinadas, para no quedar a medias dentro de un saliente). Nunca se extiende el suelo fuera de la roca: el héroe no flota junto a los bordes.
   if (grow) {
     const src = data.slice();
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       let m = src[j * n + i];
-      for (let dj = -grow; dj <= grow; dj++) for (let di = -grow; di <= grow; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < n && jj < n && src[jj * n + ii] > m) m = src[jj * n + ii]; }
+      if (m < -1e8) continue;
+      for (let dj = -grow; dj <= grow; dj++) for (let di = -grow; di <= grow; di++) {
+        const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+        const v = src[jj * n + ii] - 1.5 * Math.hypot(di, dj) * cell;
+        if (src[jj * n + ii] > -1e8 && v > m) m = v;
+      }
       data[j * n + i] = m;
     }
   }
