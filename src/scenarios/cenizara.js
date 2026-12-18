@@ -1102,7 +1102,28 @@ export function build(K, { scene }) {
       startLook: { x: VOLC.x, z: VOLC.z }, startPitch: 0.02,
       flyover: FLYOVER,
       // primer plano de la presentación: el volcán (la cámara se acerca despacio antes del panorama de siempre)
-      introFocus: { dur: 4.5, from: [34, 54, 8], to: [8, 62, -30], look: [VOLC.x, 52, VOLC.z] },
+      // (el antiguo plano previo `introFocus` se sustituye por el recorrido `introPath`, que ya empieza con el volcán en grande)
+      // ENTRADA CINEMATOGRÁFICA: plano general ELEVADO donde el volcán domina el horizonte → descenso hacia el terreno → vuelo sobre el cráter (lava y
+      // resplandor) → bajada siguiendo un río de lava → recorrido por la ciudad arrasada y el mirador → plano final hacia la zona de salida con el volcán detrás.
+      introPath: () => ({ blend: 3, follow: 3, ground: 20, keys: [
+        { t: 0, p: [-40, 108, 96], l: [0, -120, 2] },
+        { t: 1.6, p: [-26, 70, 74], l: [0, -120, 3] },
+        { t: 3.7, p: [-24, 18, 58], l: [0, -121, 4] },
+        { t: 6.6, p: [-26, -40, 54], l: [0, -122, 4] },
+        { t: 9.4, p: [-30, -84, 46], l: [0, -122, 4] },
+        { t: 11.6, p: [-6, -94, 44], l: [0, -122, 4] },
+        { t: 13.9, p: [22, -98, 44], l: [0, -122, 4] },
+        { t: 16.5, p: [58, -96, 38], l: [0, -122, 24] },
+        { t: 19.1, p: [84, -70, 42], l: [0, -120, 28] },
+        { t: 21.9, p: [90, -32, 48], l: [0, -112, 26] },
+        { t: 24.8, p: [80, 8, 52], l: [-10, -20, 8] },
+        { t: 27.3, p: [56, 40, 52], l: [0, 0, 0], f: 1 },
+        { t: 29.4, p: [20, 50, 48], l: [0, 0, 0], f: 1 },
+        { t: 31.8, p: [-22, 38, 44], l: [0, 0, 0], f: 1 },
+        { t: 34.2, p: [-34, 2, 38], l: [0, 0, 0], f: 1 },
+        { t: 36.3, p: [-16, -22, 28], l: [0, -62, 6] },
+        { t: 38.6, p: [0, -30, 22], l: [0, -62, 6] },
+      ] }),
       fireSeedPool: [[-46, 74], [16, 74], [46, 54], [-16, 54], [-30, 84], [76, 46], [-80, 72], [-70, 40], [-50, -4], [30, 0], [-60, -24], [70, -24], [40, -66], [-40, -64]],
       roadPts: ROAD,
       noSpawn: (x, z) => lavaNear(x, z, 0.6) || Math.hypot(x - 46, z - 33.2) < 4.2,

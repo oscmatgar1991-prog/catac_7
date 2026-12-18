@@ -203,6 +203,29 @@ export function build(K, { scene }) {
   return makeDescriptor(K, scene, {
     id: 'sandstorm', look, paint, refugeStyle: 'oasis', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 2.2, windCover: true, coverKind: 'sand',
     extra: {
+      // ENTRADA CINEMATOGRÁFICA: panorama del desierto → el OASIS (agua y palmeras, en órbita) → la ESFINGE (de frente, de perfil y por detrás)
+      // → dunas y construcciones → panorama general y llegada a la zona de salida. `calm`: durante este recorrido la tormenta de arena se aclara
+      // (niebla y arena en el aire más ligeras); al empezar la misión vuelve sola a su intensidad original.
+      introPath: () => ({ blend: 3, follow: 3, calm: { fog: 0.28, precip: 0.25 }, keys: [
+        { t: 0, p: [-92, 72, 66], l: [20, -30, 0] },
+        { t: 2.3, p: [-62, 36, 50], l: [8, -18, 3] },
+        { t: 4.3, p: [-34, 14, 36], l: [8, -18, 3] },
+        { t: 6.1, p: [-12, 2, 26], l: [8, -18, 3] },
+        { t: 8.3, p: [14, 2, 20], l: [8, -18, 3] },
+        { t: 10.1, p: [34, -14, 24], l: [73, -36, 8] },
+        { t: 11.3, p: [50, -12, 24], l: [73, -36, 8] },
+        { t: 12.4, p: [60, -18, 15], l: [73, -36, 8] },
+        { t: 14.1, p: [84, -18, 20], l: [73, -36, 8] },
+        { t: 16.1, p: [92, -44, 24], l: [73, -36, 8] },
+        { t: 17.6, p: [80, -62, 30], l: [73, -36, 8] },
+        { t: 19.2, p: [62, -58, 34], l: [60, -10, 0] },
+        { t: 21.0, p: [36, -60, 42], l: [0, 0, 0], f: 1 },
+        { t: 23.1, p: [0, -66, 50], l: [0, 0, 0], f: 1 },
+        { t: 25.3, p: [-40, -60, 60], l: [30, -30, 0] },
+        { t: 27.3, p: [-30, -90, 50], l: [40, -92, 0] },
+        { t: 30.2, p: [10, -98, 38], l: [69, -86, 6] },
+        { t: 33.2, p: [40, -96, 26], l: [69, -86, 6] },
+      ] }),
       shadeSpots: shade, tick: deco.tick,
       // COCHE DAKAR aparcado junto a la pista, a pocos pasos del portal de rescate (donde aparece el héroe), mirando al
       // desierto (vehicles.js)

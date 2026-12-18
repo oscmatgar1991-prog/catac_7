@@ -249,7 +249,7 @@ export class Game {
       this.hazards = null;
     }
     this.world.clearObstacles();
-    this.world.fogMul = 1;
+    this.world.fogMul = 1; this.world.precipMul = 1;
     ui.setOverlay('heat', 0);
     ui.setOverlay('cold', 0);
     ui.setOverlay('dust', 0);
@@ -408,7 +408,7 @@ export class Game {
       return used;
     }
     // GIGANTE DE ROCA (Jaglion): mientras está transformado, el botón ARMA da puñetazos de piedra (no usa la katana)
-    if (a.role === 'arma') { const gi = [this.skills.cur, ...this.skills.bg].find((s) => s && s.canPunch); if (gi) { const c = this.energy.cost(this.hero.id, a.key, 'arma'); if (!this.energy.require(c)) return false; const r = gi.punchCmd(); if (r) { this.energy.spend(c); this.weaponStrikeObstacles(); } return r; } }
+    if (a.role === 'arma') { const gi = [this.skills.cur, ...this.skills.bg].find((s) => s && s.canPunch); if (gi) { const c = ENERGY.armaCombo[0]; if (!this.energy.require(c)) return false; const r = gi.punchCmd(); if (r) { this.energy.spend(c); this.weaponStrikeObstacles(); } return r; } }
     // ARMAS — DOBLE PULSACIÓN: la primera pulsación solo saca y equipa el arma (nunca dispara);
     // la segunda pulsación de la misma tecla ataca. Así el jugador decide cuándo atacar.
     if (a.role === 'arma' && this.weapons && !this.weapons.isOut) {
@@ -439,7 +439,8 @@ export class Game {
       return false;
     }
     if (a.hs) { // habilidad propia del héroe (skills/hero.js)
-      const cost = this.energy.cost(this.hero.id, a.key, a.role, a.variant);
+      let cost = this.energy.cost(this.hero.id, a.key, a.role, a.variant);
+      if (a.role === 'arma' && this.weapons) cost = ENERGY.armaCombo[this.weapons.peekStep(this.hero.id)] ?? cost; // cada golpe del combo cobra su parte: 3 · 3 · 4
       if (!this.energy.require(cost)) return false;
       const res = this.skills.use(a.key);
       if (!res) return false;
@@ -712,7 +713,7 @@ export class Game {
     this.stats = { people: 0, animals: 0, eco: 0 };
     this.ended = false;
     this.endT = 0;
-    this.introT = -((world.sc.introFocus && world.sc.introFocus.dur) || 0); // tiempo negativo: plano previo del mundo (el volcán)
+    this.introT = -((world.sc.introFocus && world.sc.introFocus.dur) || 0); // tiempo negativo: plano previo del mundo
     this.timeScale = 1;
     this.slowT = 0;
     this.timeStopT = 0; // detención del tiempo (visión del Lince): nunca pasa de un nivel a otro
@@ -842,7 +843,8 @@ export class Game {
     if (this._introOff) this._introOff();
     this._introOff = player.model && player.model.bones ? addExtra(player.model, (B, dt, tt, fxm) => { const l = this.state === 'intro' ? this.introLead || 0 : 0; if (!l) return;
       if (B.head) fxm.rot(B.head, 0, 1, 0, 0.55 * l); if (B.chest) fxm.rot(B.chest, 0, 1, 0, 0.22 * l); if (B.spine) fxm.rot(B.spine, 0, 1, 0, 0.12 * l); }) : null;
-    this.introRoute = route; this.introFly = null; this.introPhase = 'INTRO_MAPA'; this.introOut = 0; this.introBack = null;
+    this.introRoute = route; this.introFly = null; this.introPath = null; this.introPanT = INTRO.pan; this.introBlendT = INTRO.blend; this.introPhase = 'INTRO_MAPA'; this.introOut = 0; this.introBack = null;
+    this.introPathData(); // si el mundo tiene recorrido propio, fija su duración desde el primer fotograma
     const sy = route + Math.PI;
     chase.yaw = sy;
     chase.pitch = world.sc.startPitch ?? 0.14;
@@ -1944,6 +1946,8 @@ export class Game {
 
   /* ---------- actualización ---------- */
   update(dt) {
+    // ATENUACIÓN TEMPORAL DE LA TORMENTA durante la entrada (Desierto): al salir de 'intro' (juego, menú o reinicio) se restaura todo
+    this.introCalmStep();
     if (this.state === 'idle' || this.state === 'done') return;
     const { world, player, chase, input, camera } = this;
     // SELECCIÓN DE CLON de Bada abierta: la rueda del ratón cambia de clon (no acerca la cámara mientras tanto)
@@ -1968,7 +1972,7 @@ export class Game {
     const introLocked = this.state === 'intro';
     if (introLocked) {
       this.introT += real;
-      const T = INTRO, D = T.pan + T.blend, t = this.introT;
+      const T = { ...INTRO, pan: this.introPanT ?? INTRO.pan, blend: this.introBlendT ?? INTRO.blend }, D = T.pan + T.blend, t = this.introT;
       // el panorama se puede saltar moviéndose o saltando; el giro y el plano frontal no
       if (t > 1 + ((world.sc.introFocus && -world.sc.introFocus.dur) || 0) && t < T.pan && input.peekSkip && input.peekSkip()) this.introT = T.pan;
       player.locked = true;
@@ -2303,8 +2307,98 @@ export class Game {
     return this.introFly;
   }
 
+
+  /* ---------- RECORRIDO CINEMATOGRÁFICO DE ENTRADA POR MUNDO ----------
+     world.sc.introPath(W) devuelve { blend?, keys: [{ t, p: [x, z, altura], l: [x, z, altura] }] } con COORDENADAS REALES del mundo:
+     p = posición de la cámara (altura sobre el terreno, así nunca lo atraviesa) y l = punto al que mira (altura sobre el terreno).
+     Se interpola con splines cúbicas (Hermite) en tiempo y espacio: sin giros ni acelerones. El último fotograma enlaza con la cámara
+     de juego por el fundido de siempre. */
+  introCalmStep() {
+    const W = this.world, c = this.introPath && this.introPath.calm;
+    if (W && this.state === 'intro' && c) {
+      // la tormenta se aclara solo mientras dura el recorrido; el fundido final devuelve la intensidad original antes de jugar
+      const sm = (u) => u * u * (3 - 2 * u), T = this.introPanT ?? 0, k = this.introT < 0 ? 1 : 1 - sm(Math.max(0, Math.min(1, (this.introT - (T - 1.5)) / (1.5 + (this.introBlendT || 0)))));
+      W.fogMul = 1 + (c.fog - 1) * k; W.setFog(W.fogBase);
+      W.precipMul = 1 + (c.precip - 1) * k;
+      this._calmOn = true;
+    } else if (this._calmOn && W) {
+      this._calmOn = false; W.fogMul = 1; W.precipMul = 1; W.setFog(W.fogBase);
+    }
+  }
+  introPathData() {
+    if (this.introPath !== null && this.introPath !== undefined) return this.introPath || null;
+    const sc = this.world.sc, mk = sc && sc.introPath;
+    let path = null;
+    try { path = typeof mk === 'function' ? mk(this.world, this) : null; } catch (e) { path = null; }
+    if (path && path.keys && path.keys.length >= 2) {
+      const K = path.keys;
+      const n = K.length;
+      // tangentes por diferencias finitas (arranque y llegada en reposo)
+      const tan = (key) => K.map((k, i) => {
+        if (i === 0 || i === n - 1) return [0, 0, 0];
+        const a = K[i - 1], b = K[i + 1], dt = b.t - a.t || 1;
+        return [0, 1, 2].map((j) => (b[key][j] - a[key][j]) / dt);
+      });
+      path.tp = tan('p'); path.tl = tan('l');
+      path.dur = K[n - 1].t;
+      // la mirada se suaviza con un filtro gaussiano (±2.7 s): los giros de cámara quedan largos y suaves, sin latigazos en las curvas
+      const N = Math.round(path.dur / 0.1) + 1, raw = [], tmpP = new THREE.Vector3(), tmpL = new THREE.Vector3();
+      for (let i = 0; i < N; i++) { this.introSampleRaw(path, i * 0.1, tmpP, tmpL, true); raw.push([tmpL.x, tmpL.y - terrainH(tmpL.x, tmpL.z), tmpL.z]); }
+      const sig = path.sigma ?? 0.9, R = Math.round(3 * sig / 0.1), wts = []; for (let k = -R; k <= R; k++) wts.push(Math.exp(-0.5 * (k * 0.1 / sig) ** 2));
+      // altura de cámara: suelo (máximo del entorno) + altura pedida, suavizada en el tiempo; nunca baja de 3 m sobre el suelo
+      const gr = [], gs = path.ground || 7;
+      for (let i = 0; i < N; i++) { const S = this.introPosAt(path, i * 0.1).o; gr.push([this.introGround(S[0], S[1], gs), S[2]]); }
+      const sy = path.ysigma ?? 1.3, Ry = Math.round(3 * sy / 0.1), wy = []; for (let k = -Ry; k <= Ry; k++) wy.push(Math.exp(-0.5 * (k * 0.1 / sy) ** 2));
+      path.yTab = gr.map((q, i) => { let a = 0, w = 0; for (let k = -Ry; k <= Ry; k++) { const r = gr[Math.max(0, Math.min(N - 1, i + k))]; a += (r[0] + r[1]) * wy[k + Ry]; w += wy[k + Ry]; } return Math.max(a / w, q[0] + 3); });
+      path.look = raw.map((_, i) => { let a = 0, b = 0, c = 0, w = 0; for (let k = -R; k <= R; k++) { const q = raw[Math.max(0, Math.min(N - 1, i + k))], ww = wts[k + R]; a += q[0] * ww; b += q[1] * ww; c += q[2] * ww; w += ww; } return [a / w, b / w, c / w]; });
+      this.introPanT = path.dur;
+      if (path.blend) this.introBlendT = path.blend;
+    } else path = false;
+    this.introPath = path;
+    return path || null;
+  }
+  // altura del terreno "suavizada" (máximo en un pequeño entorno): la cámara no roza crestas ni se mete en un hueco
+  introGround(x, z, r = 7) {
+    let h = terrainH(x, z);
+    for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r * 0.7, r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, -r * 0.7]]) h = Math.max(h, terrainH(x + dx, z + dz));
+    return h;
+  }
+  introSample(path, t, pos, look) {
+    this.introSampleRaw(path, t, pos, look, false);
+    if (path.yTab) { const f = Math.max(0, Math.min(path.dur, t)) / 0.1, i = Math.min(path.yTab.length - 2, Math.floor(f)); pos.y = path.yTab[i] + (path.yTab[i + 1] - path.yTab[i]) * (f - i); }
+    if (path.look) {
+      const f = Math.max(0, Math.min(path.dur, t)) / 0.1, i = Math.min(path.look.length - 2, Math.floor(f)), u = f - i, A = path.look[i], B = path.look[i + 1];
+      const x = A[0] + (B[0] - A[0]) * u, z = A[2] + (B[2] - A[2]) * u;
+      look.set(x, terrainH(x, z) + A[1] + (B[1] - A[1]) * u, z);
+    }
+  }
+  // posición XZ (y = altura sobre el terreno) de la cámara en el instante t, sin tocar el terreno
+  introPosAt(path, t) {
+    const K = path.keys, n = K.length;
+    t = Math.max(0, Math.min(path.dur, t));
+    let i = 0; while (i < n - 2 && t > K[i + 1].t) i++;
+    const a = K[i], b = K[i + 1], dt = b.t - a.t || 1, u = (t - a.t) / dt;
+    const u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+    const o = [0, 0, 0], lo = [0, 0, 0];
+    for (let j = 0; j < 3; j++) {
+      o[j] = h00 * a.p[j] + h10 * dt * path.tp[i][j] + h01 * b.p[j] + h11 * dt * path.tp[i + 1][j];
+      lo[j] = h00 * a.l[j] + h10 * dt * path.tl[i][j] + h01 * b.l[j] + h11 * dt * path.tl[i + 1][j];
+    }
+    return { o, lo, f: (a.f || 0) + ((b.f || 0) - (a.f || 0)) * (3 * u2 - 2 * u3) };
+  }
+  introSampleRaw(path, t, pos, look) {
+    const S = this.introPosAt(path, t), out = S.o, lo = S.lo;
+    // tramos con f > 0: la cámara mira hacia donde va (su propia posición `follow` s más adelante) — giros solo tan rápidos como la curva
+    if (S.f > 0) {
+      const F = this.introPosAt(path, t + (path.follow || 3.5)).o;
+      for (let j = 0; j < 3; j++) lo[j] += ((j === 2 ? 0 : F[j]) - lo[j]) * S.f;
+    }
+    pos.set(out[0], this.introGround(out[0], out[1], path.ground || 7) + out[2], out[1]);
+    look.set(lo[0], terrainH(lo[0], lo[1]) + lo[2], lo[1]);
+  }
+
   introCamera() {
-    const T = INTRO, t = this.introT, cam = this.camera, p = this.player, F = this.introFlyData();
+    const T = { ...INTRO, pan: this.introPanT ?? INTRO.pan, blend: this.introBlendT ?? INTRO.blend }, t = this.introT, cam = this.camera, p = this.player, F = this.introFlyData();
     const smooth = (u) => u * u * (3 - 2 * u);
     const pos = new THREE.Vector3(), look = new THREE.Vector3();
     const H = p.H || 1.8, fx = Math.sin(this.introRoute), fz = Math.cos(this.introRoute);
@@ -2313,11 +2407,14 @@ export class Game {
     const front = new THREE.Vector3(p.pos.x - fx * d + fz * side, p.pos.y + H * 0.82, p.pos.z - fz * d - fx * side);
     const frontLook = new THREE.Vector3(p.pos.x, p.pos.y + H * 0.66, p.pos.z);
     const D = T.pan + T.blend;
+    if (this.introPathData()) { this.introSample(this.introPath, this.introPath.dur, F.b, F.lb); }
     const V0 = this.world.sc.introFocus;
     if (V0 && t < 0) { // VOLCÁN primero, y en el último tramo se funde con el panorama de siempre
       const u = clamp(1 + t / V0.dur, 0, 1), back = smooth(clamp(1 + t / 1.6, 0, 1));
       pos.fromArray(V0.from).lerp(new THREE.Vector3().fromArray(V0.to), smooth(u)).lerp(F.a, back);
       look.fromArray(V0.look).lerp(F.la, back);
+    } else if (t < T.pan && this.introPathData()) {
+      this.introSample(this.introPath, t, pos, look);
     } else if (t < T.pan) {
       const u = t / T.pan, e = smooth(u) * 0.85 + u * 0.15, w = 1 - e;       // casi uniforme (nada de acelerones) con arranque y llegada suaves
       pos.set(w * w * F.a.x + 2 * w * e * F.c.x + e * e * F.b.x, w * w * F.a.y + 2 * w * e * F.c.y + e * e * F.b.y, w * w * F.a.z + 2 * w * e * F.c.z + e * e * F.b.z);

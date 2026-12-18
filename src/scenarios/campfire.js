@@ -654,6 +654,24 @@ export function build(K, { scene }) {
     id: 'campfire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: 0, half: 112 }, windAmp: 1.2, hazard: 'fire', allowObstacles: true,
     water: { mode: 'rise', base: WATER_Y, max: WATER_Y, pow: 1, amp: 0.7, colors: { shallow: 0x46b4d0, deep: 0x15607a, mud: 0x6aa090 } },
     extra: {
+      // ENTRADA CINEMATOGRÁFICA: el río (de la cascada al este) → el bosque (sur) → el domo del refugio (norte, donde aparece el héroe).
+      // Coordenadas reales del mundo; la altura es sobre el terreno. Termina rodeando el domo hasta quedar tras el héroe.
+      introPath: () => ({ blend: 3, sigma: 0.9, keys: [
+        { t: 0, p: [-80, 48, 30], l: [-40, 32, 0] },
+        { t: 3.5, p: [-28, 50, 26], l: [16, 33, 0] },
+        { t: 7.3, p: [30, 54, 28], l: [70, 36, 0], f: 1 },
+        { t: 9.4, p: [58, 58, 34], l: [0, 0, 0], f: 1 },
+        { t: 11.3, p: [76, 70, 42], l: [0, 0, 0], f: 1 },
+        { t: 13.0, p: [66, 86, 50], l: [0, 0, 0], f: 1 },
+        { t: 16.1, p: [30, 90, 54], l: [0, 0, 0], f: 1 },
+        { t: 18.8, p: [-14, 84, 56], l: [0, 0, 0], f: 1 },
+        { t: 21.0, p: [-50, 70, 56], l: [0, 0, 0], f: 1 },
+        { t: 23.1, p: [-66, 36, 54], l: [0, 0, 0], f: 1 },
+        { t: 25.3, p: [-62, -4, 50], l: [0, 0, 0], f: 1 },
+        { t: 27.8, p: [-48, -46, 46], l: [0, -98, 8] },
+        { t: 30.3, p: [-32, -84, 30], l: [0, -98, 8] },
+        { t: 32.8, p: [-14, -114, 20], l: [0, -98, 6] },
+      ] }),
       fireSeedPool: burnCenters.concat([[84, 72], [96, 70], [40, -50], [-40, 20]]),
       roadPts: ROAD,
       noSpawn: (x, z) => Math.hypot(x - SEQ.x, z - SEQ.z) < 4,

@@ -314,6 +314,30 @@ export function build(K, { scene }) {
     // marejada del huracán (la de Huravela): sube despacio, con olas más altas, y da un golpe de mar a los 210 s
     water: { mode: 'rise', base: 0.05, max: 3.6, pow: 1.5, amp: 2.4, surgeAt: 210, surge: 1.4, colors: { shallow: 0x3a8a9a, deep: 0x123a4a, mud: 0x6a6a58 } },
     extra: {
+      // ENTRADA CINEMATOGRÁFICA: panorama de la costa → el FARO del cabo (plano largo y acercamiento) → la PISTA de despegue de punta a punta,
+      // con la avioneta → la aldea y la ensenada → vuelta al norte hasta la zona de salida. Coordenadas reales; altura sobre el terreno.
+      introPath: () => ({ blend: 3, follow: 3, keys: [
+        { t: 0, p: [104, 86, 70], l: [10, -20, 0] },
+        { t: 1.9, p: [112, 40, 60], l: [60, -50, 0] },
+        { t: 4.4, p: [110, -14, 48], l: [98, -96, 16] },
+        { t: 7.4, p: [94, -60, 30], l: [98, -96, 16] },
+        { t: 10.9, p: [68, -82, 32], l: [98, -96, 16] },
+        { t: 13.2, p: [52, -72, 36], l: [50, -24, 0] },
+        { t: 15.4, p: [32, -62, 42], l: [0, 0, 0], f: 1 },
+        { t: 17.2, p: [0, -66, 36], l: [0, 0, 0], f: 1 },
+        { t: 18.7, p: [-22, -56, 30], l: [0, 0, 0], f: 1 },
+        { t: 20.6, p: [-22, -28, 24], l: [0, 0, 0], f: 1 },
+        { t: 22.6, p: [-22, 2, 22], l: [0, 0, 0], f: 1 },
+        { t: 24.5, p: [-22, 30, 22], l: [0, 0, 0], f: 1 },
+        { t: 26.1, p: [-22, 54, 26], l: [0, 0, 0], f: 1 },
+        { t: 27.6, p: [2, 66, 34], l: [0, 0, 0], f: 1 },
+        { t: 29.7, p: [40, 48, 42], l: [0, 0, 0], f: 1 },
+        { t: 31.7, p: [58, 12, 48], l: [0, 0, 0], f: 1 },
+        { t: 33.8, p: [54, -30, 52], l: [0, 0, 0], f: 1 },
+        { t: 35.7, p: [30, -60, 50], l: [0, 0, 0], f: 1 },
+        { t: 37.2, p: [12, -76, 40], l: [0, -96, 6] },
+        { t: 38.0, p: [4, -80, 24], l: [0, -96, 6] },
+      ] }),
       noDecor: (x, z) => onRunway(x, z), noSpawn: (x, z) => onRunway(x, z, 1),
       seed, windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
       // la avioneta (AVIONETA.glb), aparcada en la explanada de la entrada con el morro hacia el interior (vehicles.js)

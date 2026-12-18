@@ -585,7 +585,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     sky.mat.uniforms.uFlash.value = fl;
     wu.uFlash.value = fl;
     hemi.intensity = look.hemi[2] + fl * 2.2;
-    if (look.precip) ru.uAlpha.value = look.precip.alpha - 0.02 + fl * 0.3;
+    if (look.precip) ru.uAlpha.value = look.precip.alpha * (W.precipMul ?? 1) - 0.02 + fl * 0.3;
 
     // cuerpos flotantes
     for (const b of bodies) {
