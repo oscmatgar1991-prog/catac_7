@@ -25,6 +25,7 @@ import { Audio3D as audio } from './audio.js';
 import { hideAllTankHuds } from './tankhud.js';
 import { clamp, damp } from './utils.js';
 import { LEVELS } from './levels.js';
+import { prizeShow } from './premios_data.js';
 import { WorldSelect } from './worldselect.js';
 import { CinematicIntro } from './intro/intro.js';
 import { VideoIntro } from './intro/video_intro.js'; // intro nueva (9 vídeos + música); la 3D anterior sigue en intro.js (?intro=3d)
@@ -251,7 +252,7 @@ function enterMissions() {
     levels: LEVELS,
     isUnlocked: (n) => Save.isUnlocked(n),
     stars: (id) => Save.stars(id),
-    rewardOf: (l) => ITEMS[l.reward] || null,
+    rewardOf: (l) => prizeShow(l) || ITEMS[l.reward] || null,
     bestOf: (l) => l.best.map((e) => ELEMENTS[e].icon).join(' '),
     startIndex: Math.min(Save.completed, LEVELS.length - 1),
     // el portal abre el mundo real con el sistema de carga de siempre
@@ -811,6 +812,7 @@ function bindUi() {
   };
   ui.buildBag(null, (type) => game.useItem(type), () => bagToggle(false)); // el inventario real lo conecta game.start
   ui.onBagToggle = () => bagToggle();
+  game.prem.bindPanel(); // pestaña «Premios» de la mochila
   input.on('aim', () => mode === 'playing' && game.state === 'playing' && !game.vehicles.driving && game.toggleAim()); // T: mira de Halley
   ui.onWeaponToggle = () => mode === 'playing' && game.state === 'playing' && game.toggleWeapon(); // botón / mochila: equipar o guardar el arma
   input.on('bag', () => bagToggle());

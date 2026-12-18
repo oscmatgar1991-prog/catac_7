@@ -25,6 +25,7 @@ import { Team } from './team.js';
 import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, POTION_BY_LEVEL, MINIONS, DESTRUCTIBLE, BUTTON_TIMES, SPEED_DOUBLE, PAIR_WINDOW } from './skills/config.js';
 import { Bag, healAmount } from './health.js';
 import { Pickups } from './pickups.js';
+import { Premios, prizeOf } from './premios.js';
 import { WeaponSystem } from './weapons/system.js';
 import { RescuePortal } from './portal.js';
 import { RescueBubbles } from './rescue.js';
@@ -138,6 +139,7 @@ export class Game {
     this.allies = new Allies(this);         // combate de jefe: los otros dos héroes del equipo luchan a la vez
     this.team = new Team();          // equipo del combate de jefe (vida por héroe, cambio en combate)
     this.bag = new Bag();            // mochila de recuperación (bebidas y botiquines)
+    this.prem = new Premios(this); // premios de los mundos (mochila · pestaña Premios)
     this.pickups = new Pickups(this); // bebidas y botiquines repartidos por el mapa
     this.vehicles = new Vehicles(this); // coche Dakar (Dust Storm) y lancha (Tsunami): vehicles.js
     this.life = { id: null, hp: HEALTH.max, max: HEALTH.max, ko: false }; // vida del héroe en exploración
@@ -712,6 +714,7 @@ export class Game {
     world.duration = level.time;
     this.allies.clear();
     this.allyWin = false; this.victoryT = 0;
+    this.prem.reset(level);
     this.aimSys.reset();
     this.clearVictims();
     world.reset();
@@ -1522,10 +1525,11 @@ export class Game {
 
   // Daño de los peligros del escenario (réplicas, escombros, fuego, lava...). dot = daño continuo por segundo ya multiplicado por dt.
   // Devuelve true si el héroe ha recibido daño.
-  hurtHero(n, { from = null, label = '', sub = '', dot = false } = {}) {
+  hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false } = {}) {
     if (this.state !== 'playing' || this.ended || n <= 0) return false;
     if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
     if (!dot && this.playerHitT > 0) return false;
+    if (this.prem.intercept(n, { dot, label, fire })) return false; // premios: traje ignífugo, salvavidas, casco de minero
     if (this.team.on && this.boss) {
       if (this.team.graceT > 0 || this.bossIntroT > 0) return false;
       const idx = this.team.active, who = this.hero.name;
@@ -1533,7 +1537,11 @@ export class Game {
       this.hpDirty = true;
       this.hurtFeedback(n, dot);
       if (!dot) ui.hurtTeamCard(idx);
-      if (r.ko) this.heroDown(who, r.wipe);
+      if (r.ko) {
+        const m = this.team.current; // cápsula de resurrección: el héroe vuelve con la mitad de la vida
+        if (m && this.prem.tryRevive(() => { m.ko = false; m.hp = (m.max || 100) * 0.5; })) { ui.setTeamHud(this.team.members, this.team.active, (i) => this.switchTeamTo(i)); return true; }
+        this.heroDown(who, r.wipe);
+      }
       return true;
     }
     const L = this.life;
@@ -1663,6 +1671,7 @@ export class Game {
   }
   // Vida a cero fuera de un jefe: derrota
   heroDefeated() {
+    if (this.prem.tryRevive(() => { this.life.hp = this.life.max * 0.5; })) return; // cápsula de resurrección
     const p = this.player.pos;
     for (let j = 0; j < 30; j++) this.fx.sparkle(p.x, p.y + Math.random() * this.player.H, p.z, 0xff6a5a, 2.8);
     this.saveHp(true);
@@ -1866,6 +1875,7 @@ export class Game {
     const { player } = this;
     if (this.vehicles.interact()) return; // E: subir o bajar del vehículo cercano
     if (this.state !== 'playing' || player.locked || player.scripted) return;
+    if (this.prem.interact()) return; // premios contextuales: gato hidráulico (atrapados) y salvavidas (agua profunda)
     if (player.mirageGuard && player.mirageGuard.selecting && player.mirageGuard.confirm()) return; // FATA MORGANA: E confirma
     let best = null, bd = 1e9;
     for (const s of this.world.signs) {
@@ -2110,6 +2120,7 @@ export class Game {
       dialogo.decir(b.name.toLowerCase(), 'vencido');
     }
     this.blockT = Math.max(0, (this.blockT || 0) - real);
+    this.prem.update(dtg);
     if (this.state === 'playing') this.pickups.update(dtg, player, (p) => this.onPickup(p), (p) => this.onPickupFull(p));
     this.hpSaveT = (this.hpSaveT || 0) + real;
     if (this.hpSaveT > 1.5) { this.hpSaveT = 0; this.saveHp(); }
@@ -2449,6 +2460,8 @@ export class Game {
     const { player } = this;
     if (this.state !== 'playing') return ui.prompt(null);
     if (this.vehicles.driving) return ui.prompt(this.vehicles.prompt(KEY));
+    const pp = this.prem.prompt(KEY);
+    if (pp) return ui.prompt(pp);
     const { v, d } = this.nearestRescuable();
     if (v && d < 3.6) {
       if (this.isBlocked(v)) ui.prompt(`🔒 Atrapado · ${v.blockers[0].breakBy === 'wind' ? 'usa 🌀 para liberarlo' : 'golpea los escombros con el ⚔ arma para liberarlo'}`);
@@ -2717,7 +2730,7 @@ export class Game {
     ui.showResults({
       level: this.mission, success: this.success, rescued: d, total, people: this.stats.people, animals: this.stats.animals,
       score: this.score, eco: this.stats.eco, time: this.t, stars, egg, failReason: this.failReason, learned, heroName: this.hero.name,
-      reward: res.newReward ? ITEMS[res.reward] : null, unlockedNext: res.unlockedNext, nextLevel: LEVELS[idx + 1] || null, newBadges: res.newBadges,
+      reward: res.newReward ? ITEMS[res.reward] : null, prize: res.newPrize ? prizeOf(res.prize) : null, unlockedNext: res.unlockedNext, nextLevel: LEVELS[idx + 1] || null, newBadges: res.newBadges,
       hasNext: this.success && idx < LEVELS.length - 1, teamLost: !!this.teamLost,
     });
     this.player.celebrate = false;

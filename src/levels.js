@@ -15,7 +15,7 @@ export const RECOMMENDED = {
   extreme: ['voya', 'kairo', 'halley', 'jago'],     // + Jaglion
 };
 
-export const LEVELS = [
+const LEVELS_BASE = [
   {
     n: 1, id: 'campfire', scenario: 'campfire', icon: '🌲', kicker: 'MUNDO 1 · CAMP FIRE', name: 'Camp Fire', place: 'Paradise (California): pinos gigantes, el pueblo, el río y el campamento de rescate', color: '#E63946', d: 1,
     desc: 'El fuego avanza por los pinares que rodean Paradise. Explora el bosque, el río, la cascada, el pueblo y las laderas quemadas: encuentra a las personas y los animales en peligro y llévalos al campamento de rescate.',
@@ -98,6 +98,16 @@ export const LEVELS = [
     boss: 'leviatan', bossName: 'Leviatán', bossTitle: 'Jefe de zona de Apocalia', ally: 'voya', allyName: 'Voya',
   },
 ];
+
+// ORDEN DE LA CAMPAÑA (apertura de mundos y premios): Camp Fire → Glacier → Arena → Hurricane → Roca → Tierra → Volcán → Tsunami → Apocalia.
+// Cada mundo conserva todos sus datos (dificultad `d` incluida); solo cambian su número y su posición en la progresión.
+export const WORLD_ORDER = ['campfire', 'ice', 'sandstorm', 'hurricane', 'rockslide', 'quake', 'fire', 'flood', 'extreme'];
+// orden anterior (solo para migrar partidas guardadas con el contador antiguo de mundos completados)
+export const OLD_WORLD_ORDER = ['campfire', 'sandstorm', 'quake', 'rockslide', 'hurricane', 'flood', 'fire', 'ice', 'extreme'];
+export const LEVELS = WORLD_ORDER.map((id, i) => {
+  const l = LEVELS_BASE.find((x) => x.id === id);
+  return { ...l, n: i + 1, kicker: l.kicker.replace(/MUNDO \d+/, 'MUNDO ' + (i + 1)) };
+});
 
 export const MISSIONS = LEVELS;
 

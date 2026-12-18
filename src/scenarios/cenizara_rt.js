@@ -432,7 +432,7 @@ export class CenizaraRuntime {
     if (playing && !P.scripted) {
       const out = this.lavaAt(p);
       if (out) {
-        g.hurtHero(HEALTH.lavaDps * dt, { dot: true });
+        g.hurtHero(HEALTH.lavaDps * dt, { dot: true, fire: true });
         p.x += out.x * 7 * dt; p.z += out.z * 7 * dt;
         P.vx = out.x * 5; P.vz = out.z * 5;
         if (this.lavaHop <= 0) { this.lavaHop = 0.55; P.vy = Math.max(P.vy, 6.5); P.grounded = false; }

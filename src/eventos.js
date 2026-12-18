@@ -568,7 +568,7 @@ class LlamasVolcanicas extends Base {
     if (e.burn > 0) {
       e.burn -= dt;
       if (ctx.game.shielded) e.burn = 0;
-      else { ctx.fx.flame(P.x, P.y + 0.6, P.z, 0.6, 0.3); if (Math.random() < 0.4) ctx.fx.ember(P.x, P.y + 0.8, P.z, 0.8); ctx.game.hurtHero(2.2 * dt, { dot: true }); }
+      else { ctx.fx.flame(P.x, P.y + 0.6, P.z, 0.6, 0.3); if (Math.random() < 0.4) ctx.fx.ember(P.x, P.y + 0.8, P.z, 0.8); ctx.game.hurtHero(2.2 * dt, { dot: true, fire: true }); }
     }
     return !live && !(e.burn > 0);
   }

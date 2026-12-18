@@ -1,4 +1,5 @@
-import { LEVELS } from './levels.js';
+import { LEVELS, WORLD_ORDER, OLD_WORLD_ORDER } from './levels.js';
+import { PRIZE_OF_WORLD } from './premios_data.js';
 
 // Desbloqueo temporal de todos los mundos para pruebas y desarrollo (la progresión se guarda igual)
 export const UNLOCK_ALL = true;
@@ -10,6 +11,8 @@ const DEFAULT = () => ({
   completed: 0, // niveles completados en orden (0..9)
   stars: {}, // estrellas por nivel
   items: [], // ids de herramientas obtenidas (en orden de desbloqueo)
+  prizes: [], // premios de los mundos conseguidos (ver premios.js)
+  order: 2, // 2 = orden actual de la campaña (WORLD_ORDER); sin él, la partida es del orden antiguo
   hero: 'jago',
   team: [], // último equipo elegido para los jefes
   score: 0,
@@ -37,6 +40,21 @@ const BADGES = {
 export { BADGES };
 
 let data = DEFAULT();
+// Partidas del orden antiguo de mundos: se conserva qué mundos estaban superados y se recalcula el contador;
+// los premios de los mundos ya superados se entregan.
+function migrateOrder() {
+  if (data.order !== 2) {
+    const done = new Set(OLD_WORLD_ORDER.slice(0, Math.min(data.completed || 0, OLD_WORLD_ORDER.length)));
+    let n = 0;
+    while (n < WORLD_ORDER.length && done.has(WORLD_ORDER[n])) n++;
+    data.completed = n;
+    data.prizes = [];
+    for (const id of done) if (PRIZE_OF_WORLD[id] && !data.prizes.includes(PRIZE_OF_WORLD[id])) data.prizes.push(PRIZE_OF_WORLD[id]);
+    data.order = 2;
+    persist();
+  }
+  if (!Array.isArray(data.prizes)) data.prizes = [];
+}
 function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* sin almacenamiento */ }
 }
@@ -45,9 +63,10 @@ export const Save = {
   load() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) data = { ...DEFAULT(), ...JSON.parse(raw) };
+      if (raw) { const o = JSON.parse(raw); data = { ...DEFAULT(), ...o, order: o.order === 2 ? 2 : 1 }; } // sin `order`: partida del orden antiguo
       // saneado: la mochila nunca supera su capacidad ni tiene cantidades negativas
       for (const k of Object.keys(data.bag || {})) data.bag[k] = Math.max(0, Math.min(3, Math.floor(data.bag[k] || 0)));
+      migrateOrder();
     } catch (e) { data = DEFAULT(); }
     return data;
   },
@@ -56,6 +75,8 @@ export const Save = {
   // PRUEBAS: todos los mundos abiertos (UNLOCK_ALL). Para volver a la progresión normal, ponerlo a false.
   isUnlocked(n) { return UNLOCK_ALL || n <= 1 || data.completed >= n - 1; },
   hasItem(id) { return data.items.includes(id); },
+  hasPrize(id) { return data.prizes.includes(id); },
+  get prizes() { return data.prizes; },
   get items() { return data.items; },
   get hero() { return data.hero; },
   setHero(id) { data.hero = id; persist(); },
@@ -82,7 +103,7 @@ export const Save = {
 
   // Devuelve { newReward, unlockedNext, newBadges }
   completeLevel(level, stats) {
-    const res = { newReward: false, unlockedNext: false, newBadges: [], reward: level.reward };
+    const res = { newReward: false, newPrize: false, prize: PRIZE_OF_WORLD[level.id] || null, unlockedNext: false, newBadges: [], reward: level.reward };
     if (stats.stars > (data.stars[level.id] || 0)) data.stars[level.id] = stats.stars;
     data.score += stats.score;
     data.people += stats.people;
@@ -94,6 +115,7 @@ export const Save = {
         data.completed = level.n;
         res.unlockedNext = level.n < LEVELS.length;
       }
+      if (res.prize && !data.prizes.includes(res.prize)) { data.prizes.push(res.prize); res.newPrize = true; }
       if (level.reward && !data.items.includes(level.reward)) {
         data.items.push(level.reward);
         res.newReward = true;
@@ -116,6 +138,7 @@ export const Save = {
   unlockAll() {
     data.completed = LEVELS.length;
     data.items = LEVELS.map((l) => l.reward).filter(Boolean);
+    data.prizes = Object.values(PRIZE_OF_WORLD);
     persist();
   },
 };

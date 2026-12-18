@@ -204,7 +204,7 @@ class FireHazard {
         const dp = Math.hypot(player.pos.x - z.x, player.pos.z - z.z);
         const flying = player.pos.y > z.y + 3.2;
         if (dp < z.r && !immune && !flying) {
-          ctx.game.hurtHero(HEALTH.fireDps * dt, { dot: true });
+          ctx.game.hurtHero(HEALTH.fireDps * dt, { dot: true, fire: true });
           const nx = (player.pos.x - z.x) / (dp || 1), nz = (player.pos.z - z.z) / (dp || 1);
           player.pos.x += nx * 7 * dt;
           player.pos.z += nz * 7 * dt;

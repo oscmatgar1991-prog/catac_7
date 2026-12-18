@@ -403,7 +403,7 @@ export class Player {
     // el agua no frena: nadando o vadeando, cada héroe conserva su velocidad propia (st.speed)
     if (surfing) maxSpeed = st.speed * (this.hero.id === 'halley' ? 1.8 : 1.55);
     if (this.carrying.length) maxSpeed *= 1 - Math.min(0.08 * this.carrying.length, 0.2);
-    maxSpeed *= this.env.speedMul * (1 + (this.boostMax - 1) * this.boostK) * (this.slowT > 0 ? this.slowF : 1) * this.speedBuff;
+    maxSpeed *= this.env.speedMul * (1 + (this.boostMax - 1) * this.boostK) * (this.slowT > 0 ? this.slowF : 1) * this.speedBuff * (this.prizeMul || 1);
     if (w.slowAt && this.grounded) maxSpeed *= w.slowAt(pos.x, pos.z);
     if (this.dashT > 0) maxSpeed = 20;
     if (this.gliding) maxSpeed = st.speed * 1.6;

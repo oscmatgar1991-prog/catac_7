@@ -10,6 +10,7 @@ import { HERO_SCALE } from './scale.js';
 import { TEAM, HEAL_ITEMS, HEAL_ORDER, HERO_SKILLS, HERO_BUTTONS, BUTTON_TIMES } from './skills/config.js';
 import { heroTheme } from './herothemes.js';
 import { hpTier } from './health.js';
+import { prizeShow } from './premios_data.js';
 
 const $ = (id) => document.getElementById(id);
 export const HERO_ICON = { jago: '🐆', kairo: '🦎', lira: '🐈', halley: '🦊', nilo: '🦦', kyra: '❄️', ambar: '🦅', voya: '🦁' };
@@ -664,9 +665,9 @@ export const ui = {
       const c = document.createElement('div');
       c.className = 'mcard' + (unlocked ? '' : ' locked') + (unlocked && done >= m.n ? ' done' : '');
       const rec = m.best.map((e) => ELEMENTS[e].icon).join(' ');
-      const rw = ITEMS[m.reward];
+      const rw = prizeShow(m);
       c.innerHTML = `<div class="m-kicker">${unlocked ? '🔓' : '🔒'} ${m.kicker}</div><div class="m-icon">${m.icon}</div><div class="m-name">${m.name}</div><div class="m-place">${m.place}</div><p>${m.desc}</p>
-        <div class="m-meta"><span>Dificultad ${'🔥'.repeat(Math.ceil(m.n / 2))}</span><span class="m-stars">${[0, 1, 2].map((k) => (k < st ? '⭐' : '☆')).join('')}</span></div>
+        <div class="m-meta"><span>Dificultad ${'🔥'.repeat(Math.ceil((m.d ?? m.n) / 2))}</span><span class="m-stars">${[0, 1, 2].map((k) => (k < st ? '⭐' : '☆')).join('')}</span></div>
         <div class="m-meta"><span>Ideal: ${rec}</span><span>Premio: ${rw ? rw.icon : ''}</span></div>
         ${unlocked ? '<button class="btn primary small-play">JUGAR</button>' : `<div class="m-lock">Completa el nivel ${m.n - 1} para desbloquearlo</div>`}`;
       if (unlocked) c.addEventListener('click', () => onPick(i));
@@ -1017,6 +1018,7 @@ export const ui = {
     $('end-reward').innerHTML = d.reward
       ? `<div class="rw-card"><div class="rw-ic">${d.reward.icon}</div><div><div class="rw-k">🎁 NUEVA RECOMPENSA</div><b>${d.reward.name}</b><p>${d.reward.func}</p><small>No sustituye a tu poder: es una habilidad adicional (teclas 1, 2, 3…)</small></div></div>`
       : '';
+    if (d.prize) $('end-reward').innerHTML += `<div class="rw-card prize" style="--pc:${d.prize.color}"><div class="rw-ic">${d.prize.icon}</div><div><div class="rw-k">🏆 PREMIO DESBLOQUEADO</div><b>${d.prize.name}</b><p>${d.prize.desc}</p><small>${d.prize.how} Lo encuentras en 🎒 Mochila → Premios.</small></div></div>`;
     $('end-unlock').innerHTML = d.unlockedNext && d.nextLevel
       ? `<div class="un-card">🔓 <b>¡NUEVO NIVEL DESBLOQUEADO!</b><span>${d.nextLevel.icon} ${d.nextLevel.name}</span></div>`
       : '';
@@ -1069,7 +1071,7 @@ export const ui = {
     $('li-place').textContent = level.place;
     $('li-desc').textContent = level.desc;
     $('li-mech').innerHTML = `<b>PELIGRO</b>${level.mechanic}`;
-    const rw = ITEMS[level.reward], lvl = Math.ceil((level.d ?? level.n) / 2);
+    const rw = prizeShow(level), lvl = Math.ceil((level.d ?? level.n) / 2);
     $('li-diff').innerHTML = `<b>DIFICULTAD</b><span class="li-pips">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= lvl ? 'on' : ''}"></i>`).join('')}</span>${rw ? `<b>PREMIO</b>${rw.icon} ${rw.name}` : ''}`;
     $('li-progress').style.width = '4%';
     $('li-msg').textContent = 'Cargando el escenario 3D…';
