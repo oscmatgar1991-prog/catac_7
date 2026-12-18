@@ -19,7 +19,7 @@ const YAW = 0;            // giro para que el frente del modelo mire a +Z
 const WAVE_R = 17;        // alcance de la onda (m)
 const WAVE_T = 2.95;      // instante del golpe
 const WAVE_D = 1.3;       // lo que tarda la onda en llegar al final
-const DMG = 0.08;         // 8 % de la vida máxima, una sola vez
+const DMG = 0.3;          // 30 % de la vida máxima, una sola vez
 const ROCKS = 36, SPIKES = 26, CRACKS = 9;
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();

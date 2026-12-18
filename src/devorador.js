@@ -19,7 +19,7 @@ const YAW = 0;          // giro para que el frente del modelo mire a +Z
 const MOUTH_Y = 0.3, MOUTH_Z = 0.56; // boca respecto a su alto (base en 0)
 const UP = -0.02;       // cuánto queda hundido al asomar (parte del cuerpo bajo la lava)
 const HALF = 1.7;       // media anchura de la franja de peligro
-const DMG = 0.08;       // 8 % de la vida máxima, una sola vez
+const DMG = 0.3;        // 30 % de la vida máxima, una sola vez
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const NOISE = `float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }

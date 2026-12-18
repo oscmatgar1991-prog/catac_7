@@ -561,12 +561,12 @@ export const TEAM = {
 export const HEALTH = {
   max: TEAM.hp,          // vida máxima (la misma que en el combate de jefe)
   hitGrace: 0.9,         // invulnerabilidad breve tras un golpe
-  debris: 12,            // escombro que cae en una réplica
+  debris: 18,            // escombro que cae en una réplica
   flying: 10,            // objeto que vuela con el viento
   bomb: 14,              // roca volcánica
   weed: 4,               // planta rodadora / objeto ligero
   fireDps: 7,            // fuego (por segundo, dentro de las llamas)
-  lavaDps: 9,            // lava (por segundo)
+  lavaDps: 12,           // lava (por segundo)
   crush: 18,             // objeto pesado que cae y aplasta (el escudo lo anula)
 };
 

@@ -556,7 +556,7 @@ class LlamasVolcanicas extends Base {
         // ¿toca el fuego? (hay que estar en la zona y por debajo de la altura de la llama: saltar la llama pequeña lo evita)
         if (!f.hit && f.t > 0.15 && this.air() < f.h * 0.5 && Math.hypot(P.x - f.x, P.z - f.z) < f.hr) {
           f.hit = true;
-          const r = this.strikeAt(f.x, f.z, f.hr, 9, '🔥 ¡Te quemas!', 'Salta, aléjate o usa el escudo cuando brillen las grietas');
+          const r = this.strikeAt(f.x, f.z, f.hr, 12, '🔥 ¡Te quemas!', 'Salta, aléjate o usa el escudo cuando brillen las grietas');
           if (r === 'hit') e.burn = 2.2;
         }
         if (f.t >= f.live) { freeObj(f.fl); if (f.gem) freeObj(f.gem); f.gem = null; freeObj(f.crack); if (f.glow) freeObj(f.glow); f.glow = null; f.ph = 'done'; for (let q = 0; q < 3; q++) ctx.fx.smokePuff(f.x, this.ground(f.x, f.z) + 1 + q * 0.8, f.z, 1.2, 0x2a2420); }
@@ -695,7 +695,7 @@ class FlujoLava extends Base {
     e.hit -= dt;
     if (cool < 0.4 && e.hit <= 0 && this.air() < 0.7) {
       const s = e.segs.find((q) => q.g.scale.x > 0.6 && Math.hypot(P.x - q.x, P.z - q.z) < 1.3);
-      if (s && this.strikeAt(s.x, s.z, 1.3, 7, '🌋 ¡Pisas la lava!', 'Salta el río, rodéalo o usa el escudo')) { e.hit = 1.1; for (let q = 0; q < 6; q++) ctx.fx.flame(P.x, P.y + 0.4, P.z, 0.7, 0.35); }
+      if (s && this.strikeAt(s.x, s.z, 1.3, 10, '🌋 ¡Pisas la lava!', 'Salta el río, rodéalo o usa el escudo')) { e.hit = 1.1; for (let q = 0; q < 6; q++) ctx.fx.flame(P.x, P.y + 0.4, P.z, 0.7, 0.35); }
     }
     return e.ph === 'cool' && e.t > 3.6;
   }
@@ -806,7 +806,7 @@ class Tentaculo {
       const y = Math.max(this.ev.ground(hx, hz), this.wy);
       for (let i = 0; i < 12; i++) { fx.splash(hx + rnd(-1.6, 1.6), y + 0.1, hz + rnd(-1.6, 1.6), 6, 1.5); fx.spray(hx + rnd(-1, 1), y + 0.4, hz + rnd(-1, 1), rnd(-4, 4), rnd(3, 6), rnd(-4, 4), 1); }
       this.ev.ctx.chase.shake(0.4); this.ev.snd('slam'); // golpe del tentáculo: profundo y contundente
-      if (this.ev.air() < 1.2 && this.ev.strikeAt(hx, hz, 2.2, 3, '🐙 ¡Golpe de tentáculo!', 'Aléjate de la marca o usa el escudo') === 'hit') this.ev.push(hx - this.x, hz - this.z, 7);
+      if (this.ev.air() < 1.2 && this.ev.strikeAt(hx, hz, 2.2, 25, '🐙 ¡Golpe de tentáculo!', 'Aléjate de la marca o usa el escudo') === 'hit') this.ev.push(hx - this.x, hz - this.z, 7);
     }
     // espuma y salpicaduras en la línea de flotación
     this.foam.scale.setScalar(rise * (1 + 0.08 * Math.sin(t * 5))); this.foam.userData.setOp(0.8 * rise);
@@ -873,7 +873,7 @@ class PequenasOlas extends Base {
       if (!w.hit && Math.abs(along) < 0.9 && lat < w.w / 2 && this.air() < 0.95) {
         w.hit = true; this.snd('hit');
         if (ctx.game.shielded) ctx.game.shieldBlock({ x: w.x, z: w.z });
-        else { this.push(w.dirx, w.dirz, w.helpful ? 9 : 6.5); if (!w.helpful) ctx.game.hurtHero(3, { from: { x: w.x, z: w.z }, label: '🌊 ¡Te empuja una ola!', sub: 'Salta la ola o usa el escudo' }); ctx.fx.dustPuff(P.x, P.y + 0.4, P.z, 1.2); }
+        else { this.push(w.dirx, w.dirz, w.helpful ? 9 : 6.5); if (!w.helpful) ctx.game.hurtHero(10, { from: { x: w.x, z: w.z }, label: '🌊 ¡Te empuja una ola!', sub: 'Salta la ola o usa el escudo' }); ctx.fx.dustPuff(P.x, P.y + 0.4, P.z, 1.2); }
       }
       if (w.dist >= w.len) { freeObj(w.m); w.m = null; w.ph = 'done'; }
     }
@@ -947,7 +947,7 @@ class PlantasRodadoras extends Base {
       if (!w.hit && d < w.size * 1.05 + ctx.player.R * 0.7 && this.air() < w.size * 1.5) {
         w.hit = true;
         if (ctx.game.shielded) { ctx.game.shieldBlock({ x: w.x, z: w.z }); w.vx *= -0.5; w.vz *= -0.5; }
-        else { this.push(w.vx, w.vz, 6 + w.size * 2); ctx.game.hurtHero(2 + w.size * 1.5, { from: { x: w.x, z: w.z }, label: '🌿 ¡Una planta rodadora te empuja!', sub: 'Sáltala, esquívala o usa el escudo' }); }
+        else { this.push(w.vx, w.vz, 6 + w.size * 2); ctx.game.hurtHero(w.size < 0.6 ? 6 : w.size < 1 ? 8 : 10, { from: { x: w.x, z: w.z }, label: '🌿 ¡Una planta rodadora te empuja!', sub: 'Sáltala, esquívala o usa el escudo' }); }
       }
       if (w.life > 14 || Math.hypot(P.x - w.x, P.z - w.z) > 48) { freeObj(w.m); w.m = null; w.ph = 'done'; }
     }
@@ -1037,7 +1037,7 @@ class CaidaTroncos extends Base {
     for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; ctx.fx.dustPuff(l.x + Math.cos(a) * 1.4, l.gy + 0.2, l.z + Math.sin(a) * 1.4, 1.3); ctx.fx.rock(l.x + Math.cos(a) * 0.8, l.gy + 0.3, l.z + Math.sin(a) * 0.8); }
     for (let i = 0; i < 8; i++) ctx.fx.dustPuff(l.x + rnd(-1.5, 1.5), l.gy + 0.2, l.z + rnd(-1.5, 1.5), 1.2);
     for (let i = 0; i < 9; i++) ctx.fx.ember(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 1.2);
-    if (this.air() < 1.6) this.strikeAt(l.x, l.z, 1.9, 10, '🪵 ¡Te cae un tronco!', 'Mira la sombra: apártate o usa el escudo');
+    if (this.air() < 1.6) this.strikeAt(l.x, l.z, 1.9, 15, '🪵 ¡Te cae un tronco!', 'Mira la sombra: apártate o usa el escudo');
   }
   kill(e) { for (const l of e.L) { if (l.mesh) freeObj(l.mesh); if (l.ring) freeObj(l.ring); l.mesh = l.ring = null; l.ph = 'done'; } }
 }
@@ -1097,7 +1097,7 @@ class BolaNieve extends Base {
     if (!e.hit && e.ph === 'chase' && Math.hypot(P.x - e.x, P.z - e.z) < e.R + 0.6 && this.air() < e.R * 1.2) {
       e.hit = true; e.ph = 'pass'; e.t = 0;
       if (ctx.game.shielded) ctx.game.shieldBlock({ x: e.x, z: e.z });
-      else { this.push(e.dirx, e.dirz, 11); ctx.player.hurtAnim = 0.8; this.golpePct(e.x, e.z, 0.2, '❄️ ¡La bola de nieve te arrolla!', 'Corre hacia delante o usa el escudo'); }
+      else { this.push(e.dirx, e.dirz, 11); ctx.player.hurtAnim = 0.8; this.golpePct(e.x, e.z, 0.3, '❄️ ¡La bola de nieve te arrolla!', 'Corre hacia delante o usa el escudo'); }
       // impacto: estallido de nieve y hielo
       for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; ctx.fx.mist(P.x + Math.cos(a) * rnd(0.5, 2.4), P.y + rnd(0.2, 2), P.z + Math.sin(a) * rnd(0.5, 2.4), 0xffffff, 2.2); ctx.fx.iceShard(P.x + Math.cos(a) * 1.2, P.y + rnd(0.3, 1.6), P.z + Math.sin(a) * 1.2, 1.6); }
       ctx.chase.shake(0.4); this.snd('boom'); screenFlash('#eaf6ff', 0.4, 300);
@@ -1172,7 +1172,7 @@ class GrietaSismica extends Base {
         for (const s of e.segs) {
           if (Math.hypot(P.x - s.x, P.z - s.z) < s.w * 0.5 + ctx.player.R * 0.5) {
             if (ctx.game.shielded) ctx.game.shieldBlock({ x: s.x, z: s.z });
-            else if (e.hit <= 0) { e.hit = 1.2; ctx.game.hurtHero(9, { from: { x: s.x, z: s.z }, label: '🌋 ¡La grieta te alcanza!', sub: 'Corre sin parar o usa el escudo' }); }
+            else if (e.hit <= 0) { e.hit = 1.2; ctx.game.hurtHero(12, { from: { x: s.x, z: s.z }, label: '🌋 ¡La grieta te alcanza!', sub: 'Corre sin parar o usa el escudo' }); }
             break;
           }
         }
@@ -1257,7 +1257,7 @@ class Carambanos extends Base {
     ctx.chase.shake(0.1); this.snd('shatter');
     for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; ctx.fx.iceShard(l.x + Math.cos(a) * rnd(0.1, 0.9), l.gy + rnd(0.2, 0.9), l.z + Math.sin(a) * rnd(0.1, 0.9), rnd(0.8, 1.6)); }
     for (let i = 0; i < 7; i++) ctx.fx.mist(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 0xf2faff, 1.4);
-    if (this.air() < 1.8) this.strikeAt(l.x, l.z, 1.2, 8, '🧊 ¡Te cae un carámbano!', 'Sal del círculo azul o usa el escudo');
+    if (this.air() < 1.8) this.strikeAt(l.x, l.z, 1.2, 12, '🧊 ¡Te cae un carámbano!', 'Sal del círculo azul o usa el escudo');
   }
   kill(e) { for (const l of e.L) { drop(l.mesh); if (l.ring) freeObj(l.ring); l.mesh = l.ring = null; l.ph = 'done'; } }
 }
@@ -1322,7 +1322,7 @@ class FlorDepredadora extends Base {
       e.spin.rotation.y += dt * 22;
       if (!e.hit && Math.hypot(P.x - e.x, P.z - e.z) < 1.5 && this.air() < 1.9) {
         e.hit = true;
-        const r = this.golpePct(e.x, e.z, 0.15, '🥀 ¡La flor te muerde!', 'Muévete de lado cuando se encoja');
+        const r = this.golpePct(e.x, e.z, 0.2, '🥀 ¡La flor te muerde!', 'Muévete de lado cuando se encoja');
         if (r === 'hit') { this.push(e.dx, e.dz, 10); ctx.player.hurtAnim = 0.7; }
         ctx.chase.shake(0.3); this.snd('boom');
         for (let i = 0; i < 20; i++) ctx.fx.sparkle(P.x + rnd(-0.8, 0.8), P.y + rnd(0.3, 1.8), P.z + rnd(-0.8, 0.8), 0xb050ff, 3.5);
@@ -1423,7 +1423,7 @@ class CometaFuego extends Base {
     e.shock = mkShock(0xffb040); e.shock.position.set(e.x, e.gy + 0.25, e.z); this.group.add(e.shock);
     const dist = Math.hypot(P.x - e.x, P.y - e.gy, P.z - e.z);            // en 3D: volando alto no alcanza
     if (dist < 6 + ctx.player.R * 0.6 && !this.inSafe(P.x, P.z, 0)) {
-      const r = this.golpePct(e.x, e.z, 0.3, '☄️ ¡El cometa te alcanza!', 'Sal del círculo rojo o usa el escudo');
+      const r = this.golpePct(e.x, e.z, 0.4, '☄️ ¡El cometa te alcanza!', 'Sal del círculo rojo o usa el escudo');
       if (r === 'hit') { this.push(P.x - e.x, P.z - e.z, 13); ctx.player.hurtAnim = 0.8; }
     }
   }
@@ -1477,7 +1477,7 @@ class LlamasApocalipsis extends Base {
       }
       // contacto: quema cada 0,8 s mientras se está dentro
       if (k > 0.6 && e.hurt <= 0 && !this.inSafe(P.x, P.z, 0) && this.air() < 2.6 && Math.hypot(P.x - s.x, P.z - s.z) < 1.8 + ctx.player.R * 0.4) {
-        const r = this.golpePct(s.x, s.z, 0.07, '🔥 ¡Te quemas!', 'Sal de las llamas');
+        const r = this.golpePct(s.x, s.z, 0.15, '🔥 ¡Te quemas!', 'Sal de las llamas');
         if (r) e.hurt = 0.8;
         if (r === 'hit') { ctx.player.hurtAnim = 0.4; for (let q = 0; q < 6; q++) fx.flame(P.x, P.y + 0.5, P.z, 0.8, 0.4); }
       }
@@ -1496,7 +1496,7 @@ class LlamasApocalipsis extends Base {
 /*  CAMP FIRE · SETAS EXPLOSIVAS (SETA.glb): trampas vivas repartidas por el bosque, ADEMÁS de los troncos     */
 /*  Ciclo: espera (respira) → se hincha y brilla → estalla (onda + esporas) → desaparece → vuelve a brotar     */
 /* ---------------------------------------------------------------------- */
-const SETA = { n: 8, alto: 1.4, activa: 3.2, onda: 4.2, aviso: 2.0, abre: 0.45, fin: 5.0, fuera: 10, brota: 1.2, dano: 7 };
+const SETA = { n: 8, alto: 1.4, activa: 3.2, onda: 4.2, aviso: 2.0, abre: 0.45, fin: 5.0, fuera: 10, brota: 1.2, dano: 25 };
 // la malla se deforma en la tarjeta gráfica (sin costuras, solo según la posición): la barriga se infla y los brazos aletean
 function setaMat(base) {
   const m = base.clone(), u = { uHincha: { value: 0 }, uAleteo: { value: 0 }, uT: { value: 0 } };
