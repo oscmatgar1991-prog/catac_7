@@ -66,6 +66,9 @@ class Prop {
 /* ------------------------------------------------------------------ */
 /*  Combat                                                             */
 /* ------------------------------------------------------------------ */
+export const PCT_ATRAPADO = { soldado: 1, capitan: 0.5, jefe: 0.1 }; // % de vida máxima que quita un atrapamiento completo
+export const categoria = (t) => (t.heavy ? 'jefe' : t.kind === 'bruto' ? 'capitan' : 'soldado');
+
 export class Combat {
   constructor(game) {
     this.game = game;
@@ -167,6 +170,19 @@ export class Combat {
       t.hurt(dmg);
       t._acc = (t._acc || 0) + dmg;
       if (!quiet || t._acc >= 2) { const shown = Math.round(t._acc); t._acc = 0; if (shown >= 1) this.game.floatAt(t.pos, t.barH + 0.2, `-${shown}`, 'dmg'); }
+    }
+  }
+  /* DAÑO PROGRESIVO POR ATRAPAMIENTO (burbuja de Nilo y congelación de Kyra): el porcentaje es de la VIDA MÁXIMA del enemigo y se
+     reparte a lo largo de TODO el efecto (no es daño por segundo). Soldado normal 100 %, jefe de soldados 50 %, jefe de zona 10 %.
+     Quien llama pasa los n puntos de este fotograma (pct × vidaMax × dt / duración). Sin golpe, empuje ni derribo: solo baja la barra. */
+  drain(t, n) {
+    if (!t || t.dead || t.prop || !(n > 0) || !(t.hpMax > 0)) return;
+    if (t.heavy) { if (t.state === 'dead') return; t.takeDamage(n, true); }
+    else { t.hp = Math.max(0, t.hp - n); if (t.hp <= 0) t.kill(); } // al morir ejecuta su derrota normal (y rompe el hielo si estaba congelado)
+    t._dacc = (t._dacc || 0) + n;
+    if (t._dacc >= Math.max(2, t.hpMax * 0.08)) {                   // número flotante cada cierto tramo, no a cada fotograma
+      const shown = Math.round(t._dacc); t._dacc = 0;
+      if (shown >= 1) this.game.floatAt(t.pos, t.heavy ? t.S.height * 0.85 + (t.flyHeight || 0) : t.barH + 0.2, `-${shown}`, 'dmg');
     }
   }
   push(t, dx, dz, force) {

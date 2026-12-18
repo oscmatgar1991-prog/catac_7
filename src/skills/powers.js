@@ -1121,7 +1121,7 @@ export class AuroraSkill extends Skill {
     const fin = d.freezeIn ?? 0.45, hold = d.freezeHold ?? 5, fout = d.freezeOut ?? 0.9;
     // CONGELACIÓN EN EL ÁREA: todo lo que entre en el radio mientras dura queda congelado EXACTAMENTE 5 s
     const c0 = this.c0 = p.pos.clone(), llega = d.radius / d.waveSpeed;
-    if (this.g.frost) { this.g.frost.start(llega + fin + hold + fout, { fin, fout, area: { center: () => c0, r: d.radius, speed: d.waveSpeed, bossK: d.bossSlow } }); this.hielo = true; }
+    if (this.g.frost) { this.g.frost.start(llega + fin + hold + fout, { fin, fout, area: { center: () => c0, r: d.radius, speed: d.waveSpeed, bossK: d.bossSlow, dmgPct: true } }); this.hielo = true; }
     [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff, 0x60ffa0].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: d.radius * (1 - i * 0.04), dur: llega + i * 0.08, color: col, opacity: 0.55 }));
     auroraWave(this, c0, d.radius, llega);
     if (this.g.cores) this.auroraCore = this.g.cores.aurora(c0, llega + fin + hold + fout, d.radius); // núcleo eléctrico sobre la zona (solo dibujo)

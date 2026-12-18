@@ -12,6 +12,7 @@ import { glowSprite } from '../blobfx.js';
 import { BUTTON_TIMES } from './config.js';
 import { Audio3D as audio } from '../audio.js';
 import { ui } from '../ui.js';
+import { PCT_ATRAPADO } from '../combat.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
@@ -170,6 +171,8 @@ function blinkOnda(BlinkSkill) {
       const ok = retener(this.combat, t, secs, {
         lift: t.heavy ? 0.45 : 1.0, giro: t.heavy ? 0 : 0.7,
         onUpdate: (dt, age, total) => {
+          // DAÑO PROGRESIVO mientras dura la burbuja: soldado 100 %, jefe de soldados 50 %, jefe de zona 10 % de su vida máxima, repartido en todo el atrapamiento
+          if (t.hpMax > 0) this.combat.drain(t, PCT_ATRAPADO[kind] * t.hpMax * 1.001 * dt / total);
           const grow = ease(clamp((age - 0.15) / 0.45, 0, 1)), crack = ease(clamp((age - (total - 0.7)) / 0.6, 0, 1));
           const gy = t.pos.y + (t.liftY || 0), cy = gy + alto * 0.5;
           const vib = crack * 0.07;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Audio3D as audio } from './audio.js';
+import { PCT_ATRAPADO } from './combat.js';
 
 // CONGELACIÓN MASIVA (Aurora Polar de Kira): todos los personajes de la escena (enemigos, jefe, compañeros del
 // equipo y personas a rescatar) se van parando poco a poco hasta quedar inmóviles, cubiertos por una capa fina
@@ -185,6 +186,14 @@ export class FrostFreeze {
       // el bloque crece desde los pies (primero ancho, luego alto) y al deshelar se encoge y se vuelve transparente
       const sh = it.shell, gy = e(Math.min(1, k * 1.15));
       sh.scale.set(sh.userData.sx * (0.6 + 0.4 * k), Math.max(0.0001, sh.userData.sy * gy), sh.userData.sx * (0.6 + 0.4 * k));
+      // DAÑO PROGRESIVO (Aurora Polar de Kyra): mientras está COMPLETAMENTE congelado pierde vida. El porcentaje de su vida máxima
+      // (soldado 100 %, jefe de soldados 50 %, jefe de zona 10 %) se reparte en todo el tiempo que queda inmóvil; al empezar el
+      // deshielo, o si el hielo se rompe, se detiene. Cada enemigo tiene un único registro (it), así que nunca se duplica.
+      if (A && A.dmgPct && !thawing && it.born !== undefined && it.ent && it.ent.hpMax > 0 && !it.ent.dead && t >= it.born + this.fin) {
+        const e = it.ent, cat = e.heavy ? 'jefe' : e.kind === 'bruto' ? 'capitan' : 'soldado';
+        const span = Math.max(0.5, (this.dur - this.fout) - (it.born + this.fin));
+        this.g.combat.drain(e, PCT_ATRAPADO[cat] * e.hpMax * 1.001 * Math.min(real, 0.1) / span);
+      }
       it.flash = Math.max(0, it.flash - real * 4);
       sh.material.opacity = (0.32 * k + 0.25 * it.flash) * (it.boss ? 0.5 : 1);
       sh.material.emissiveIntensity = 0.3 + 0.35 * it.crack + 1.4 * it.flash + 0.08 * Math.sin(t * 3);
