@@ -4,15 +4,15 @@
 // people = personas que hay que rescatar (cuentan para las estrellas) · animals = animales (rescate extra) · time = segundos
 // PERSONAJES RECOMENDADOS por mundo (id de héroe): solo orientan en la selección; no bloquean a nadie
 export const RECOMMENDED = {
-  campfire: ['kairo', 'ambar', 'nilo'],
-  sandstorm: ['halley', 'voya', 'lira'],       // Bada, Voya, Dona
+  campfire: ['kairo', 'ambar', 'nilo', 'lira'],                // + Dona
+  sandstorm: ['halley', 'voya', 'lira', 'ambar'], // Bada, Voya, Dona + Ámbar
   ice: ['kyra', 'voya'],
-  rockslide: ['jago', 'lira'],                 // Jaglion, Dona
-  quake: ['lira', 'jago', 'halley'],           // Dona, Jaglion, Bada
+  rockslide: ['jago', 'lira', 'kairo'],          // Jaglion, Dona + Kairo
+  quake: ['lira', 'jago', 'halley', 'voya'],     // Dona, Jaglion, Bada + Voya
   flood: ['nilo', 'kyra', 'ambar'],
-  fire: ['kairo', 'nilo', 'jago'],
-  hurricane: ['ambar', 'kyra'],
-  extreme: ['voya', 'kairo', 'halley'],
+  fire: ['kairo', 'nilo', 'jago', 'halley'],        // + Bada
+  hurricane: ['ambar', 'kyra', 'nilo'],             // + Nilo
+  extreme: ['voya', 'kairo', 'halley', 'jago'],     // + Jaglion
 };
 
 export const LEVELS = [
