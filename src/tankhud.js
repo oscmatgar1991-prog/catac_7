@@ -7,6 +7,10 @@ const SKIN = {
   zep: { id: 'zep-tank', icon: '🛢️', title: 'DEPÓSITO · LAVA', w: 170, ticks: 6, unit: 'descargas' },
 };
 
+// Todos los paneles creados: así se pueden ocultar de una vez al salir de la partida (el juego deja de actualizarse en los menús)
+const ALL = new Set();
+export function hideAllTankHuds() { for (const h of ALL) h.hide(); }
+
 export function makeTankHud(kind) {
   const S = SKIN[kind];
   const el = document.createElement('div');
@@ -21,9 +25,11 @@ export function makeTankHud(kind) {
   document.body.appendChild(el);
   const f = el.querySelector('.tk-f'), st = el.querySelector('.tk-st'), l = el.querySelector('.tk-l'), n = el.querySelector('.tk-n');
   let blink = 0;
-  return {
+  const api = {
     el,
     hide() { el.style.display = 'none'; },
+    // al retirar el vehículo: quita el panel del documento (no deja restos en pantalla ni acumula copias)
+    destroy() { ALL.delete(api); el.remove(); },
     /* lv 0..1, cap litros totales, perUnit litros por "foco"/"descarga", estado: 'recarga' | 'llena' | 'descarga' | '' */
     set(lv, cap, perUnit, estado, dt) {
       el.style.display = 'flex';
@@ -41,4 +47,6 @@ export function makeTankHud(kind) {
       else { st.textContent = ''; }
     },
   };
+  ALL.add(api);
+  return api;
 }

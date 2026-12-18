@@ -188,7 +188,7 @@ export class HeliTank {
     const sc = this.v.sys.scene;
     sc.remove(this.cone, this.ring, this.disc);
     this.v.body.remove(this.tankGroup);
-    if (this.hud) this.hud.hide();
+    if (this.hud) { this.hud.destroy(); this.hud = null; }
     const g = this.v.sys.game; if (g.audio && g.audio.heli) g.audio.heli(0, 0);
   }
 }

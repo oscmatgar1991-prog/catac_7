@@ -248,7 +248,7 @@ export class ZeppelinTank {
     const sc = this.v.sys.scene;
     sc.remove(this.curtain, this.ring, this.stGroup);
     this.v.body.remove(this.tank);
-    if (this.hud) this.hud.hide();
+    if (this.hud) { this.hud.destroy(); this.hud = null; }
     const g = this.v.sys.game; if (g.audio && g.audio.zepWater) g.audio.zepWater(0);
   }
 }

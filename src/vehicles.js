@@ -877,6 +877,7 @@ export class Vehicles {
     // bajada: el héroe salta desde el asiento hasta el punto libre (el control vuelve al terminar el salto, ~0.35 s)
     const from = p.pos.clone();
     this.driving = null;
+    if (v.tank && v.tank.hud) v.tank.hud.hide(); // el panel de la cisterna solo se ve al conducir
     p.driving = null; p.scripted = !force; p.vy = 0; p.grounded = false; p.support = null; p.vx = p.vz = 0;
     p.facing = v.yaw;
     this.dismount = force ? null : { from, to: new THREE.Vector3(spot.x, spot.y + 0.05, spot.z), t: 0, dur: v.T.kind === 'ship' ? 0.2 : 0.38 };

@@ -22,6 +22,7 @@ import { FX } from './fx.js';
 import { Game } from './game.js';
 import { ui, selectOrder } from './ui.js';
 import { Audio3D as audio } from './audio.js';
+import { hideAllTankHuds } from './tankhud.js';
 import { clamp, damp } from './utils.js';
 import { LEVELS } from './levels.js';
 import { WorldSelect } from './worldselect.js';
@@ -169,6 +170,7 @@ function showHero(i, burst = true) {
 /* ---------- modos ---------- */
 function enterTitle() {
   mode = 'title';
+  hideAllTankHuds();
   audio.setTrack('menu');
   worldSel.close();
   document.body.style.cursor = '';
@@ -231,6 +233,7 @@ if (URLQ.get('intro') !== '0') intro.showGate(); // ?intro=0 la omite
 window.__ws = worldSel; // acceso para pruebas
 function enterMissions() {
   mode = 'worlds';
+  hideAllTankHuds();
   audio.setTrack('menu');
   input.enabled = false;
   ui.hud(false);
