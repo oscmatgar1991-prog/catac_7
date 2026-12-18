@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { terrainH } from './terrain.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cachedGLB, onEvict } from './glb.js';
 import { modelUrl } from './scale.js';
@@ -749,6 +750,14 @@ export function placeFruitSpots(levelId, world, CFG, avoid = [], n = FRUITS_PER_
       if (out.every((o) => Math.hypot(o.x - c.x, o.z - c.z) >= sep)) out.push(c);
     }
     if (out.length >= n) break;
+  }
+  // mundos con pocos puntos candidatos (Roca, Apocalia…): se completa con sitios del suelo accesibles al azar (misma semilla, mismos filtros)
+  if (out.length < n) {
+    const okAt = (x, y, z) => !(Math.hypot(x - T.x, z - T.z) < 6 || Math.hypot(x - S.x, z - S.z) < (S.r || 8) + 3 || (world.noSpawn && world.noSpawn(x, z)) || y < (world.waterY ?? -99) - 0.2 || avoid.some((a) => Math.hypot(a.x - x, a.z - z) < 2.5) || out.some((o) => Math.hypot(o.x - x, o.z - z) < 9) || !free(x, y, z) || (reach && !reach.isReachable(x, y, z)));
+    for (let i = 0; i < 6000 && out.length < n; i++) {
+      const x = (rnd() * 2 - 1) * 100, z = (rnd() * 2 - 1) * 100, y = terrainH(x, z);
+      if (okAt(x, y, z)) out.push({ x, y, z });
+    }
   }
   return out.map((c) => ({ x: c.x, y: c.y + 0.9, z: c.z, kind: 'cone' }));
 }
