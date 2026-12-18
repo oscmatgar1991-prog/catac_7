@@ -251,15 +251,29 @@ export const ui = {
       const c = document.createElement('button');
       c.dataset.idx = String(i);
       c.type = 'button';
-      c.className = 'hs-card' + (h.locked ? ' locked' : '');
+      c.className = 'hs-card';
+      c.dataset.hid = h.id;
       c.style.setProperty('--cel', th.c);
       c.style.setProperty('--cel2', th.c2);
       c.style.setProperty('--i', pos);
-      c.innerHTML = `<span class="hs-in"><span class="hs-art"><img src="${HERO_ART(h.id)}" alt="${h.name}" loading="lazy" decoding="async" /></span><span class="hs-shine"></span><span class="hs-num">${String(pos + 1).padStart(2, '0')}</span>${h.leader ? '<span class="hs-crown">👑</span>' : ''}<span class="hs-plate"><b>${h.name}</b><i>${el.icon} ${el.name}</i></span>${h.locked ? '<span class="hs-lock">🔒</span>' : ''}</span><span class="hs-rec">★ RECOMENDADO</span>`;
-      c.addEventListener('click', () => { if (!h.locked) onPick(i); });
+      c.innerHTML = `<span class="hs-in"><span class="hs-art"><img src="${HERO_ART(h.id)}" alt="${h.name}" loading="lazy" decoding="async" /></span><span class="hs-shine"></span><span class="hs-num">${String(pos + 1).padStart(2, '0')}</span>${h.leader ? '<span class="hs-crown">👑</span>' : ''}<span class="hs-plate"><b>${h.name}</b><i>${el.icon} ${el.name}</i></span><span class="hs-lock" hidden></span></span><span class="hs-rec">★ RECOMENDADO</span>`;
+      c.addEventListener('click', () => { if (!Save.heroUnlocked(h.id)) { c.classList.remove('nope'); void c.offsetWidth; c.classList.add('nope'); return; } onPick(i); });
       box.appendChild(c);
     });
-    $('hs-count').textContent = String(HEROES.filter((h) => !h.locked).length);
+    this.refreshHeroLocks();
+  },
+  // Voya sale en la selección desde el principio, pero bloqueada hasta rescatarla en Apocalia
+  refreshHeroLocks() {
+    let n = 0;
+    for (const c of $('hero-cards').children) {
+      const lock = !Save.heroUnlocked(c.dataset.hid);
+      c.classList.toggle('locked', lock);
+      const l = c.querySelector('.hs-lock');
+      if (l) { l.hidden = !lock; l.innerHTML = lock ? '<span>🔒</span><small>Se rescata en Apocalia</small>' : ''; }
+      c.title = lock ? 'Bloqueada: rescátala en Apocalia (mundo 9)' : '';
+      if (!lock) n++;
+    }
+    $('hs-count').textContent = String(n);
   },
   // ATRIBUTOS de la ficha, todos sacados de los datos del juego (no hay valores inventados):
   //  · Velocidad, Salto y Natación: stats de heroes.js · Poder: mayor daño de un golpe entre sus habilidades
@@ -328,6 +342,7 @@ export const ui = {
     const box = $('tm-roster');
     box.innerHTML = '';
     HEROES.forEach((h) => {
+      if (!Save.heroUnlocked(h.id)) return; // Voya no puede entrar en el equipo hasta rescatarla
       const el = ELEMENTS[h.element];
       const c = document.createElement('div');
       c.className = 'tm-card';
@@ -677,7 +692,7 @@ export const ui = {
   markRecommended(mission) {
     [...$('hero-cards').children].forEach((c) => {
       const h = HEROES[Number(c.dataset.idx)];
-      c.classList.toggle('rec', !!mission && (RECOMMENDED[mission.id] || []).includes(h.id));
+      c.classList.toggle('rec', !!mission && Save.heroUnlocked(h.id) && (RECOMMENDED[mission.id] || []).includes(h.id));
     });
     $('sel-mission').textContent = mission ? `${mission.icon} ${mission.name}` : '';
   },
@@ -1019,9 +1034,9 @@ export const ui = {
       ? `<div class="rw-card"><div class="rw-ic">${d.reward.icon}</div><div><div class="rw-k">🎁 NUEVA RECOMPENSA</div><b>${d.reward.name}</b><p>${d.reward.func}</p><small>No sustituye a tu poder: es una habilidad adicional (teclas 1, 2, 3…)</small></div></div>`
       : '';
     if (d.prize) $('end-reward').innerHTML += `<div class="rw-card prize" style="--pc:${d.prize.color}"><div class="rw-ic">${d.prize.icon}</div><div><div class="rw-k">🏆 PREMIO DESBLOQUEADO</div><b>${d.prize.name}</b><p>${d.prize.desc}</p><small>${d.prize.how} Lo encuentras en 🎒 Mochila → Premios.</small></div></div>`;
-    $('end-unlock').innerHTML = d.unlockedNext && d.nextLevel
+    $('end-unlock').innerHTML = (d.unlockedNext && d.nextLevel
       ? `<div class="un-card">🔓 <b>¡NUEVO NIVEL DESBLOQUEADO!</b><span>${d.nextLevel.icon} ${d.nextLevel.name}</span></div>`
-      : '';
+      : '') + (d.newHero ? `<div class="un-card">🦁 <b>¡HAS RESCATADO A VOYA!</b><span>Ya puedes elegirla en la selección de héroes</span></div>` : '');
     $('end-badges').innerHTML = (d.newBadges || []).map((b) => `<span class="badge new">${b.icon} ${b.name}</span>`).join('');
     $('end-learn').innerHTML = d.learned.length ? d.learned.slice(0, 8).map((t) => `<li>${t}</li>`).join('') : '<li>Lee los carteles y presta atención a los consejos durante la misión.</li>';
     const nb = $('btn-next');

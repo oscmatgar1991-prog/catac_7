@@ -207,7 +207,7 @@ export class WorldSelect {
 
   /* ---------------- mundos flotantes alrededor de la plataforma ---------------- */
   // Los mundos se reparten en círculo alrededor de APOCALIA, que está siempre en el centro y destaca sobre los demás
-  buildPortals(levels, isUnlocked) {
+  buildPortals(levels, isUnlocked, isDone = () => false) {
     for (const p of this.portals) { this.ring.remove(p.g); p.label.remove(); }
     if (!this.ring) {
       this.ring = new THREE.Group(); this.scene.add(this.ring);
@@ -243,7 +243,9 @@ export class WorldSelect {
       // cinta con el nombre (HTML, nítida) del color oficial del mundo
       const label = document.createElement('div');
       label.className = 'ws-label' + (locked ? ' locked' : '') + (center ? ' center' : '');
-      label.innerHTML = `<span class="wl-n">${locked ? '🔒' : L.icon} ${center ? 'MUNDO CENTRAL' : 'MUNDO ' + L.n}</span><span class="wl-name">${L.name}</span>`;
+      const done = !locked && isDone(L.n);
+      label.classList.toggle('done', done);
+      label.innerHTML = `<span class="wl-n">${locked ? '🔒' : done ? '✅' : L.icon} ${center ? 'MUNDO CENTRAL' : 'MUNDO ' + L.n}</span><span class="wl-name">${L.name}</span><span class="wl-st">${locked ? 'BLOQUEADO' : done ? 'COMPLETADO' : 'DISPONIBLE'}</span>`;
       label.style.setProperty('--wc', L.color);
       labels.appendChild(label);
       this.portals.push({ i, L, g: isl.g, isl, base, ang, center, pu, label, locked, col: isl.col, ph: Math.random() * TAU, h: 0, s: 1, dim: 0 });
@@ -258,9 +260,9 @@ export class WorldSelect {
   }
 
   /* ---------------- apertura / cierre ---------------- */
-  open({ levels, isUnlocked, stars, rewardOf, bestOf, onEnter, startIndex = 0 }) {
-    this.levels = levels; this.isUnlocked = isUnlocked; this.stars = stars; this.rewardOf = rewardOf; this.bestOf = bestOf; this.onEnter = onEnter;
-    this.buildPortals(levels, isUnlocked);
+  open({ levels, isUnlocked, isDone = () => false, stars, rewardOf, bestOf, onEnter, startIndex = 0 }) {
+    this.levels = levels; this.isUnlocked = isUnlocked; this.isDone = isDone; this.stars = stars; this.rewardOf = rewardOf; this.bestOf = bestOf; this.onEnter = onEnter;
+    this.buildPortals(levels, isUnlocked, isDone);
     this.root = document.getElementById('missions');
     this.info = document.getElementById('ws-info');
     this.enterBtn = document.getElementById('ws-enter');
@@ -368,7 +370,7 @@ export class WorldSelect {
     info.innerHTML = gallery + `<div class="wi-kicker">${L.icon} ${String(L.kicker).split(' · ')[0]}</div><div class="wi-name">${L.name}</div><div class="wi-place">${L.place}</div>
       <p class="wi-desc">${L.desc}</p>
       <div class="wi-meta"><span>Dificultad ${'🔥'.repeat(Math.ceil((L.d ?? L.n) / 2))}</span><span>${[0, 1, 2].map((k) => (k < st ? '⭐' : '☆')).join('')}</span>${rw ? `<span>Premio: ${rw.icon} ${rw.name}</span>` : ''}<span>Ideal: ${this.bestOf(L)}</span></div>
-      ${p.locked ? `<div class="wi-lock">🔒 Completa el mundo anterior para abrir este</div>` : ''}`;
+      ${p.locked ? `<div class="wi-lock">🔒 Completa ${this.levels[i - 1] ? 'primero ' + this.levels[i - 1].name : 'el mundo anterior'} para abrir este</div>` : this.isDone(L.n) ? `<div class="wi-lock ok">✅ Mundo completado · puedes rejugarlo</div>` : `<div class="wi-lock ok">▶ Disponible</div>`}`;
     {
       const main = info.querySelector('.wi-main'), cap = info.querySelector('.wi-cap'), ths = [...info.querySelectorAll('.wi-th')];
       let cur = 0;

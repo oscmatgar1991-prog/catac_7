@@ -1632,3 +1632,16 @@ html.touch .bag { max-height: calc(100vh - 90px); }
 html.touch .prize-list { max-height: 55vh; }
 @media (max-width: 480px) { .pz { grid-template-columns: 40px 1fr; } .pz-st { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; } .pz-ic svg { width: 38px; height: 38px; } }
 html.touch .prem-hud { bottom: auto; top: 172px; font-size: 12px; padding: 4px 12px; }
+
+/* ---------- progresión obligatoria: estados de mundo y Voya bloqueada ---------- */
+.ws-label .wl-st { display: block; margin-top: 2px; font: 700 9.5px 'Orbitron', sans-serif; letter-spacing: 2px; color: #ffd24a; text-align: center; }
+.ws-label.locked .wl-st { color: #8a94a6; }
+.ws-label.done .wl-st { color: #6af0a8; }
+.wi-lock.ok { color: #6af0a8; }
+.hs-card.locked { filter: grayscale(.55) brightness(.8); }
+.hs-lock { flex-direction: column; gap: 4px; background: rgba(0,0,0,.38); text-align: center; }
+.hs-lock[hidden] { display: none; }
+.hs-lock span { font-size: 28px; }
+.hs-lock small { font: 700 11px/1.15 var(--f-label, inherit); letter-spacing: .5px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.65); color: #ffd28a; max-width: 90%; }
+.hs-card.nope { animation: nope .35s; }
+@keyframes nope { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }

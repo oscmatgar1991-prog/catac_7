@@ -251,6 +251,7 @@ function enterMissions() {
   worldSel.open({
     levels: LEVELS,
     isUnlocked: (n) => Save.isUnlocked(n),
+    isDone: (n) => Save.completed >= n,
     stars: (id) => Save.stars(id),
     rewardOf: (l) => prizeShow(l) || ITEMS[l.reward] || null,
     bestOf: (l) => l.best.map((e) => ELEMENTS[e].icon).join(' '),
@@ -263,8 +264,8 @@ async function pickMission(i) {
   if (loading) return;
   audio.init();
   audio.click();
+  if (!LEVELS[i] || !Save.isUnlocked(LEVELS[i].n)) return; // mundo bloqueado: no se puede entrar
   currentLevel = LEVELS[i];
-  if (!Save.isUnlocked(currentLevel.n)) return;
   await loadLevel(currentLevel, 2400);
   enterSelect();
 }
@@ -272,8 +273,8 @@ async function startNextLevel() {
   if (loading) return;
   const idx = LEVELS.findIndex((l) => l.id === currentLevel.id);
   if (idx < 0 || idx >= LEVELS.length - 1) return;
+  if (!Save.isUnlocked(LEVELS[idx + 1].n)) return;
   currentLevel = LEVELS[idx + 1];
-  if (!Save.isUnlocked(currentLevel.n)) return;
   ui.showOverlay('inventory', false);
   await loadLevel(currentLevel, 3200);
   ui.showScreen(null);
@@ -290,8 +291,10 @@ function enterSelect() {
   game.state = 'idle';
   world.reset();
   ui.showScreen('select');
+  ui.refreshHeroLocks();
   ui.markRecommended(currentLevel);
-  const saved = Math.max(0, HEROES.findIndex((h) => h.id === (curHero ? curHero.id : Save.hero)));
+  let saved = Math.max(0, HEROES.findIndex((h) => h.id === (curHero ? curHero.id : Save.hero)));
+  if (!Save.heroUnlocked(HEROES[saved].id)) saved = Math.max(0, HEROES.findIndex((h) => Save.heroUnlocked(h.id)));
   showHero(saved, true);
 }
 /* ---------- jefe de zona: selección de héroes y formación del equipo ---------- */
@@ -310,7 +313,7 @@ function enterTeam() {
   ui.buildTeamScreen({ name: lv.bossName, icon: BOSS_ICON[lv.boss], sub: lv.bossTitle }, toggleTeamHero);
   formation.attach(scene, SHOW.x, SHOW.z);
   // equipo inicial: el héroe con el que exploraste + los últimos elegidos
-  teamIds = [game.hero.id, ...Save.team.filter((id) => id !== game.hero.id)].slice(0, TEAM.size);
+  teamIds = [game.hero.id, ...Save.team.filter((id) => id !== game.hero.id && Save.heroUnlocked(id))].slice(0, TEAM.size);
   ui.showScreen('team');
   ui.fade(false);
   refreshTeam();
@@ -331,8 +334,9 @@ function toggleTeamHero(id) {
 // Equipo recomendado: primero los héroes cuyo elemento es el ideal para el nivel, luego el resto
 function recommendTeam() {
   if (mode !== 'team' || teamBusy) return;
-  const best = HEROES.filter((h) => currentLevel.best.includes(h.element)).map((h) => h.id);
-  const rest = HEROES.map((h) => h.id).filter((id) => !best.includes(id));
+  const open = HEROES.filter((h) => Save.heroUnlocked(h.id));
+  const best = open.filter((h) => currentLevel.best.includes(h.element)).map((h) => h.id);
+  const rest = open.map((h) => h.id).filter((id) => !best.includes(id));
   teamIds = [...best, ...rest].slice(0, TEAM.size);
   audio.click();
   refreshTeam();
@@ -770,7 +774,7 @@ function bindUi() {
   $('btn-menu2').onclick = () => enterTitle();
 
   // ← → recorren a los héroes en el orden de la galería
-  const stepHero = (d) => { const o = selectOrder(), k = o.indexOf(selected); showHero(o[(k + d + o.length) % o.length]); };
+  const stepHero = (d) => { const o = selectOrder().filter((i) => Save.heroUnlocked(HEROES[i].id)), k = o.indexOf(selected); showHero(o[(k + d + o.length) % o.length]); };
   input.on('selectPrev', () => mode === 'select' && stepHero(-1));
   input.on('selectNext', () => mode === 'select' && stepHero(1));
   input.on('confirm', () => mode === 'select' && beginMission());

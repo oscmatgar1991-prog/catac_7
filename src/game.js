@@ -2730,7 +2730,7 @@ export class Game {
     ui.showResults({
       level: this.mission, success: this.success, rescued: d, total, people: this.stats.people, animals: this.stats.animals,
       score: this.score, eco: this.stats.eco, time: this.t, stars, egg, failReason: this.failReason, learned, heroName: this.hero.name,
-      reward: res.newReward ? ITEMS[res.reward] : null, prize: res.newPrize ? prizeOf(res.prize) : null, unlockedNext: res.unlockedNext, nextLevel: LEVELS[idx + 1] || null, newBadges: res.newBadges,
+      reward: res.newReward ? ITEMS[res.reward] : null, prize: res.newPrize ? prizeOf(res.prize) : null, newHero: res.newHero || null, unlockedNext: res.unlockedNext, nextLevel: LEVELS[idx + 1] || null, newBadges: res.newBadges,
       hasNext: this.success && idx < LEVELS.length - 1, teamLost: !!this.teamLost,
     });
     this.player.celebrate = false;

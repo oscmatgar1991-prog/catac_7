@@ -1,8 +1,8 @@
 import { LEVELS, WORLD_ORDER, OLD_WORLD_ORDER } from './levels.js';
 import { PRIZE_OF_WORLD } from './premios_data.js';
 
-// Desbloqueo temporal de todos los mundos para pruebas y desarrollo (la progresión se guarda igual)
-export const UNLOCK_ALL = true;
+// Progresión obligatoria Camp Fire → … → Apocalia. Poner UNLOCK_ALL a true solo para pruebas (la progresión se guarda igual)
+export const UNLOCK_ALL = false;
 
 const KEY = 'gs_save_v2';
 
@@ -11,6 +11,7 @@ const DEFAULT = () => ({
   completed: 0, // niveles completados en orden (0..9)
   stars: {}, // estrellas por nivel
   items: [], // ids de herramientas obtenidas (en orden de desbloqueo)
+  voya: false, // Voya se desbloquea al rescatarla en Apocalia (permanente)
   prizes: [], // premios de los mundos conseguidos (ver premios.js)
   order: 2, // 2 = orden actual de la campaña (WORLD_ORDER); sin él, la partida es del orden antiguo
   hero: 'jago',
@@ -50,9 +51,11 @@ function migrateOrder() {
     data.completed = n;
     data.prizes = [];
     for (const id of done) if (PRIZE_OF_WORLD[id] && !data.prizes.includes(PRIZE_OF_WORLD[id])) data.prizes.push(PRIZE_OF_WORLD[id]);
+    if (done.has('extreme')) data.voya = true;
     data.order = 2;
     persist();
   }
+  if (data.completed >= WORLD_ORDER.length) data.voya = true;
   if (!Array.isArray(data.prizes)) data.prizes = [];
 }
 function persist() {
@@ -75,6 +78,8 @@ export const Save = {
   // PRUEBAS: todos los mundos abiertos (UNLOCK_ALL). Para volver a la progresión normal, ponerlo a false.
   isUnlocked(n) { return UNLOCK_ALL || n <= 1 || data.completed >= n - 1; },
   hasItem(id) { return data.items.includes(id); },
+  // Voya empieza bloqueada: se rescata en Apocalia. Los demás héroes están disponibles desde el principio.
+  heroUnlocked(id) { return id !== 'voya' || UNLOCK_ALL || !!data.voya; },
   hasPrize(id) { return data.prizes.includes(id); },
   get prizes() { return data.prizes; },
   get items() { return data.items; },
@@ -115,6 +120,7 @@ export const Save = {
         data.completed = level.n;
         res.unlockedNext = level.n < LEVELS.length;
       }
+      if (level.id === 'extreme' && !data.voya) { data.voya = true; res.newHero = 'voya'; }
       if (res.prize && !data.prizes.includes(res.prize)) { data.prizes.push(res.prize); res.newPrize = true; }
       if (level.reward && !data.items.includes(level.reward)) {
         data.items.push(level.reward);
@@ -139,6 +145,7 @@ export const Save = {
     data.completed = LEVELS.length;
     data.items = LEVELS.map((l) => l.reward).filter(Boolean);
     data.prizes = Object.values(PRIZE_OF_WORLD);
+    data.voya = true;
     persist();
   },
 };
