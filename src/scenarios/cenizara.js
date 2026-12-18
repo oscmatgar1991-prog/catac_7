@@ -852,6 +852,7 @@ export function build(K, { scene }) {
     for (const [x, z, h, ry] of [[-100, -64, 14, 0.6], [101, -44, 15, 2.4], [-101, -2, 11, 4.2]]) {
       const p = spot(x, z, 0.7 * h, 0.7 * h, { pad: 1.5, road: 6 });
       if (!p) continue;
+      if (x === 101) continue; // la casa del borde este (101, -44) se retiró a petición: quedaba cortada contra la montaña
       let g = G(p[0], p[1]);
       for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; g = Math.min(g, G(p[0] + Math.cos(a) * 0.8 * h, p[1] + Math.sin(a) * 0.8 * h)); } // el punto más bajo de su borde: así no queda ningún lado al aire
       // (el peñasco de lava se retiró a petición: en su sitio, una casa de CASA_MUNDO_LAVA.glb apoyada en el punto más bajo de su borde)
