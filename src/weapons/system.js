@@ -380,6 +380,8 @@ export class WeaponSystem {
     this.comboHero = id;
     return this.comboStep;
   }
+  // qué golpe tocaría ahora (0, 1, 2) SIN avanzar el combo: sirve para saber su coste de energía antes de lanzarlo
+  peekStep(id) { return this.comboHero === id && this.comboStep >= 0 && this.comboStep < 2 && this.t - this.lastEnd < 0.8 ? this.comboStep + 1 : 0; }
   endAttack() { this.lastEnd = this.t; }
   get(model, heroId) { return this.inst.get(model) || this.attach(model, heroId); }
   // Al cambiar de mundo: quita las armas colgadas de los héroes (sus modelos continúan; si no, se apilaba una por mundo)
