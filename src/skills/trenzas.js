@@ -43,9 +43,13 @@ let _pelo = null, _banda = null;
 function texturas() {
   if (_pelo) return;
   const lienzo = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  const a = lienzo(128, 64), g = a.getContext('2d');
-  g.fillStyle = '#e9e6f4'; g.fillRect(0, 0, 128, 64);
-  for (let i = 0; i < 150; i++) { g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.9)' : 'rgba(170,166,200,0.55)'; g.lineWidth = rnd(0.6, 1.8); const y = rnd(0, 64), x = rnd(-20, 128); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 12, y + rnd(-2, 2), x + 24, y + rnd(-2, 2), x + rnd(30, 50), y + rnd(-4, 4)); g.stroke(); }
+  const a = lienzo(256, 128), g = a.getContext('2d');
+  g.fillStyle = '#e9e6f4'; g.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 380; i++) { g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.9)' : 'rgba(150,146,188,0.6)'; g.lineWidth = rnd(0.8, 2.4); const y = rnd(0, 128), x = rnd(-40, 256); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 24, y + rnd(-4, 4), x + 48, y + rnd(-4, 4), x + rnd(60, 100), y + rnd(-8, 8)); g.stroke(); }
+  // surco oscuro entre mechones (en el borde de cada mechón, v = 0 y 1): marca dónde se separa un mechón del siguiente
+  const surco = g.createLinearGradient(0, 0, 0, 128);
+  surco.addColorStop(0, 'rgba(70,66,110,0.55)'); surco.addColorStop(0.14, 'rgba(70,66,110,0)'); surco.addColorStop(0.86, 'rgba(70,66,110,0)'); surco.addColorStop(1, 'rgba(70,66,110,0.55)');
+  g.fillStyle = surco; g.fillRect(0, 0, 256, 128);
   const b = lienzo(128, 4), h = b.getContext('2d');
   h.fillStyle = '#000'; h.fillRect(0, 0, 128, 4);
   const gr = h.createLinearGradient(0, 0, 128, 0);
@@ -53,12 +57,12 @@ function texturas() {
   h.fillStyle = gr; h.fillRect(0, 0, 128, 4);
   _pelo = new THREE.CanvasTexture(a); _banda = new THREE.CanvasTexture(b);
   for (const t of [_pelo, _banda]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
-  _pelo.colorSpace = THREE.SRGBColorSpace;
+  _pelo.colorSpace = THREE.SRGBColorSpace; _pelo.anisotropy = 4;
 }
 
 /* ---------- una TRENZA VIVA: tres mechones entrelazados + aro azul metálico + borla en la punta ---------- */
 export class Trenza {
-  constructor(scene, { grosor = 0.05, n = LITE ? 26 : 38, radial = LITE ? 5 : 6 } = {}) {
+  constructor(scene, { grosor = 0.05, n = LITE ? 38 : 56, radial = LITE ? 6 : 8 } = {}) {
     texturas();
     this.scene = scene; this.n = n; this.radial = radial; this.grosor = grosor;
     this.pts = Array.from({ length: n }, () => new THREE.Vector3());
@@ -77,7 +81,7 @@ export class Trenza {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    this.mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: _pelo, roughness: 0.72, metalness: 0.05, emissive: BLUE, emissiveMap: _banda, emissiveIntensity: 1.6 });
+    this.mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: _pelo, bumpMap: _pelo, bumpScale: 1.2, roughness: 0.72, metalness: 0.05, emissive: BLUE, emissiveMap: _banda, emissiveIntensity: 1.6 });
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false; this.mesh.castShadow = false;
     // aro (el mismo lenguaje que sus aros: banda azul luminosa entre dos cercos de bronce) y borla
@@ -135,11 +139,11 @@ export class Trenza {
       for (let s = 0; s < 3; s++) {
         const ph = arco / (this.grosor * 1.55) + (s * TAU) / 3 + this.fase;
         const abre = Math.min(1, i / 2);
-        C.copy(pts[i]).addScaledVector(S, Math.sin(ph) * g * 0.8 * abre).addScaledVector(U, Math.sin(ph * 2) * g * 0.36 * abre);
+        C.copy(pts[i]).addScaledVector(S, Math.sin(ph) * g * 0.92 * abre).addScaledVector(U, Math.sin(ph * 2) * g * 0.42 * abre);
         for (let j = 0; j <= radial; j++) {
           const a = (j / radial) * TAU, k = (s * n * (radial + 1) + i * (radial + 1) + j) * 3;
           const nx = S.x * Math.cos(a) + U.x * Math.sin(a), ny = S.y * Math.cos(a) + U.y * Math.sin(a), nz = S.z * Math.cos(a) + U.z * Math.sin(a);
-          pos[k] = C.x + nx * g * 0.66; pos[k + 1] = C.y + ny * g * 0.66; pos[k + 2] = C.z + nz * g * 0.66;
+          pos[k] = C.x + nx * g * 0.6; pos[k + 1] = C.y + ny * g * 0.6; pos[k + 2] = C.z + nz * g * 0.6;
           nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz;
         }
       }

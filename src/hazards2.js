@@ -173,6 +173,7 @@ export class SandstormHazard {
   update(dt, t) {
     const { ctx } = this;
     const { player, world, chase, fx } = ctx;
+    if (ctx.audio && ctx.audio.bed) ctx.audio.bed('sand', Math.max(0, Math.min(1, this.whiteout || 0)) * 0.9); // viento de arena según la cerrazón de la tormenta
     const hz = ctx.hz || 1;
     // oleadas de arena: la visibilidad cae y vuelve
     const wave = Math.pow((Math.sin(t * 0.13 + 0.6) + 1) / 2, 2.2) * (0.6 + 0.25 * hz);

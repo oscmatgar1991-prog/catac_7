@@ -115,6 +115,7 @@ export class RockslideHazard {
     const i = this.rocks.indexOf(b);
     if (i >= 0) this.rocks.splice(i, 1);
     this.removeRock(b);
+    this.ctx.audio.ev('rock', 'break'); // la roca se estrella y se parte
     for (let q = 0; q < 6; q++) this.ctx.fx.ember(b.x, b.y, b.z, 1.2);
     for (let q = 0; q < 10; q++) { this.ctx.fx.rock(b.x, b.y, b.z); if (q % 3 === 0) this.ctx.fx.dustPuff(b.x, b.y, b.z, 1.8); }
   }
@@ -136,7 +137,7 @@ export class RockslideHazard {
         pick.add(Math.floor(Math.random() * this.lanes.length));
         this.active = { ...w, end: w.t + w.dur, lanes: [...pick] };
         ui.alert(w.int > 0.85 ? '⛰️ ¡GRAN DESPRENDIMIENTO! ¡Aléjate de las laderas!' : '⛰️ ¡DESPRENDIMIENTO DE ROCAS! ¡No te quedes en los canales!', 5000);
-        audio.rumble();
+        audio.ev('rock', 'warn'); // desprendimiento: crujido y retumbar de la ladera
         audio.alert();
         if (idx === 0) ctx.tip('start');
         if (idx === 1) ctx.tip('listen');
@@ -165,6 +166,7 @@ export class RockslideHazard {
     this.shake = damp(this.shake, intensity, 5, dt);
     if (intensity > 0.05) {
       chase.shake(0.18 * intensity);
+      audio.bed('rock', intensity); // avalancha: rodar de rocas mientras dura el desprendimiento
       if (Math.random() < dt * 3) audio.noiseBurst(0.6, 110, 0.22, 'lowpass');
     }
     ui.setOverlay('dust', this.shake * 0.35);

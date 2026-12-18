@@ -692,7 +692,17 @@ class SeasonsSkill extends Skill {
   tickSpring(dt, k) {
     const s = this.s, at = this.at, fx = this.g.fx, gy = (x, z) => this.p.floorY(x, z, at.y + 1);
     const fade = k > 0.85 ? 1 - (k - 0.85) / 0.15 : 1;
-    if (this.sw) this.sw.update(dt, fade * Math.min(1, k * 6), Math.min(1, k * 5));
+    // EL ESCUDO ACOMPAÑA A KYRA: el centro (y con él la muralla, la cúpula, el remolino y la zona de protección) sigue a la zorra
+    // al caminar, correr, saltar o girar. El aspecto no cambia; solo deja de quedarse clavado donde se activó.
+    const pp = this.p.pos;
+    at.x = pp.x; at.z = pp.z; at.y = this.p.floorY(pp.x, pp.z, pp.y + 0.5);
+    const gp = this.ward.group.position;
+    gp.copy(at);
+    if (!this._fit || Math.hypot(at.x - this._fit.x, at.z - this._fit.z) > 0.6) { // el suelo rosa se adapta al terreno nuevo
+      this.ward.fitGround((x, z) => this.p.floorY(x, z, at.y + 1.5));
+      this._fit = { x: at.x, z: at.z };
+    }
+    if (this.sw) { this.sw.moveTo(at.x, at.z); this.sw.update(dt, fade * Math.min(1, k * 6), Math.min(1, k * 5)); }
     this.ward.update(dt, { fade, groundY: gy });
     this.pose.dy = 0; // de pie, apoyada en el suelo
     // la barrera: dentro, enraizados y daño (mecánica original); empujados hacia fuera; proyectiles desviados

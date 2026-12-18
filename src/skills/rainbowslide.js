@@ -203,7 +203,7 @@ export class RainbowSlideSkill extends Skill {
     const p = this.p.pos, g = this.g, gy = this.p.floorY(p.x, p.z, p.y + 0.5);
     RAINBOW.forEach((c, i) => this.vfx.ring(p.x, gy + 0.06, p.z, { r0: 0.2, r1: 1.2 + i * 0.25, dur: 0.45 + i * 0.03, color: c, opacity: 0.75 }));
     for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; g.fx.sparkle(p.x + Math.cos(a) * 0.5, gy + 0.15, p.z + Math.sin(a) * 0.5, RAINBOW[i % 7], 0.9); }
-    this.sfx('shimmer'); this.sfx('chime'); audio.whoosh && audio.whoosh();
+    audio.ev('slide', 'start'); // arranque: destello ascendente y campanillas
     ui.alert('🌈 Tobogán Arcoíris', 900);
     this.pushPoint(true);
     this.setBones((B, dt, t, fx) => this.boardPose(B, dt, t, fx));
@@ -220,7 +220,7 @@ export class RainbowSlideSkill extends Skill {
       this.g.fx.sparkle(B.position.x + f.x * u + (Math.random() - 0.5) * 0.3, B.position.y + 0.05 + Math.random() * 0.15, B.position.z + f.z * u + (Math.random() - 0.5) * 0.3, RAINBOW[i % 7], 1.1);
     }
     this.vfx.ring(B.position.x, B.position.y + 0.04, B.position.z, { r0: 0.2, r1: 1.3, dur: 0.4, color: 0xffffff, opacity: 0.55 });
-    this.sfx('shimmer');
+    audio.ev('slide', 'end'); // la tabla se disuelve: soplo que se apaga y campanillas que bajan
     // baja de la tabla con un saltito (solo si está en el suelo; en el aire sigue su caída)
     if (p.grounded && !p.fly && !p.swimming) { p.vy = 3.4; p.grounded = false; p.support = null; }
   }
@@ -291,7 +291,7 @@ export class RainbowSlideSkill extends Skill {
       for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; g.fx.sparkle(q.x + Math.cos(a) * 0.4, q.y + 0.2 + c.h, q.z + Math.sin(a) * 0.4, RAINBOW[i % 7], 1.6); }
       for (let i = 0; i < 5; i++) g.fx.iceShard(q.x, q.y + 0.2 + c.h, q.z, 0.7);
       this.vfx.ring(q.x, q.y + 0.08 + c.h, q.z, { r0: 0.3, r1: 1.6, dur: 0.35, color: RAINBOW[(Math.random() * 7) | 0], opacity: 0.7 });
-      this.sfx('flap'); this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 3);
+      audio.ev('slide', 'sparkle'); this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 3);
     }
   }
   // un paso del deslizamiento; w = intensidad de la postura (0 normal … 1 surfeando)
@@ -312,6 +312,12 @@ export class RainbowSlideSkill extends Skill {
     pose.rz += this.bank * k + Math.sin(this.t * 5.3) * 0.025 * k * spK; // se inclina hacia el giro y corrige el equilibrio
     pose.rx += 0.1 * k * (0.5 + 0.5 * spK);                       // cuerpo adelantado con la velocidad
     pose.dy += this.dy * k;
+    // SONIDO DE SURF: un rumor de aire continuo que sube de tono y volumen con la velocidad, destellos ocasionales y un trazo al girar fuerte
+    audio.bed('surf', k * (0.25 + 0.75 * spK) * (p.grounded ? 1 : 0.55), 0.8 + 0.7 * spK);
+    this.sndT = (this.sndT || 0) - dt;
+    if (this.sndT <= 0 && k > 0.6) { this.sndT = 0.5 + Math.random() * 0.5; audio.ev('slide', 'sparkle'); }
+    if (Math.abs(this.yawRate) > 2.2 && k > 0.6 && !(this.carveT > 0)) { this.carveT = 0.7; audio.ev('slide', 'carve'); }
+    if (this.carveT > 0) this.carveT -= dt;
     // OLAS: crecen por delante; sobre el suelo, Kyra sube y baja con la superficie (sus patas siempre encima)
     this.growWaves();
     this.waveLaunch();
@@ -332,7 +338,7 @@ export class RainbowSlideSkill extends Skill {
       this.landT = 0.22;
       const q = p.pos; for (let i = 0; i < 10; i++) this.g.fx.sparkle(q.x + (Math.random() - 0.5), q.y + 0.1, q.z + (Math.random() - 0.5), RAINBOW[i % 7], 0.9);
       this.vfx.ring(q.x, q.y + 0.06, q.z, { r0: 0.2, r1: 1.1, dur: 0.3, color: 0xffffff, opacity: 0.5 });
-      this.sfx('land');
+      audio.ev('slide', 'carve');
     }
     this.wasAir = air;
     if (this.landT > 0) { this.landT -= dt; pose.sy *= 1 - 0.07 * Math.sin((1 - this.landT / 0.22) * Math.PI); }

@@ -127,7 +127,12 @@ class Base {
     this.said.add(id);
     if (this.ctx.ui && this.ctx.ui.banner) this.ctx.ui.banner('find', title, sub);
   }
-  snd(name) { const a = this.ctx.audio; if (a && a[name]) { try { a[name](); } catch (e) { /* sin audio */ } } }
+  // sonido del evento: cada tipo tiene su identidad (tag) en audio.js (EV); si no existe, usa el genérico
+  snd(name) { const a = this.ctx.audio; if (!a) return; try { if (a.ev) a.ev(this.tag || '', name); else if (a[name]) a[name](); } catch (e) { /* sin audio */ } }
+  // capa continua del evento (olas, bola de nieve...): nivel 0..1 en cada fotograma; baja sola al terminar
+  bed(name, lvl) { const a = this.ctx.audio; if (a && a.bed) a.bed(name, lvl); }
+  // 0..1 según la cercanía al héroe (1 = encima, 0 = a 'far' metros o más)
+  near(x, z, far = 45) { const P = this.P; return clamp(1 - Math.hypot(P.x - x, P.z - z) / far, 0, 1); }
   ground(x, z) { return terrainH(x, z); }
   get P() { return this.ctx.player.pos; }
   air() { return this.P.y - this.ground(this.P.x, this.P.z); } // altura sobre el suelo (para saltar los obstáculos)
@@ -281,7 +286,7 @@ class Tormenta {
         m.rotation.y = Math.atan2(cam.x - m.position.x, cam.z - m.position.z); this.group.add(m); this.sky.push({ m, t: 0 });
         this.flash(m.position.x, m.position.y, m.position.z, 0.6);
         if (this.k > 0.6) screenFlash('#cfe4ff', 0.18 * this.k, 260);
-        if (ctx.audio && ctx.audio.noiseBurst && Math.random() < 0.7) ctx.audio.noiseBurst(1.1, 130, 0.14 * this.k, 'lowpass');
+        if (ctx.audio && ctx.audio.ev && this.k > 0.25 && Math.random() < 0.6) ctx.audio.ev('', 'thunder'); // trueno lejano tras el relámpago
       }
     }
     for (let i = this.sky.length - 1; i >= 0; i--) { const b = this.sky[i]; b.t += dt; b.m.visible = b.t < 0.07 || (b.t > 0.12 && b.t < 0.28); if (b.t > 0.3) { drop(b.m); this.sky.splice(i, 1); } }
@@ -303,6 +308,7 @@ const NIVELES = {
   blanco: { ancho: 3.2, tinte: 0xffffff, pct: 0.3, core: 0xffffff, halo: 0xdfe8ff, ring: 0xffffff, flash: '#ffffff', peak: 0.85, w: 0.26, ramas: 10, shake: 0.5, nombre: '⚪ ¡RAYO BLANCO!', luz: 2.4 },
 };
 class RayoPerseguidor extends Base {
+  get tag() { return 'rayo'; }
   constructor(ctx) { super(ctx, { first: [16, 24], gap: [24, 38] }); }
   launch() {
     const p = this.prog;
@@ -473,6 +479,7 @@ function mkNucleo(h, r) {
   return g;
 }
 class LlamasVolcanicas extends Base {
+  get tag() { return 'llama'; }
   constructor(ctx) {
     super(ctx, { first: [14, 22], gap: [20, 32] });
     this.luz = new THREE.PointLight(0xff7a20, 0, 16, 1.6); this.group.add(this.luz); // una sola luz para todo el evento
@@ -605,6 +612,7 @@ function geoLava() {
   return (LAVA_GEO = geo);
 }
 class FlujoLava extends Base {
+  get tag() { return 'flujo'; }
   constructor(ctx) {
     super(ctx, { first: [30, 42], gap: [34, 50] });
     this.light = new THREE.PointLight(0xff6a1a, 0, 22, 1.5); this.group.add(this.light);
@@ -789,6 +797,7 @@ class Tentaculo {
       n.b.rotation.z = Math.cos(t * 1.9 - n.i * 0.6 + n.f) * 0.09 * (0.4 + k);
     }
     const reach = clamp(this.dist, 3, 10), hx = this.x + Math.sin(this.yaw) * reach, hz = this.z + Math.cos(this.yaw) * reach;
+    if (t > 2.0 && !this.swung) { this.swung = true; this.ev.snd('swing'); } // se echa atrás: aire desplazado, distinto del golpe
     if (t > 1.9 && !this.mark && !this.hit) { this.mark = mkRing(0x5ad8ff, 2); this.ev.group.add(this.mark); }
     if (this.mark) { this.mark.position.set(hx, Math.max(this.ev.ground(hx, hz), this.wy) + 0.12, hz); this.mark.userData.setOp(0.5 + 0.5 * Math.sin(t * 14)); }
     if (t > 3.1 && !this.hit) {
@@ -796,20 +805,21 @@ class Tentaculo {
       if (this.mark) { freeObj(this.mark); this.mark = null; }
       const y = Math.max(this.ev.ground(hx, hz), this.wy);
       for (let i = 0; i < 12; i++) { fx.splash(hx + rnd(-1.6, 1.6), y + 0.1, hz + rnd(-1.6, 1.6), 6, 1.5); fx.spray(hx + rnd(-1, 1), y + 0.4, hz + rnd(-1, 1), rnd(-4, 4), rnd(3, 6), rnd(-4, 4), 1); }
-      this.ev.ctx.chase.shake(0.4); this.ev.snd('wave');
+      this.ev.ctx.chase.shake(0.4); this.ev.snd('slam'); // golpe del tentáculo: profundo y contundente
       if (this.ev.air() < 1.2 && this.ev.strikeAt(hx, hz, 2.2, 3, '🐙 ¡Golpe de tentáculo!', 'Aléjate de la marca o usa el escudo') === 'hit') this.ev.push(hx - this.x, hz - this.z, 7);
     }
     // espuma y salpicaduras en la línea de flotación
     this.foam.scale.setScalar(rise * (1 + 0.08 * Math.sin(t * 5))); this.foam.userData.setOp(0.8 * rise);
     if (rise > 0.05 && Math.random() < 0.6) fx.splash(this.x + rnd(-1.5, 1.5), this.wy + 0.1, this.z + rnd(-1.5, 1.5), 4, 0.9);
     for (const q of this.side) if (rise > 0.05 && Math.random() < 0.3) fx.splash(q.x + rnd(-1, 1), this.wy + 0.1, q.z + rnd(-1, 1), 4, 0.7);
-    if (this.out >= 0 && !this.sunk) { this.sunk = true; this.burst(0.7); }
+    if (this.out >= 0 && !this.sunk) { this.sunk = true; this.burst(0.7); this.ev.snd('sink'); }
     return !(this.out >= 1.2);
   }
   dispose() { for (const o of [this.g, this.foam, this.mark]) if (o) freeObj(o); this.mark = null; this.ok = false; }
 }
 
 class PequenasOlas extends Base {
+  get tag() { return 'olas'; }
   constructor(ctx) { super(ctx, { first: [14, 22], gap: [18, 30] }); }
   launch() {
     const p = this.prog, H = this.hdg, P = this.P;
@@ -857,10 +867,11 @@ class PequenasOlas extends Base {
       for (let q = 0; q < 3; q++) { const o = rnd(-w.w / 2, w.w / 2); ctx.fx.spray(w.x - w.dirz * o, gy + 0.9 * rise, w.z + w.dirx * o, w.dirx * 1.5, rnd(1.5, 3.2) * rise, w.dirz * 1.5, 0.8); }
       if (Math.random() < 0.5) { const o = rnd(-w.w / 2, w.w / 2); ctx.fx.mist(w.x - w.dirz * o - w.dirx * 1.2, gy + 0.3, w.z + w.dirx * o - w.dirz * 1.2, 0xe8f8ff, 0.7); }
       w.m.scale.y = Math.max(0.02, rise) * (1 + 0.06 * Math.sin(w.dist * 3.1));
+      this.bed('wave', this.near(w.x, w.z, 40) * (0.4 + 0.6 * rise)); // el rugido de la ola crece al acercarse y se aleja con ella
       // alcance: distancia a la línea de la ola y dentro de su anchura; saltar la ola la salva; el escudo la desvía
       const rx = P.x - w.x, rz = P.z - w.z, along = rx * w.dirx + rz * w.dirz, lat = Math.abs(-rx * w.dirz + rz * w.dirx);
       if (!w.hit && Math.abs(along) < 0.9 && lat < w.w / 2 && this.air() < 0.95) {
-        w.hit = true;
+        w.hit = true; this.snd('hit');
         if (ctx.game.shielded) ctx.game.shieldBlock({ x: w.x, z: w.z });
         else { this.push(w.dirx, w.dirz, w.helpful ? 9 : 6.5); if (!w.helpful) ctx.game.hurtHero(3, { from: { x: w.x, z: w.z }, label: '🌊 ¡Te empuja una ola!', sub: 'Salta la ola o usa el escudo' }); ctx.fx.dustPuff(P.x, P.y + 0.4, P.z, 1.2); }
       }
@@ -898,6 +909,7 @@ function mkTumble(size) {
   return g;
 }
 class PlantasRodadoras extends Base {
+  get tag() { return 'plantas'; }
   constructor(ctx) { super(ctx, { first: [10, 16], gap: [14, 24] }); }
   launch() {
     const p = this.prog, H = this.hdg, P = this.P, side = Math.random() < 0.5 ? 1 : -1;
@@ -962,6 +974,7 @@ function mkLog() {
   return g;
 }
 class CaidaTroncos extends Base {
+  get tag() { return 'troncos'; }
   constructor(ctx) { super(ctx, { first: [12, 18], gap: [16, 26] }); }
   launch() {
     const p = this.prog, P = this.P, H = this.hdg;
@@ -1041,6 +1054,7 @@ function mkBomba() {
   return g;
 }
 class BolaNieve extends Base {
+  get tag() { return 'bola'; }
   constructor(ctx) { super(ctx, { first: [30, 45], gap: [55, 80] }); }
   launch() {
     const P = this.P, ball = mkBomba();
@@ -1079,6 +1093,7 @@ class BolaNieve extends Base {
     if (Math.random() < 0.6) ctx.fx.iceShard(e.x + e.dirz * rnd(-sc, sc), gy + 0.5, e.z - e.dirx * rnd(-sc, sc), 1.2);
     if (Math.random() < 0.35) ctx.fx.dustPuff(e.x - e.dirx * sc, gy + 0.4, e.z - e.dirz * sc, 1.8);
     ctx.chase.shake(Math.min(0.06, 0.5 / (1 + Math.hypot(P.x - e.x, P.z - e.z))));
+    this.bed('snow', this.near(e.x, e.z, 50)); // rodar con peso: se oye venir por detrás
     if (!e.hit && e.ph === 'chase' && Math.hypot(P.x - e.x, P.z - e.z) < e.R + 0.6 && this.air() < e.R * 1.2) {
       e.hit = true; e.ph = 'pass'; e.t = 0;
       if (ctx.game.shielded) ctx.game.shieldBlock({ x: e.x, z: e.z });
@@ -1097,6 +1112,7 @@ class BolaNieve extends Base {
 /* ---------------------------------------------------------------------- */
 const CRACK_GEO = (() => { const g = new THREE.BoxGeometry(1, 0.06, 1); g.userData.shared = true; return g; })();
 class GrietaSismica extends Base {
+  get tag() { return 'grieta'; }
   constructor(ctx) { super(ctx, { first: [18, 28], gap: [32, 48] }); }
   launch() {
     const P = this.P, H = this.hdg, sx = P.x - H.x * 17, sz = P.z - H.z * 17;
@@ -1118,10 +1134,12 @@ class GrietaSismica extends Base {
         this.group.add(m); e.small.push(m);
       }
       ctx.chase.shake(0.03 + 0.02 * Math.sin(e.t * 25));
+      this.bed('quake', 0.35 + 0.4 * (e.t / 2.4)); // el suelo retumba cada vez más antes de abrirse
       if (e.t > 2.4) { e.ph = 'run'; e.t = 0; this.snd('crack'); }
       return false;
     }
     if (e.ph === 'run') {
+      this.bed('quake', 0.4 + 0.6 * this.near(e.hx, e.hz, 40));
       // la cabeza de la grieta avanza hacia el héroe girando poco a poco; deja la grieta abierta tras de sí
       const tx = P.x - e.hx, tz = P.z - e.hz, l = Math.hypot(tx, tz) || 1, turn = Math.min(1, dt * 0.9);
       e.dx += (tx / l - e.dx) * turn; e.dz += (tz / l - e.dz) * turn; const n = Math.hypot(e.dx, e.dz) || 1; e.dx /= n; e.dz /= n;
@@ -1179,6 +1197,7 @@ class GrietaSismica extends Base {
 const ICICLE_GEO = (() => { const g = new THREE.ConeGeometry(0.16, 1, 8); g.rotateX(Math.PI); g.translate(0, 0.5, 0); g.userData.shared = true; return g; })();
 const ICICLE_MAT = new THREE.MeshStandardMaterial({ color: 0xcfeeff, roughness: 0.1, emissive: 0x3a6a90, emissiveIntensity: 0.4 }); ICICLE_MAT.userData.shared = true;
 class Carambanos extends Base {
+  get tag() { return 'carambano'; }
   constructor(ctx) { super(ctx, { first: [10, 16], gap: [13, 22] }); }
   launch() {
     const p = this.prog, P = this.P, H = this.hdg, v = pick(['lluvia', 'linea', 'cerco']);
@@ -1235,7 +1254,7 @@ class Carambanos extends Base {
   }
   land(l) {
     const ctx = this.ctx; l.ph = 'broken'; l.t = 0; l.mesh.position.y = l.gy;
-    ctx.chase.shake(0.1); this.snd('crack');
+    ctx.chase.shake(0.1); this.snd('shatter');
     for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; ctx.fx.iceShard(l.x + Math.cos(a) * rnd(0.1, 0.9), l.gy + rnd(0.2, 0.9), l.z + Math.sin(a) * rnd(0.1, 0.9), rnd(0.8, 1.6)); }
     for (let i = 0; i < 7; i++) ctx.fx.mist(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 0xf2faff, 1.4);
     if (this.air() < 1.8) this.strikeAt(l.x, l.z, 1.2, 8, '🧊 ¡Te cae un carámbano!', 'Sal del círculo azul o usa el escudo');
@@ -1252,6 +1271,7 @@ function juntos(list) {
 /* ---------------------------------------------------------------------- */
 const florTune = (m) => { m.roughness = 0.85; if (m.map) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.3; } };
 class FlorDepredadora extends Base {
+  get tag() { return 'flor'; }
   constructor(ctx) { super(ctx, { first: [20, 30], gap: [28, 40] }); }
   launch() {
     const P = this.P, H = this.hdg;
@@ -1335,6 +1355,7 @@ function sueloApocalia(b, x, z) {
   return !(v && v(x, z)) && !b.inSafe(x, z) && Math.abs(b.ground(x, z) - b.ground(b.P.x, b.P.z)) < 7;
 }
 class CometaFuego extends Base {
+  get tag() { return 'cometa'; }
   constructor(ctx) {
     super(ctx, { first: [28, 42], gap: [60, 95] });
     this.light = new THREE.PointLight(0xff7a20, 0, 80, 1.3); this.group.add(this.light);   // siempre presente: no recompila sombreadores
@@ -1411,6 +1432,7 @@ class CometaFuego extends Base {
 }
 
 class LlamasApocalipsis extends Base {
+  get tag() { return 'llamasA'; }
   constructor(ctx) {
     super(ctx, { first: [12, 18], gap: [26, 42] });
     this.lights = [0, 1].map(() => { const l = new THREE.PointLight(0xff5a18, 0, 26, 1.4); this.group.add(l); return l; });
@@ -1492,6 +1514,7 @@ function setaMat(base) {
   return { m, u };
 }
 class SetasExplosivas extends Base {
+  get tag() { return 'seta'; }
   constructor(ctx) { super(ctx, { first: [0, 0], gap: [0, 0] }); }
   reset() { for (const s of this.setas || []) { freeObj(s.g); freeObj(s.ring); freeObj(s.onda); freeObj(s.flash); } this.setas = null; this.evs = []; this.t = 0; this.said = new Set(); }
   dispose() { this.reset(); this.ctx.scene.remove(this.group); }

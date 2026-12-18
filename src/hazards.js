@@ -415,7 +415,7 @@ class QuakeHazard {
         this.active = { ...q, end: q.t + q.dur };
         this.quakeIndex = this.quakes.indexOf(q);
         ui.alert(q.int > 0.9 ? '🏚️ ¡RÉPLICA FUERTE! ¡Protégete!' : '🏚️ ¡TERREMOTO! ¡Agáchate y protégete!', 5000);
-        audio.rumble();
+        audio.ev('grieta', 'rumble');
         audio.alert();
         if (this.quakeIndex === 0) ctx.tip('start');
         if (this.quakeIndex === 1) ctx.tip('dropcover');
@@ -741,7 +741,12 @@ export class FloodHazard {
     this.fogatas = list ? new Fogatas(ctx.scene, list, { mobile: !!(ctx.world && ctx.world.mobile) }) : null;
   }
   reset() {}
-  update(dt) { if (this.fogatas) this.fogatas.update(dt, this.ctx.player.pos, this.ctx.camera.position, this.ctx.fx); }
+  update(dt) {
+    if (this.fogatas) this.fogatas.update(dt, this.ctx.player.pos, this.ctx.camera.position, this.ctx.fx);
+    // AMBIENTE DEL TSUNAMI: mar vivo de fondo (oleaje que sube y baja despacio). Las olas y los tentáculos suman encima su propio sonido.
+    const a = this.ctx.audio;
+    if (a && a.bed) { this.swT = (this.swT || 0) + dt; a.bed('sea', 0.55 + 0.25 * Math.sin(this.swT * 0.45) + 0.1 * Math.sin(this.swT * 1.3), 0.85 + 0.1 * Math.sin(this.swT * 0.45)); }
+  }
   dispose() { if (this.fogatas) this.fogatas.dispose(); }
   urgentAt() { return false; }
   gauge() { return null; }

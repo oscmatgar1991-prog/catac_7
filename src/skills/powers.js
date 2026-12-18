@@ -10,6 +10,7 @@ import { auroraShield, frostArea } from './magicfx.js';
 import { MirageWard, TsunamiWave, WaterVortex, FoamPool, WaterShield, MagmaGeyser, ObsidianSpikes, CrystalDebris } from './fx4.js';
 import { envSpeedMul } from './config.js';
 import { crackDecal } from './powers3.js';
+import { GroundSwirl } from './swirl.js';
 import { addExtra } from './animesp.js';
 import { CLONE_ROLES, openSelect, closeSelect, tickSelect, cycleSelect, keySelect, canConfirm, confirmSelect, tickJobs, disposeJobs, copyPower } from './fenecclones.js';
 
@@ -282,15 +283,43 @@ export class BlackLavaSkill extends Skill {
 /* ====================================================================== */
 /*  LINCE — UMBRA (eclipse solar)                                          */
 /* ====================================================================== */
+/* Remolino de suelo (como el Maelstrom) bajo Dona en Umbra, Penumbra y Luna de Sangre. Nace al activar el poder, sigue a Dona,
+   se funde con el efecto principal (crece en la carga, se mantiene mientras dura y se desvanece en la recuperación) y se
+   retira al terminar o al cancelarse. Cada poder tiene su propia paleta y sentido de giro. Es solo visual. */
+function conRemolino(sk, stages, o) {
+  const first = stages[0], last = stages.length - 1;
+  stages.forEach((st, i) => {
+    const en = st.enter, tk = st.tick;
+    st.enter = function () {
+      if (i === 0 && !this.sw) {
+        this.sw = new GroundSwirl(this.g.scene, this.p.pos.x, this.p.pos.z, { r: o.r, colors: o.colors, flow: o.flow, spin: o.spin, arms: o.arms || 4, shape: 'dot', n: o.n || 90, rise: o.rise || 0.6, strength: o.strength || 0.9, hf: (x, z) => this.gy(x, z) });
+        this.swA = 0;
+      }
+      if (en) en.call(this);
+    };
+    st.tick = function (dt, k) {
+      if (tk) tk.call(this, dt, k);
+      const sw = this.sw; if (!sw) return;
+      const fin = i === last ? 1 - k : 1;                      // la última etapa lo desvanece
+      const gr = o.grow ? o.grow(this, i, k) : 1;
+      this.swA += (fin * (o.alpha ? o.alpha(this, i, k) : 1) - this.swA) * Math.min(1, dt * 7);
+      sw.moveTo(this.p.pos.x, this.p.pos.z);
+      sw.update(dt, clamp(this.swA, 0, 1), clamp(gr, 0.15, 1));
+    };
+  });
+  return stages;
+}
+function quitaRemolino(sk) { if (sk.sw) { sk.sw.dispose(); sk.sw = null; } }
+
 export class UmbraSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose;
-    return [
+    return conRemolino(this, [
       { name: 'oscurecer', dur: d.prep, enter: this.enterDark, tick: this.tickDark },
       { name: 'energia-oscura', dur: d.exec, enter: this.enterBurst, tick: this.tickBurst },
       { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); }, tick: (dt, k) => { pose.dy = lerp(0.5, 0, k); pose.rx = lerp(-0.2, 0, k); } },
-    ];
+    ], { r: d.radius * 0.8, colors: [0x07040e, 0x5a2290, 0xffc84a], flow: -1, spin: -1, arms: 3, n: 90, grow: (s, i, k) => (i === 0 ? 0.3 + 0.5 * k : 0.8 + 0.2 * Math.sin(s.t * 3)), alpha: (s, i, k) => (i === 0 ? k : 1) });
   }
   enterDark() {
     const d = this.def, total = d.prep + d.exec + d.recover + 0.6;
@@ -304,7 +333,7 @@ export class UmbraSkill extends Skill {
     this.shield = followShield(this, { color: 0x3a1a00, rim: 0xffc84a, band: 0xffd070, band2: 0xff8a20, op: 0.42 });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
-  cleanup() { if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
+  cleanup() { quitaRemolino(this); if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
   tickDark(dt, k) {
     const pose = this.pose;
     pose.rx = -0.25 * k; pose.dy = 0.5 * ease(k); // se eleva un poco, mirando al cielo
@@ -360,7 +389,7 @@ export class PenumbraSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose;
-    return [
+    return conRemolino(this, [
       { name: 'invocar', dur: d.prep, enter: this.enterCall, tick: (dt, k) => {
         pose.rx = -0.3 * k; pose.sy = 1 + 0.05 * k;
         this.sphere.mesh.scale.setScalar(0.2 + d.radius * back(k));
@@ -374,7 +403,7 @@ export class PenumbraSkill extends Skill {
         this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.3 * k));
         this.sphere.mat.uniforms.uOp.value = 0.6 * (1 - k);
       }, exit: () => this.amb.end() },
-    ];
+    ], { r: d.radius * 1.15, colors: [0x0e1640, 0x6a84ff, 0xeef3ff], flow: 1, spin: 1, arms: 5, n: 80, rise: 0.5, grow: (s, i, k) => (i === 0 ? 0.3 + 0.7 * ease(k) : 1), alpha: (s, i, k) => (i === 0 ? k : 0.9) });
   }
   enterCall() {
     const d = this.def, total = d.prep + d.exec + d.recover + 0.4;
@@ -389,7 +418,7 @@ export class PenumbraSkill extends Skill {
     this.shield = followShield(this, { color: 0x101a40, rim: 0xd8e4ff, band: 0xe8eeff, band2: 0x8aa0ff, op: 0.4 });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
-  cleanup() { if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
+  cleanup() { quitaRemolino(this); if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
   moonShade(k) {
     this.shade.position.x = lerp(-8, 0, ease(k));
     this.shade.material.opacity = 0.55 * Math.min(1, k * 2);
@@ -431,13 +460,13 @@ export class BloodMoonSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose;
-    return [
+    return conRemolino(this, [
       { name: 'luna-roja', dur: d.prep, enter: this.enterMoon, tick: this.tickCharge },
       // CARGADA: se queda en el suelo con la energía contenida hasta que el jugador vuelve a pulsar el botón
       { name: 'contener', dur: 1e9, enter: this.enterHold, tick: this.tickHold },
       { name: 'onda-carmesi', dur: d.exec, enter: this.enterWave, tick: this.tickWave },
       { name: 'recuperacion', dur: d.recover, enter: () => { this.amb.end(); this.amb2.end(); this.moon.end(); }, tick: (dt, k) => { this.throwK = 1 - ease(k); this.chargeK = 0; pose.rx = lerp(0.12, 0, k); pose.sy = lerp(0.96, 1, k); } },
-    ];
+    ], { r: d.radius * 0.75, colors: [0x2a0004, 0xc0121c, 0xff7a5a], flow: -1, spin: -1, arms: 4, n: 110, rise: 0.8, strength: 1.0, grow: (s, i, k) => (i === 0 ? 0.3 + 0.4 * k : i === 1 ? 0.7 + 0.1 * Math.sin(s.t * 5) : i === 2 ? 0.8 + 0.2 * k : 1), alpha: (s, i, k) => (i === 0 ? k : 1) });
   }
   get canRecast() { return this.stageName === 'contener'; }
   recast() {
@@ -446,7 +475,7 @@ export class BloodMoonSkill extends Skill {
     if (this.g.armButton) this.g.armButton(this.key); // el poder y su recarga cuentan desde el lanzamiento
     return true;
   }
-  cleanup() { if (this.moon && this.moon.end) this.moon.end(); if (this.amb) { this.amb.end(); this.amb2.end(); } }
+  cleanup() { quitaRemolino(this); if (this.moon && this.moon.end) this.moon.end(); if (this.amb) { this.amb.end(); this.amb2.end(); } }
   enterMoon() {
     const d = this.def;
     this.amb = this.v2.ambience({ color: '#ff1a10', alpha: 0.45, blend: 'multiply', exposure: 0.85, dur: 1e6, fin: d.prep * 0.8, fout: 1.2 });
