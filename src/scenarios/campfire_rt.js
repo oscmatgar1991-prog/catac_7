@@ -132,7 +132,8 @@ function eggMaterial(src, cfg) {
 export class CampFireRuntime {
   constructor(game, cfg, levelId) {
     this.g = game;
-    this.cfg = cfg;
+    // de momento solo se recoge el HUEVO: sin Blobs (frutas) ni lugares secretos (llaves), y sin su contador en pantalla
+    this.cfg = { ...cfg, collectibles: cfg.collectibles.filter((c) => c.kind !== 'cone'), secrets: [] };
     this.levelId = levelId;
     this.throneMats = [];
     this.solids = [];
@@ -360,7 +361,7 @@ export class CampFireRuntime {
       el.className = 'panel cf-hud';
       (document.getElementById('hud') || document.body).appendChild(el);
     }
-    el.style.display = '';
+    el.style.display = 'none';   // contador de Blobs / lugares secretos desactivado
     this.el = el;
     this.refresh();
   }

@@ -1413,7 +1413,9 @@ export class Game {
     const b = this.boss, playing = this.state === 'playing' && !this.ended, on = !!b && playing;
     const p = this.player, ch = this.chase;
     let orc = null;
-    if (playing && !on) { // un orco que persigue al héroe cerca
+    // subido a un árbol o plataforma (≥1,5 m sobre el suelo) no se trama el escenario por un orco: el tronco se "borraba" a puntos
+    const elevated = p.pos.y - terrainH(p.pos.x, p.pos.z) > 1.5;
+    if (playing && !on && !elevated) { // un orco que persigue al héroe cerca
       let bd = 18;
       for (const o of this.combat.orcs) { if (o.dead || !o.aggro) continue; const d = Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z); if (d < bd) { bd = d; orc = o; } }
     }
