@@ -1097,3 +1097,35 @@ export const ui = {
     if (msg) $('li-msg').textContent = msg;
   },
 };
+
+/* Ajuste proporcional de la columna superior central: si entre el panel del héroe y el minimapa no cabe, se reduce el
+   bloque entero (nunca se solapa). Se recalcula al cambiar el tamaño de la ventana o el contenido de los paneles. */
+function fitHudCenter() {
+  const c = document.getElementById('hud-center'), top = c && c.querySelector('.hud-top');
+  const reset = () => { document.documentElement.style.removeProperty('--hud-bottom'); if (c) { c.style.removeProperty('--hk'); c.style.removeProperty('left'); c.style.removeProperty('top'); } };
+  if (!c || !top || !c.offsetWidth) return reset();
+  const hero = document.getElementById('hud-hero'), map = document.querySelector('.minimap-wrap');
+  const W = window.innerWidth, H = window.innerHeight, w = top.offsetWidth;
+  const hr = hero && hero.offsetWidth ? hero.getBoundingClientRect() : null, mr = map && map.offsetWidth ? map.getBoundingClientRect() : null;
+  const hl = hr ? hr.right : 0, ml = mr ? mr.left : W, M = 14;
+  let k = 1, cx = W / 2, y = 16;
+  const half = Math.min(W / 2 - hl, ml - W / 2) - M;            // centrada en pantalla
+  if (half * 2 >= w) { /* cabe: tamaño completo, centrada */ }
+  else {
+    const free = ml - hl - 2 * M;                                  // entre el panel del héroe y el minimapa
+    if (free / w >= 0.8 || H < 600) { k = free / w; cx = (hl + ml) / 2; }   // se desplaza al hueco y se reduce un poco
+    else {                                                         // pantalla estrecha y alta: la columna baja bajo el panel del héroe
+      y = (hr ? hr.bottom : 16) + 10;
+      const free2 = ml - M - 2 * M; k = free2 / w; cx = M + free2 / 2 + M / 2;
+    }
+  }
+  k = Math.max(0.55, Math.min(1, k));
+  c.style.setProperty('--hk', k.toFixed(3)); c.style.left = `${Math.round(cx)}px`; c.style.top = `${Math.round(y)}px`;
+  document.documentElement.style.setProperty('--hud-bottom', `${Math.round(c.getBoundingClientRect().bottom)}px`);   // los avisos de evento salen justo debajo de la columna
+}
+function initHudFit() {
+  fitHudCenter();
+  window.addEventListener('resize', fitHudCenter);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(fitHudCenter); for (const q of ['#hud-hero', '.hud-top', '.minimap-wrap', '#skillbar', '#hud-center']) { const e = document.querySelector(q); if (e) ro.observe(e); } }
+}
+if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initHudFit); else initHudFit(); }

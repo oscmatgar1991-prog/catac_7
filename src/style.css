@@ -288,7 +288,7 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 7
 .power-btn .fg { fill: none; stroke: var(--el); stroke-linecap: round; stroke-dasharray: 119.4; stroke-dashoffset: 0; transition: stroke .2s, stroke-dashoffset .55s cubic-bezier(.2,.8,.2,1), opacity .3s .25s; }
 .power-btn span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 18px; }
 .power-btn.ready { filter: drop-shadow(0 0 8px var(--el)); }
-.hud-power-name { position: absolute; left: 22px; top: 96px; font-size: 13px; color: #d5e4f4; text-shadow: 0 2px 6px #000; }
+.hud-power-name { position: absolute; left: 22px; top: 108px; font-size: 13px; color: #d5e4f4; text-shadow: 0 2px 6px #000; }
 .hud-top { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 8px 24px; }
 .mission-title { font-size: 11px; letter-spacing: 3px; color: var(--muted); font-weight: 600; }
 .mission-count { font-size: 34px; font-weight: 700; line-height: 1; }
@@ -1534,7 +1534,7 @@ body:has(#touch.driving) .weaponchip { display: none; }
 .hud-top .obj.done { background: rgba(80,220,140,.18); border-color: rgba(110,240,160,.65); }
 .hud-top .obj.done .mission-count { color: #8dffb8; }
 .hud-top .obj.done .obj-bar b { background: linear-gradient(90deg,#6df0a4,#3fd17f); }
-@media (max-width: 1400px) { .hud-top { gap: 8px; padding: 4px 10px; } .hud-top .obj { padding: 2px 8px 3px 5px; gap: 5px; } .hud-top .obj-ico { font-size: 18px; } .hud-top .obj .mission-count { font-size: 18px; } .hud-top .obj-name { font-size: 8px; letter-spacing: 1px; } .hud-top .obj-txt { min-width: 44px; } }
+@media (max-width: 0px) { .hud-top { gap: 8px; padding: 4px 10px; } .hud-top .obj { padding: 2px 8px 3px 5px; gap: 5px; } .hud-top .obj-ico { font-size: 18px; } .hud-top .obj .mission-count { font-size: 18px; } .hud-top .obj-name { font-size: 8px; letter-spacing: 1px; } .hud-top .obj-txt { min-width: 44px; } }
 
 /* ---- objetivos: iconos Lucide (ISC) en insignias de color ---- */
 .hud-top { gap: 12px; padding: 8px 18px; }
@@ -1549,5 +1549,46 @@ body:has(#touch.driving) .weaponchip { display: none; }
 .hud-top .ic-ok { width: 22px; height: 22px; stroke-width: 3.4; color: #8dffb8; }
 .hud-top .ic-sm { width: 13px; height: 13px; vertical-align: -2px; }
 .hud-top .obj.done .obj-ico { background: linear-gradient(160deg,#6df0a4,#2fb86c); }
-@media (max-width: 1400px) { .hud-top .obj-ico { width: 26px; height: 26px; } .hud-top .obj .ic { width: 15px; height: 15px; } .hud-top .obj .mission-count { font-size: 19px; } .hud-top .ic-ok { width: 14px; height: 14px; } .hud-top .obj { padding: 3px 9px 4px 4px; gap: 6px; } }
-@media (max-width: 1400px) { .hud-top { gap: 6px; padding: 4px 8px; } .hud-top .obj-ico { width: 24px; height: 24px; } .hud-top .obj-txt { min-width: 34px; } .hud-top .obj { padding: 2px 7px 3px 3px; gap: 5px; } .hud-top .obj-name { font-size: 7.5px; letter-spacing: .8px; } .hud-top .obj .mission-count { font-size: 17px; } .hud-top .mission-time { font-size: 17px; } .hud-top .mission-title { font-size: 8px; } }
+@media (max-width: 0px) { .hud-top .obj-ico { width: 26px; height: 26px; } .hud-top .obj .ic { width: 15px; height: 15px; } .hud-top .obj .mission-count { font-size: 19px; } .hud-top .ic-ok { width: 14px; height: 14px; } .hud-top .obj { padding: 3px 9px 4px 4px; gap: 6px; } }
+@media (max-width: 0px) { .hud-top { gap: 6px; padding: 4px 8px; } .hud-top .obj-ico { width: 24px; height: 24px; } .hud-top .obj-txt { min-width: 34px; } .hud-top .obj { padding: 2px 7px 3px 3px; gap: 5px; } .hud-top .obj-name { font-size: 7.5px; letter-spacing: .8px; } .hud-top .obj .mission-count { font-size: 17px; } .hud-top .mission-time { font-size: 17px; } .hud-top .mission-title { font-size: 8px; } }
+
+/* ======================================================================
+   DISTRIBUCIÓN DEL HUD SUPERIOR CENTRAL (sistema de layout)
+   #hud-center agrupa en columna: fila 1 = objetivos + tiempo, fila 2 = habilidades, fila 3 = contador de Blobs.
+   Cada fila ocupa su propio sitio (gap real de 14 px), así nunca se pisan. Si el espacio entre el panel del
+   héroe y el minimapa no basta, ui.js reduce TODO el bloque proporcionalmente (variable --hk) en vez de solaparlo.
+   En móvil vertical se mantiene la disposición propia de ese modo (display: contents).
+   ====================================================================== */
+.hud-center { display: contents; }
+@media not ((orientation: portrait) and (max-width: 720px)) {
+  .hud-center { display: flex; flex-direction: column; align-items: center; gap: 14px; position: absolute; left: 50%; top: 16px; transform: translateX(-50%) scale(var(--hk, 1)); transform-origin: top center; pointer-events: none; z-index: 4; }
+  .hud-center > .hud-top, .hud-center > .skillbar, .hud-center > .cf-hud { position: relative; left: auto; top: auto; right: auto; transform: none; margin: 0; }
+  .hud-center > .skillbar { flex-direction: row; pointer-events: auto; }
+  .hud-center > .cf-hud { margin-top: -4px; }
+  /* los avisos de evento van por debajo de la columna superior y más discretos: no tapan al héroe ni los peligros */
+  .alert { top: calc(var(--hud-bottom, 220px) + 16px); }
+  .banner { top: calc(var(--hud-bottom, 220px) + 76px); }
+  .banner .b1 { font-size: 34px; }
+  .banner .b2 { font-size: 16px; }
+  /* el chip del arma equipada ya no se corta contra el botón de la mochila; el consejo no invade el panel de puntos */
+  .tip { width: min(640px, max(300px, calc(100vw - 480px))); }
+}
+@media not ((orientation: portrait) and (max-width: 720px)) { .hud-center { gap: calc(14px / var(--hk, 1)); } }
+@media (min-width: 701px) and (min-height: 561px) { .weaponchip { right: 92px; bottom: 138px; } }
+/* móvil vertical: las tarjetas de objetivos se compactan para caber en el ancho de la pantalla */
+@media (orientation: portrait) and (max-width: 720px) {
+  .hud-top { gap: 4px; padding: 3px 6px; }
+  .hud-top .obj { padding: 2px 6px 3px 3px; gap: 4px; border-radius: 10px; }
+  .hud-top .obj-ico { width: 22px; height: 22px; }
+  .hud-top .obj .ic { width: 13px; height: 13px; }
+  .hud-top .obj-txt { min-width: 28px; }
+  .hud-top .obj-name { font-size: 6.5px; letter-spacing: .6px; }
+  .hud-top .obj .mission-count { font-size: 15px; }
+  .hud-top .obj .mission-count span { font-size: 10px; }
+  .hud-top .ic-ok { width: 12px; height: 12px; }
+  .hud-top .sep { height: 22px; }
+  .hud-top .mission-title { display: none; }
+  .hud-top .mission-time { font-size: 15px; }
+}
+@media (orientation: portrait) and (max-width: 720px) { .hud-top { top: 112px; } .cf-hud { top: 160px; } }
+@media (orientation: portrait) and (max-width: 720px) { .tip { top: 198px; } }

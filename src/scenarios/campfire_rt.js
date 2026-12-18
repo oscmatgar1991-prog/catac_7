@@ -361,7 +361,7 @@ export class CampFireRuntime {
       el = document.createElement('div');
       el.id = 'cf-hud';
       el.className = 'panel cf-hud';
-      (document.getElementById('hud') || document.body).appendChild(el);
+      (document.getElementById('hud-center') || document.getElementById('hud') || document.body).appendChild(el);
     }
     el.style.display = '';
     this.el = el;
