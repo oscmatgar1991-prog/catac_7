@@ -46,6 +46,7 @@ export class LongRig {
     const h = body.worldToLocal(B.head_end.getWorldPosition(new THREE.Vector3()));
     this.s = r.distanceTo(h) / this.pos(B.root, _A).distanceTo(this.pos(B.head_end, _B));
     this.o = r.clone().addScaledVector(this.pos(B.root, _A), -this.s);
+    this.kEsc = Math.max(0.8, (boss.S && boss.S.height ? boss.S.height : 5.4) / 5.4); // las alturas de vuelo (m) crecen con el tamaño del jefe
     this.cola = COLA_MAX.filter((n) => B[n]);           // eslabones de cola presentes
     this.serp = !PATAS.every((p) => B[p.a] && B[p.b] && B[p.c]); // sin patas: dragón serpiente (cuerpo enroscado)
     this.patas = PATAS.filter((p) => B[p.a] && B[p.b] && B[p.c]).map((p) => {
@@ -202,7 +203,7 @@ export class LongRig {
     const gy = b.groundY(b.pos.x, b.pos.z);
     const pk = b.punch > 0 ? b.punch * b.punch : 0;
     const flota = V.fly * Math.sin(this.t * 2.1) * 0.22;
-    root.position.set(b.pos.x + (b.punchDx || 0) * pk * 0.35, gy + V.lift + flota - (b.riseY || 0), b.pos.z + (b.punchDz || 0) * pk * 0.35);
+    root.position.set(b.pos.x + (b.punchDx || 0) * pk * 0.35, gy + V.lift * this.kEsc + flota - (b.riseY || 0), b.pos.z + (b.punchDz || 0) * pk * 0.35);
     root.rotation.set(0, this.yaw, 0);
     root.scale.setScalar(b.baseScale);
     body.position.set(0, 0, 0);
