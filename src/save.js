@@ -5,6 +5,8 @@ import { PRIZE_OF_WORLD } from './premios_data.js';
 export const UNLOCK_ALL = false;
 
 const KEY = 'gs_save_v2';
+const KEY_BAK = 'gs_save_v2_bak'; // copia de seguridad: la última partida válida anterior a la actual
+const FORMAT = 3; // versión del formato de guardado (3 = envoltorio con fecha + copia en IndexedDB)
 
 const DEFAULT = () => ({
   version: 2,
@@ -58,15 +60,103 @@ function migrateOrder() {
   if (data.completed >= WORLD_ORDER.length) data.voya = true;
   if (!Array.isArray(data.prizes)) data.prizes = [];
 }
+/* ---------- GUARDADO PERSISTENTE ----------
+   · localStorage (síncrono, se escribe al instante en cada cambio) = copia principal + copia de seguridad (la anterior válida).
+   · IndexedDB (asíncrono) = espejo con dos ranuras (A/B alternas): si se corta la escritura, la otra sigue intacta.
+   · Al abrir: si la principal falta o está corrupta se usa la de seguridad, y si IndexedDB tiene una partida más reciente
+     (p. ej. el navegador borró localStorage) se recupera de ahí. Nunca se sobrescribe una partida buena con una vacía. */
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+// valida y sanea una partida leída (devuelve null si no es utilizable)
+function validar(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const d = { ...DEFAULT(), ...o };
+  d.completed = Math.max(0, Math.min(LEVELS.length, Math.floor(num(d.completed))));
+  for (const k of ['score', 'people', 'animals', 'eco']) d[k] = Math.max(0, num(d[k]));
+  for (const k of ['stars', 'bestScore', 'health', 'bag', 'picked']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+  for (const k of ['items', 'prizes', 'badges', 'bosses', 'team']) if (!Array.isArray(d[k])) d[k] = [];
+  if (typeof d.hero !== 'string') d.hero = 'jago';
+  d.order = o.order === 2 ? 2 : 1; // sin `order`: partida del orden antiguo (se migra después)
+  return d;
+}
+function leer(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    const d = validar(o && o.d ? o.d : o); // acepta el formato nuevo (envoltorio) y el antiguo (datos directos)
+    return d ? { d, t: num(o && o.t, 0) } : null;
+  } catch (e) { return null; }
+}
+let idbSlot = 0, idbDb = null;
+function abrirIDB() {
+  return new Promise((res) => {
+    try {
+      const rq = indexedDB.open('guardianes_salvajes', 1);
+      rq.onupgradeneeded = () => { rq.result.createObjectStore('saves'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => res(null);
+      rq.onblocked = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+function espejoIDB(env) {
+  if (typeof indexedDB === 'undefined') return;
+  (idbDb ? Promise.resolve(idbDb) : abrirIDB().then((db) => (idbDb = db))).then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction('saves', 'readwrite');
+      tx.objectStore('saves').put(env, idbSlot ? 'slotB' : 'slotA'); // alterna ranuras
+      idbSlot ^= 1;
+    } catch (e) { /* sin IndexedDB */ }
+  });
+}
+let lastD = '';
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* sin almacenamiento */ }
+  try {
+    const s = JSON.stringify(data);
+    if (s === lastD) return; // sin cambios: no se reescribe (así la copia de seguridad conserva la versión anterior distinta)
+    lastD = s;
+    const env = { f: FORMAT, t: Date.now(), d: data };
+    const prev = localStorage.getItem(KEY);
+    if (prev && leer(KEY)) localStorage.setItem(KEY_BAK, prev); // la anterior (válida) pasa a ser la copia de seguridad
+    localStorage.setItem(KEY, JSON.stringify(env));
+    espejoIDB(JSON.parse(JSON.stringify(env)));
+  } catch (e) { /* sin almacenamiento */ }
+}
+// recuperación asíncrona al abrir: si IndexedDB guarda una partida más reciente que la local, se adopta y se recarga una vez
+function recuperarIDB() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(false);
+  return abrirIDB().then((db) => {
+    if (!db) return false;
+    idbDb = db;
+    return new Promise((res) => {
+      try {
+        const st = db.transaction('saves', 'readonly').objectStore('saves'), out = {};
+        const a = st.get('slotA'), b = st.get('slotB');
+        a.onsuccess = () => { out.a = a.result; };
+        b.onsuccess = () => { out.b = b.result; };
+        st.transaction.oncomplete = () => {
+          const cand = [out.a, out.b].map((e) => (e && validar(e.d) ? { d: validar(e.d), t: num(e.t) } : null)).filter(Boolean).sort((x, y) => y.t - x.t)[0];
+          const local = leer(KEY) || leer(KEY_BAK);
+          if (cand && (!local || cand.t > local.t + 1)) {
+            data = cand.d; migrateOrder(); persist();
+            res(true);
+          } else { // la local manda: se alinea el espejo
+            if (local) espejoIDB({ f: FORMAT, t: local.t || Date.now(), d: data });
+            res(false);
+          }
+        };
+        st.transaction.onerror = () => res(false);
+      } catch (e) { res(false); }
+    });
+  }).catch(() => false);
 }
 
 export const Save = {
   load() {
     try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) { const o = JSON.parse(raw); data = { ...DEFAULT(), ...o, order: o.order === 2 ? 2 : 1 }; } // sin `order`: partida del orden antiguo
+      const L = leer(KEY) || leer(KEY_BAK); // principal; si está corrupta, la copia de seguridad
+      if (L) data = L.d;
       // saneado: la mochila nunca supera su capacidad ni tiene cantidades negativas
       for (const k of Object.keys(data.bag || {})) data.bag[k] = Math.max(0, Math.min(3, Math.floor(data.bag[k] || 0)));
       migrateOrder();
@@ -151,3 +241,12 @@ export const Save = {
   },
 };
 Save.load();
+// Guardado automático: al ocultar/cerrar la pestaña y cada 20 s se reescribe la partida (la memoria nunca va por delante del disco)
+if (typeof window !== 'undefined') {
+  const flush = () => persist();
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  setInterval(flush, 20000);
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ok */ } // pide que el navegador no la borre
+  Save.ready = recuperarIDB().then((adopt) => { if (adopt && !sessionStorage.getItem('gs_recovered')) { sessionStorage.setItem('gs_recovered', '1'); location.reload(); } return adopt; });
+}
