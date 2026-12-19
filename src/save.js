@@ -1,13 +1,19 @@
 import { LEVELS, WORLD_ORDER, OLD_WORLD_ORDER } from './levels.js';
 import { PRIZE_OF_WORLD } from './premios_data.js';
+import { Perfiles } from './perfiles.js';
+import { Nube } from './nube.js';
 
 // Progresión obligatoria Camp Fire → … → Apocalia. Poner UNLOCK_ALL a true solo para pruebas (la progresión se guarda igual)
 export const UNLOCK_ALL = false;
 // PRUEBAS: Voya disponible desde el principio (sin rescatarla en Apocalia). Poner a false para volver al bloqueo normal.
 export const VOYA_TEST = true;
 
-const KEY = 'gs_save_v2';
-const KEY_BAK = 'gs_save_v2_bak'; // copia de seguridad: la última partida válida anterior a la actual
+// PERFIL ACTIVO: cada perfil tiene su propia partida (claves y base IndexedDB propias). Cambiar de perfil recarga la página.
+// Sin perfil activo (p. ej. aún no se ha elegido) se usa la partida local de siempre.
+const PERFIL = (typeof localStorage !== 'undefined' && Perfiles.activo) || null;
+const KEY = Perfiles.claveSave(PERFIL && PERFIL.id);
+const KEY_BAK = KEY + '_bak'; // copia de seguridad: la última partida válida anterior a la actual
+const IDB_NOMBRE = PERFIL ? `guardianes_salvajes_${PERFIL.id}` : 'guardianes_salvajes';
 const FORMAT = 3; // versión del formato de guardado (3 = envoltorio con fecha + copia en IndexedDB)
 
 const DEFAULT = () => ({
@@ -93,7 +99,7 @@ let idbSlot = 0, idbDb = null;
 function abrirIDB() {
   return new Promise((res) => {
     try {
-      const rq = indexedDB.open('guardianes_salvajes', 1);
+      const rq = indexedDB.open(IDB_NOMBRE, 1);
       rq.onupgradeneeded = () => { rq.result.createObjectStore('saves'); };
       rq.onsuccess = () => res(rq.result);
       rq.onerror = () => res(null);
@@ -123,7 +129,46 @@ function persist() {
     if (prev && leer(KEY)) localStorage.setItem(KEY_BAK, prev); // la anterior (válida) pasa a ser la copia de seguridad
     localStorage.setItem(KEY, JSON.stringify(env));
     espejoIDB(JSON.parse(JSON.stringify(env)));
+    if (PERFIL) { nubeSucia = env; programarNube(); resumenPerfil(); }
   } catch (e) { /* sin almacenamiento */ }
+}
+/* ---------- SINCRONIZACIÓN CON LA NUBE (Supabase) ----------
+   Cada guardado marca la partida como «pendiente de subir»; se sube unos segundos después (agrupando cambios) y se reintenta
+   si no hay conexión. El juego nunca espera a la red: la copia local manda hasta que la nube confirma. */
+let nubeSucia = null, nubeTimer = 0, nubeBusy = false;
+export const NubeEstado = { estado: PERFIL ? 'espera' : 'sin_perfil', ultima: 0, error: '' }; // espera | subiendo | ok | sin_red
+function resumenPerfil() {
+  try { Perfiles.resumen(PERFIL.id, { completed: data.completed, score: data.score, hero: data.hero, people: data.people, animals: data.animals }); } catch (e) { /* ok */ }
+}
+function programarNube(ms = 4000) { clearTimeout(nubeTimer); nubeTimer = setTimeout(subirNube, ms); }
+async function subirNube() {
+  if (!PERFIL || !nubeSucia || nubeBusy) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) { NubeEstado.estado = 'sin_red'; programarNube(15000); return; }
+  nubeBusy = true; NubeEstado.estado = 'subiendo';
+  const env = nubeSucia;
+  try {
+    await Nube.guardar(PERFIL.id, PERFIL.codigo, env);
+    if (nubeSucia === env) nubeSucia = null;
+    NubeEstado.estado = 'ok'; NubeEstado.ultima = Date.now(); NubeEstado.error = '';
+  } catch (e) {
+    NubeEstado.estado = 'sin_red'; NubeEstado.error = String(e && e.message || e);
+    if (/no_autorizado/.test(NubeEstado.error)) { nubeSucia = null; NubeEstado.estado = 'sin_red'; } // el perfil ya no existe en la nube: no insistir
+    else programarNube(20000);
+  } finally { nubeBusy = false; if (nubeSucia && NubeEstado.estado !== 'sin_red') programarNube(1000); }
+}
+// al abrir: si la nube tiene una partida más reciente que la local (p. ej. se jugó en otro equipo), se adopta y se recarga una vez
+async function recuperarNube() {
+  if (!PERFIL) return false;
+  try {
+    const r = await Nube.entrar(PERFIL.codigo);
+    if (!r) return false;
+    const env = r.datos, cd = env && validar(env.d || env);
+    const ct = num(env && env.t, 0), local = leer(KEY) || leer(KEY_BAK);
+    if (cd && (ct > (local ? local.t : 0) + 1)) { data = cd; migrateOrder(); persist(); NubeEstado.estado = 'ok'; return true; }
+    if (local && (!cd || local.t > ct + 1)) { nubeSucia = { f: FORMAT, t: local.t || Date.now(), d: data }; programarNube(500); } // la local es más nueva: se sube
+    else NubeEstado.estado = 'ok';
+  } catch (e) { NubeEstado.estado = 'sin_red'; NubeEstado.error = String(e && e.message || e); }
+  return false;
 }
 // recuperación asíncrona al abrir: si IndexedDB guarda una partida más reciente que la local, se adopta y se recarga una vez
 function recuperarIDB() {
@@ -250,5 +295,13 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
   setInterval(flush, 20000);
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ok */ } // pide que el navegador no la borre
-  Save.ready = recuperarIDB().then((adopt) => { if (adopt && !sessionStorage.getItem('gs_recovered')) { sessionStorage.setItem('gs_recovered', '1'); location.reload(); } return adopt; });
+  Save.ready = recuperarIDB().then(async (adopt) => {
+    if (!adopt) adopt = await recuperarNube();
+    if (adopt && !sessionStorage.getItem('gs_recovered')) { sessionStorage.setItem('gs_recovered', '1'); location.reload(); }
+    return adopt;
+  });
+  window.addEventListener('online', () => { if (nubeSucia) programarNube(500); });
+  window.addEventListener('pagehide', () => { // último intento al cerrar: keepalive deja terminar la subida aunque se cierre la pestaña
+    if (PERFIL && nubeSucia) { try { Nube.guardarAlCerrar(PERFIL.id, PERFIL.codigo, nubeSucia); } catch (e) { /* ok */ } }
+  });
 }

@@ -28,6 +28,7 @@ import { LEVELS } from './levels.js';
 import { prizeShow } from './premios_data.js';
 import { WorldSelect } from './worldselect.js';
 import { CinematicIntro } from './intro/intro.js';
+import { iniciarPerfiles } from './perfiles_ui.js'; // perfiles de jugador + partida en la nube
 import { VideoIntro } from './intro/video_intro.js'; // intro nueva (9 vídeos + música); la 3D anterior sigue en intro.js (?intro=3d)
 import { Save } from './save.js';
 import { ITEMS } from './items.js';
@@ -230,6 +231,7 @@ const intro = USE_3D_INTRO ? new CinematicIntro({
   getModel: (id) => (hasGLB(id) ? getHeroModel(id) : null),
 }) : new VideoIntro({ onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } } });
 window.__intro = intro; // acceso para pruebas
+iniciarPerfiles();
 if (URLQ.get('intro') !== '0') intro.showGate(); // ?intro=0 la omite
 window.__ws = worldSel; // acceso para pruebas
 function enterMissions() {
