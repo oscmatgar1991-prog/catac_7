@@ -3,6 +3,8 @@ import { PRIZE_OF_WORLD } from './premios_data.js';
 
 // Progresión obligatoria Camp Fire → … → Apocalia. Poner UNLOCK_ALL a true solo para pruebas (la progresión se guarda igual)
 export const UNLOCK_ALL = false;
+// PRUEBAS: Voya disponible desde el principio (sin rescatarla en Apocalia). Poner a false para volver al bloqueo normal.
+export const VOYA_TEST = true;
 
 const KEY = 'gs_save_v2';
 const KEY_BAK = 'gs_save_v2_bak'; // copia de seguridad: la última partida válida anterior a la actual
@@ -170,7 +172,7 @@ export const Save = {
   // Herramientas antiguas (hacha, cuerda, piolet...): retiradas; los premios de los mundos las sustituyen. Los datos guardados no se borran.
   hasItem() { return false; },
   // Voya empieza bloqueada: se rescata en Apocalia. Los demás héroes están disponibles desde el principio.
-  heroUnlocked(id) { return id !== 'voya' || UNLOCK_ALL || !!data.voya; },
+  heroUnlocked(id) { return id !== 'voya' || UNLOCK_ALL || VOYA_TEST || !!data.voya; },
   hasPrize(id) { return data.prizes.includes(id); },
   get prizes() { return data.prizes; },
   get items() { return []; },
