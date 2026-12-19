@@ -270,6 +270,7 @@ function fusionColas(Skill) {
       const d = this.def;
       return [
         { name: 'despertar', dur: d.wakeT, enter: this.enterWake, tick: this.tickWake },
+        { name: 'ciclo', dur: d.cycleT || 3.2, enter: this.enterCycle, tick: this.tickCycle },
         { name: 'danza', dur: d.danceT, enter: () => this.sfx('shimmer'), tick: this.tickDance },
         { name: 'convergencia', dur: d.convT, enter: this.enterConv, tick: this.tickConv },
         { name: 'nucleo', dur: d.coreT, enter: this.enterCore, tick: this.tickCore },
@@ -345,6 +346,48 @@ function fusionColas(Skill) {
       });
       this.fur.k = 0.25 + 0.3 * k;
       this.pose.dy = 0.08 * k;
+    }
+    /* ---------- CICLO DE LAS CUATRO ESTACIONES: la cúpula de aurora congela todo el radio y la zona recorre
+       primavera → verano → otoño → invierno (el color del terreno, las partículas y el daño cambian en cada una) ---------- */
+    enterCycle() {
+      const d = this.def, p = this.p, R = d.blastR;
+      this.c0 = p.pos.clone(); this.estacion = -1;
+      if (this.g.frost) this.g.frost.start((d.cycleT || 3.2) + d.wakeT * 0 + d.danceT + d.convT + d.coreT + 0.4, { fin: 0.5, fout: 0.9, area: { center: () => this.c0, r: R, speed: 16, bossK: 0.4, dmgPct: true } });
+      // gran cúpula de aurora (verde, cian y violeta) sobre toda la zona
+      if (this.v2 && this.v2.shell) this.v2.shell(V(p.pos.x, p.pos.y + 0.2, p.pos.z), { r: R, color: 0x40ffd0, rim: 0xa070ff, opacity: 0.35, life: (d.cycleT || 3.2) + 0.4 });
+      [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: R * (1 - i * 0.05), dur: 0.6 + i * 0.1, color: col, opacity: 0.6 }));
+      this.sfx('aurora');
+      ui.banner('find', '🌌 Aurora Polar', 'El Ciclo de las Cuatro Estaciones: todo lo que toca la aurora se congela…');
+    }
+    tickCycle(dt, k) {
+      this.encuadrar(dt);
+      const d = this.def, p = this.p, R = d.blastR, c = this.c0, fx = this.g.fx, vfx = this.vfx;
+      const s = Math.min(3, Math.floor(k * 4)); // 0 primavera · 1 verano · 2 otoño · 3 invierno
+      this.fuse.clock += dt; this.fuse.dance = 0.5; this.fur.k = 0.55;
+      this.arcos(0.7).forEach((at, i) => this.estela(i, at, 1));
+      this.pose.dy = 0.1;
+      if (s !== this.estacion) {
+        this.estacion = s;
+        const T = [['🌸 Primavera', 'Raíces y flores brotan y estallan', '#ff9ad0', 0xff9ad0], ['☀️ Verano', 'Llamas solares y explosiones de sol', '#ffb020', 0xffb020], ['🍂 Otoño', 'Remolinos de hojas y viento', '#c8601a', 0xe07a20], ['❄️ Invierno', 'Tormenta polar y lanzas de hielo', '#8ad0ff', 0x9fe0ff]][s];
+        ui.banner('find', T[0], T[1]);
+        this.estAmb = this.v2.ambience({ color: T[2], alpha: 0.2, blend: 'multiply', exposure: 0.95, dur: (d.cycleT || 3.2) / 4 + 0.3, fin: 0.25, fout: 0.3 });
+        vfx.ring(c.x, null, c.z, { r0: 0.5, r1: R, dur: 0.7, color: T[3], opacity: 0.8 });
+        this.shake(0.15); this.sfx('chime');
+        // golpe de la estación: a todo lo que haya en el radio
+        for (const t of this.combat.inCircle(c.x, c.z, R)) {
+          this.hit(t, [3, 3, 3, 4][s]);
+          if (!t.prop && !t.dead) { if (s === 0) this.combat.root(t, 1.5); if (s === 2) { const { dx, dz } = this.awayFrom(t, c.x, c.z); this.combat.push(t, -dx, -dz, 4); } }
+        }
+      }
+      // partículas de la estación repartidas por TODA la zona
+      const n = navigator.maxTouchPoints > 0 ? 3 : 6;
+      for (let i = 0; i < n; i++) {
+        const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * R, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, y = this.gy(x, z);
+        if (s === 0) { fx.sparkle(x, y + rnd(0.2, 2.2), z, [0xff9ad0, 0xffffff, 0x7be08a][i % 3], 0.9); if (Math.random() < 0.15) fx.gem(x, y + 0.2, z); }
+        else if (s === 1) { fx.flame(x, y + 0.1, z, 0.9, 0.3); if (Math.random() < 0.1) vfx.orb(V(x, y + 0.6, z), { r: 0.3, color: 0xffd060, life: 0.25, grow: 3 }); }
+        else if (s === 2) { fx.sparkle(x, y + rnd(0.5, 3), z, [0xe07a20, 0xc84a10, 0xf0b030][i % 3], 2.2); if (Math.random() < 0.2) fx.dustPuff(x, y + 0.2, z, 0.8); }
+        else { fx.snow(x, y + rnd(1, 4), z); if (Math.random() < 0.3) fx.iceShard(x, y + 0.3, z, 0.8); if (Math.random() < 0.15) this.v2.beam(V(x, y + 5, z), V(x, y, z), { r: 0.06, color: 0xcfefff, opacity: 0.8, life: 0.2 }); }
+      }
     }
     tickDance(dt, k) {
       this.encuadrar(dt);

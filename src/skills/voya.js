@@ -26,7 +26,7 @@ import { GroundSwirl } from './swirl.js';
 export const ETHER = { blue: 0x6aa8ff, sky: 0xbfd4ff, white: 0xffffff, deep: 0x2a4cff, gold: 0xffe2a8, violet: 0xb8a8ff };
 
 /* ---------- material de ANILLO DE SATURNO: bandas concéntricas que giran, con huecos (división de Cassini) ---------- */
-function ringMaterial({ inner = 0.62, color = ETHER.blue, color2 = ETHER.sky, gold = ETHER.gold, opacity = 0.9 } = {}) {
+function ringMaterial({ inner = 0.62, color = ETHER.blue, color2 = ETHER.sky, gold = ETHER.gold, opacity = 0.9, solid = false } = {}) {
   const U = { uT: { value: 0 }, uK: { value: 1 }, uIn: { value: inner }, uA: { value: new THREE.Color(color) }, uB: { value: new THREE.Color(color2) }, uG: { value: new THREE.Color(gold) }, uO: { value: opacity }, uFlash: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
@@ -47,9 +47,9 @@ function ringMaterial({ inner = 0.62, color = ETHER.blue, color2 = ETHER.sky, go
         col = mix(col, uG, 0.22 * smoothstep(0.7, 1.0, u));
         col += vec3(1.0) * (0.35 * smoothstep(0.9, 1.0, u) + uFlash * 0.6);   // borde exterior luminoso
         float alpha = bands * grain * edge * (1.0 - cassini * 0.85) * uO * uK;
-        gl_FragColor = vec4(col * (1.2 + uFlash), clamp(alpha, 0.0, 1.0));
+        gl_FragColor = vec4(col * (${solid ? '0.95 + uFlash * 0.5' : '1.2 + uFlash'}), clamp(alpha${solid ? ' * 1.25' : ''}, 0.0, 1.0));
       }`,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: solid ? THREE.NormalBlending : THREE.AdditiveBlending, toneMapped: false,
   });
   return { mat, U };
 }
@@ -529,6 +529,16 @@ export class SaturnOrbitSkill extends Skill {
    DESCARGA  · todo el Éter se concentra y estalla: destello, ondas en el suelo y gran daño en el radio.
    DESCENSO  · los anillos se deshacen en polvo de estrellas y Voya vuelve al suelo.
    ====================================================================== */
+/* SIETE ANILLOS de la Corona (D, C, B, A, F, G, E): cada uno con su color, tamaño, inclinación y velocidad de giro */
+const CROWN_RINGS = [
+  { n: 'D', a: 0x1f7aff, b: 0x9fd0ff, g: 0xffffff, inner: 0.9, sc: 1.0, tx: 1.05, tz: 0.6, sp: 2.8 },   // azul eléctrico, fino y muy luminoso
+  { n: 'C', a: 0x8a4cff, b: 0xd2b4ff, g: 0xb8a8ff, inner: 0.72, sc: 1.3, tx: -1.15, tz: -0.5, sp: -1.7 }, // violeta con partículas cósmicas
+  { n: 'B', a: 0xffb52a, b: 0xffe9a8, g: 0xfff2c8, inner: 0.5, sc: 1.65, tx: 0.75, tz: 0.9, sp: 1.2 },  // dorado, enorme y majestuoso
+  { n: 'A', a: 0xc9d2e0, b: 0xffffff, g: 0xffffff, inner: 0.7, sc: 2.0, tx: -0.9, tz: -0.7, sp: -2.2 }, // plateado con destellos blancos
+  { n: 'F', a: 0xff7a1f, b: 0xffc27a, g: 0xffe0a8, inner: 0.84, sc: 2.35, tx: 1.3, tz: 0.4, sp: 3.2 },  // naranja brillante y dinámico
+  { n: 'G', a: 0x4fc3ff, b: 0xc4f0ff, g: 0xffffff, inner: 0.78, sc: 2.7, tx: -0.6, tz: 0.85, sp: -0.9 },  // azul celeste con partículas estelares
+  { n: 'E', a: 0xb44cff, b: 0xff9ad8, g: 0xffd0f0, inner: 0.66, sc: 3.1, tx: 0.95, tz: -0.9, sp: 1.8 }, // púrpura y rosa, etéreo
+];
 export class SaturnCrownSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
@@ -542,14 +552,14 @@ export class SaturnCrownSkill extends Skill {
   }
   enterRise() {
     const d = this.def;
-    this.rings = [0, 1, 2].map((i) => { const r = saturnRing({ inner: 0.7 - i * 0.08, opacity: 0.95, gold: i === 1 ? 0xffd890 : ETHER.gold }); this.prop(r.g); this.track({ kill: () => r.dispose() }); return r; });
+    this.rings = CROWN_RINGS.map((cr) => { const r = saturnRing({ inner: cr.inner, opacity: 0.95, color: cr.a, color2: cr.b, gold: cr.g, solid: true }); this.prop(r.g); this.track({ kill: () => r.dispose() }); return r; });
     this.core = glowSphere(ETHER.sky, 0.55); this.prop(this.core);
     this.halo = glowSphere(ETHER.blue, 0.18); this.prop(this.halo);
     this.light = new THREE.PointLight(ETHER.blue, 0, d.radius * 2.5, 1.6); this.prop(this.light);
     this.dark = this.v2.ambience({ color: '#0a1240', alpha: 0.35, blend: 'multiply', exposure: 0.9, dur: d.prep + d.exec + d.burstT + d.recover, fin: d.prep * 0.7, fout: d.recover });
-    this.liftK = 0; this.armK = 0; this.spinV = 0; this.size = 0; this.fronts = [0, 0, 0];
+    this.liftK = 0; this.armK = 0; this.spinV = 0; this.size = 0; this.fronts = CROWN_RINGS.map(() => 0);
     this.sfx('aurora');
-    ui.banner('find', '🪐 Corona de Saturno', 'Los anillos del Éter se alzan alrededor de Voya…');
+    ui.banner('find', '🪐 Corona de Saturno', 'Siete anillos del Éter (D, C, B, A, F, G, E) se alzan alrededor de Voya…');
     // ESQUELETO: levita con los brazos abiertos en cruz, cabeza alzada y cola estirada; al descargar empuja hacia delante
     this.setBones((B, dt, t, fx) => {
       const a = this.armK, push = this.pushK || 0;
@@ -568,11 +578,13 @@ export class SaturnCrownSkill extends Skill {
     const c = this.hub(), d = this.def;
     this.spinV += dt;
     this.rings.forEach((r, i) => {
+      const cr = CROWN_RINGS[i];
       r.g.position.copy(c);
-      r.g.rotation.set(0.35 + 0.1 * Math.sin(this.t * 0.8 + i * 2), this.t * 0.3 + i * 0.7, -0.2 + 0.08 * i);
-      const s = this.size * (1.6 + i * 0.9) + this.fronts[i];
+      // cada anillo, su propia inclinación y eje (oscila despacio) y su velocidad de giro
+      r.g.rotation.set(cr.tx + 0.12 * Math.sin(this.t * (0.7 + i * 0.13) + i * 2), this.t * (0.12 + i * 0.05) * (i % 2 ? -1 : 1) + i * 0.9, cr.tz + 0.1 * Math.cos(this.t * 0.6 + i));
+      const s = this.size * cr.sc + this.fronts[i];
       r.g.scale.setScalar(Math.max(0.01, s));
-      r.spin.rotation.y += dt * (1.5 + this.spinV * 3) * (i % 2 ? -1 : 1);
+      r.spin.rotation.y += dt * (0.6 + this.spinV * 1.4) * cr.sp;
       r.U.uT.value = this.t * (1 + i * 0.3);
     });
     this.core.position.copy(c); this.halo.position.copy(c);
@@ -591,13 +603,13 @@ export class SaturnCrownSkill extends Skill {
     const c = this.hub();
     for (let i = 0; i < 3; i++) { const a = rnd(0, TAU), r = rnd(1.5, 4); const s = V(c.x + Math.cos(a) * r, this.p.pos.y + 0.1, c.z + Math.sin(a) * r); this.g.fx.spark.emit(s.x, s.y, s.z, (c.x - s.x) * 1.5, (c.y - s.y) * 1.5, (c.z - s.z) * 1.5, 0.6, 0.06, 0.02, i % 2 ? ETHER.sky : ETHER.gold, ETHER.deep, 0.9, 0, 0, 1); }
   }
-  enterExpand() { this.hitSets = [new Set(), new Set(), new Set()]; this.sfx('vortex'); this.shake(0.15); }
+  enterExpand() { this.hitSets = CROWN_RINGS.map(() => new Set()); this.sfx('vortex'); this.shake(0.15); }
   tickExpand(dt, k) {
     const d = this.def, p = this.p, c = this.hub();
     this.pose.dy = d.lift;
     // cada anillo se expande con un pequeño desfase: su frente barre la zona
-    for (let i = 0; i < 3; i++) {
-      const ki = clamp((k - i * 0.15) / 0.7, 0, 1), base = this.size * (1.6 + i * 0.9);
+    for (let i = 0; i < CROWN_RINGS.length; i++) {
+      const ki = clamp((k - i * 0.08) / 0.5, 0, 1), base = this.size * CROWN_RINGS[i].sc;
       this.fronts[i] = ease(ki) * (d.radius - base);
       const R = base + this.fronts[i];
       // golpe del frente del anillo
@@ -605,6 +617,7 @@ export class SaturnCrownSkill extends Skill {
         if (this.hitSets[i].has(t)) continue;
         const dd = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
         if (dd < R - 2.2) continue; // solo el frente
+        if (R > d.radius + 1) continue;
         this.hitSets[i].add(t);
         this.hit(t, d.ringDamage);
         const { dx, dz } = this.awayFrom(t, p.pos.x, p.pos.z);

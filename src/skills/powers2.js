@@ -866,7 +866,7 @@ export class SpearSkill extends WeaponSkill {
   build() {
     const d = this.def, extra = this.drawn ? 0.1 : 0;
     const back1 = { x: -0.7, y: -0.3, f: -1.5, r: 0.3 }, out1 = { x: -1.55, y: 0.05, f: 0, r: 0.3 };
-    const charge = (dt, k) => { const tp = this.tipPos(); this.vfx.orb(tp, { r: 0.04 + 0.08 * k, color: 0xb050ff, life: 0.08 }); this.energy(0xd890ff, 1, 0.8); };
+    const charge = (dt, k) => { const tp = this.tipPos(); this.vfx.orb(tp, { r: 0.04 + 0.08 * k, color: 0x7ac8ff, life: 0.08 }); this.energy(0x9fd8ff, 1, 0.8); if (k > 0.3) this.shake(0.02 * k); }; // el cañón vibra y se llena de luz azul
     if (this.step === 1) return [ // doble estocada rápida
       this.stage('recoger', 0.1 + extra, back1, { spin: -0.2, tick: charge }),
       this.stage('estocada1', 0.1, out1, { spin: 0.1, rx: 0.12, easeFn: back, enter: () => this.poke(0.8), tick: (dt, k) => this.lunge(5 * (1 - k), dt) }),
@@ -907,9 +907,13 @@ export class SpearSkill extends WeaponSkill {
     if (this.aimed && !t && to.distanceTo(m) < 1) to.addScaledVector(V(f.x, 0, f.z), d.range); // punto demasiado cerca: sigue de frente
     const dir = to.clone().sub(m).normalize();
     const g = new THREE.Group();
-    const core = new THREE.Mesh(new THREE.ConeGeometry(0.11 * k, 0.55 * k, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd0a0ff).multiplyScalar(2.6), toneMapped: false }));
-    core.rotation.x = Math.PI / 2;
-    const halo = new THREE.Mesh(new THREE.ConeGeometry(0.2 * k, 0.8 * k, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9a30ff).multiplyScalar(1.6), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    // LANZA: asta metálica con una gran punta de diamante facetada (octaedro alargado, azul-blanco)
+    const asta = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * k, 0.03 * k, 0.7 * k, 8), new THREE.MeshStandardMaterial({ color: 0xb8c4d4, metalness: 0.95, roughness: 0.22, emissive: 0x3a78c8, emissiveIntensity: 0.6 }));
+    asta.rotation.x = Math.PI / 2; asta.position.z = -0.3 * k;
+    const diamante = new THREE.Mesh(new THREE.OctahedronGeometry(0.13 * k, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xcfeaff).multiplyScalar(2.6), toneMapped: false }));
+    diamante.scale.set(1, 1, 2.1); diamante.position.z = 0.1 * k;
+    const core = new THREE.Group(); core.add(asta, diamante);
+    const halo = new THREE.Mesh(new THREE.ConeGeometry(0.2 * k, 0.8 * k, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3a9aff).multiplyScalar(1.6), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     halo.rotation.x = Math.PI / 2;
     g.add(core, halo);
     g.traverse((o) => { o.userData.own = true; });
@@ -921,8 +925,9 @@ export class SpearSkill extends WeaponSkill {
     vfx.add(g, life, (it, dt) => {
       g.position.addScaledVector(dir, d.speed * dt);
       g.rotateZ(dt * 14);
-      vfx.orb(g.position.clone(), { r: 0.16 * k, color: 0xb050ff, life: 0.22 });
-      if (Math.random() < 0.8) fx.sparkle(g.position.x, g.position.y, g.position.z, Math.random() < 0.5 ? 0xd890ff : 0x8a2aff, 1.2);
+      vfx.orb(g.position.clone(), { r: 0.16 * k, color: 0x6ab8ff, life: 0.22 });
+      if (Math.random() < 0.8) fx.sparkle(g.position.x, g.position.y, g.position.z, Math.random() < 0.5 ? 0xe8f6ff : 0x4aa0ff, 1.2);
+      if (Math.random() < 0.5) fx.smokePuff(g.position.x, g.position.y, g.position.z, 0.5, 0x8a929c); // estela de humo
       if (left <= 0) { it.t = life; return; }
       // IMPACTO CONTRA EL ESCENARIO (como un proyectil de bazuca): el suelo o un sólido que no se puede romper
       // detienen el disparo con una explosión; no lo atraviesa sin reacción
@@ -943,7 +948,13 @@ export class SpearSkill extends WeaponSkill {
         for (let i = 0; i < 6; i++) fx.gem(g.position.x, g.position.y, g.position.z);
       }
     });
-    this.v2.beam(m, m.clone().addScaledVector(dir, 2.2), { r: 0.06, color: 0xd890ff, opacity: 0.8, life: 0.16 });
+    // FOGONAZO DE SALIDA: destello, chispas, humo y onda de choque en la boca del cañón
+    vfx.orb(m.clone(), { r: 0.3 * k, color: 0xeaf6ff, opacity: 1, life: 0.16, grow: 3 });
+    vfx.sparks(m.x, m.y, m.z, 0xbfe4ff, 16, 4);
+    for (let i = 0; i < 6; i++) fx.smokePuff(m.x + dir.x * i * 0.25, m.y + dir.y * i * 0.25, m.z + dir.z * i * 0.25, 1, 0x9aa2ac);
+    vfx.ring(m.x, m.y, m.z, { r0: 0.2, r1: 1.8, dur: 0.3, color: 0x9fd8ff, opacity: 0.7 });
+    this.shake(0.12);
+    this.v2.beam(m, m.clone().addScaledVector(dir, 2.2), { r: 0.06, color: 0xbfe4ff, opacity: 0.8, life: 0.16 });
   }
 }
 
@@ -954,12 +965,31 @@ const SPEAR_PASS = new Set(['tree', 'rail', 'fence', 'obstacle']); // follaje y 
 function spearBlast(sk, P, mul, onProp) {
   if (onProp && sk.g.aimSys) sk.g.aimSys.hit();
   const d = sk.def, c = sk.combat, fx = sk.g.fx, vfx = sk.vfx, R = d.blastR || 2.2;
-  vfx.orb(P.clone(), { r: 0.35, color: 0xe8c0ff, opacity: 1, life: 0.22, grow: 3.2 });
-  vfx.ring(P.x, null, P.z, { r0: 0.3, r1: R * 1.4, dur: 0.45, color: 0xb050ff, opacity: 0.8 });
-  vfx.ring(P.x, null, P.z, { r0: 0.2, r1: R, dur: 0.35, color: 0xffd8a0, opacity: 0.6 });
+  // EXPLOSIÓN AZUL-BLANCA: bola de luz, onda de calor y de luz que se expande
+  vfx.orb(P.clone(), { r: 0.5, color: 0xeaf6ff, opacity: 1, life: 0.3, grow: 4 });
+  vfx.orb(P.clone(), { r: 0.35, color: 0x4aa8ff, opacity: 0.8, life: 0.45, grow: 5 });
+  vfx.ring(P.x, null, P.z, { r0: 0.3, r1: R * 1.8, dur: 0.5, color: 0x6ab8ff, opacity: 0.85 });
+  vfx.ring(P.x, null, P.z, { r0: 0.2, r1: R * 1.2, dur: 0.35, color: 0xffffff, opacity: 0.7 });
+  // QUEMADURA: mancha oscura en el suelo, llamas y humo que se apagan poco a poco
+  { const sc = new THREE.Mesh(new THREE.CircleGeometry(R * 0.7, 20), new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.7, depthWrite: false })); sc.rotation.x = -Math.PI / 2; sc.position.set(P.x, terrainH(P.x, P.z) + 0.05, P.z); sc.userData.own = true; sc.renderOrder = 2;
+    vfx.add(sc, 4, (it) => { sc.material.opacity = 0.7 * Math.min(1, (4 - it.t) / 1.5); }); }
+  const arde = c.inCircle(P.x, P.z, R * 1.1).filter((t) => !t.prop && !t.dead);
+  const burn = { t: 0 };
+  vfx.add(new THREE.Group(), 2.6, (it, dt) => {
+    burn.t += dt;
+    for (const t of arde) {
+      if (t.dead) continue;
+      const y = t.pos.y + (t.heavy ? t.S.height * 0.4 : 0.8);
+      if (Math.random() < 0.7) fx.flame(t.pos.x, y, t.pos.z, 0.8, 0.3);
+      if (Math.random() < 0.4) fx.smokePuff(t.pos.x, y + 0.5, t.pos.z, 0.6, 0x1c1c1e);
+      if (Math.random() < 0.3) fx.ember(t.pos.x, y, t.pos.z, 1);
+      c.damage(t, 1.2 * dt, { quiet: true }); // calor extremo: quemadura progresiva
+    }
+    if (Math.random() < 0.5) fx.flame(P.x + (Math.random() - 0.5) * R, P.y, P.z + (Math.random() - 0.5) * R, 1, 0.3);
+  });
   for (let i = 0; i < 12; i++) fx.rock(P.x, P.y, P.z);
   for (let i = 0; i < 8; i++) fx.dustPuff(P.x + (Math.random() - 0.5) * 1.2, P.y, P.z + (Math.random() - 0.5) * 1.2, 1.4);
-  vfx.sparks(P.x, P.y, P.z, 0xd890ff, 14, 3.2);
+  vfx.sparks(P.x, P.y, P.z, 0xbfe4ff, 18, 3.6);
   sk.W.impact(P.x, P.y, P.z, 1.4);
   sk.shake(onProp ? 0.22 : 0.12); sk.sfx('boom');
   for (const t of c.inCircle(P.x, P.z, R)) {

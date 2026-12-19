@@ -2104,10 +2104,80 @@ export class ObsidianSkill extends Skill {
     const d = this.def, pose = this.pose;
     return [
       { name: 'invocar', dur: d.prep, enter: this.enterCall, tick: this.tickCall },
+      { name: 'puno', dur: d.fistT || 0.3, enter: this.enterFist, tick: this.tickFist },
       { name: 'avalancha', dur: d.exec, enter: this.enterRun, tick: this.tickRun },
-      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.finale(); this.shatter(); this.crumbleArmor(); }, tick: (dt, k) => { const e = ease(k); pose.rx = lerp(0.3, 0, e); pose.sy = lerp(0.92, 1.0, e) + 0.03 * Math.sin(Math.min(1, k * 1.5) * Math.PI); pose.dy = 0; this.stanceK = 1 - e; this.punchK = (1 - e) * 0.6; } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { this.tkEnd(); this.lock(false); this.finale(); this.shatter(); this.crumbleArmor(); }, tick: (dt, k) => { const e = ease(k); pose.rx = lerp(0.3, 0, e); pose.sy = lerp(0.92, 1.0, e) + 0.03 * Math.sin(Math.min(1, k * 1.5) * Math.PI); pose.dy = 0; this.stanceK = 1 - e; this.punchK = (1 - e) * 0.6; } },
     ];
   }
+  /* ---------- TELEQUINESIS DE OBSIDIANA: cientos de fragmentos se alzan del suelo, orbitan en anillos concéntricos
+     (lanzas, escudos y bloques gigantes), se detienen al cerrar el puño y salen despedidos con el barrido del brazo ---------- */
+  tkCrear() {
+    const d = this.def, N = this.g.fx && navigator.maxTouchPoints > 0 ? 110 : 220;
+    this.tk = this.track(this.v2.shards(N + 8, { obsidian: true, life: d.prep + (d.fistT || 0.3) + d.exec + d.recover + 0.5 }));
+    const M = this.tk.mesh.material; M.emissive.setHex(0x6a2aff); M.emissiveIntensity = 0.75; // grietas violeta incandescentes
+    this.tkp = Array.from({ length: N + 8 }, (_, i) => {
+      const big = i >= N, ring = big ? 3 : i % 3;
+      return { big, ring, a: rnd(0, TAU), R: big ? 3.6 + Math.random() * 1.2 : 1.8 + ring * 1.3 + Math.random() * 0.5, h: big ? 2.2 + Math.random() * 1.6 : 0.4 + ring * 0.55 + Math.random() * 1.2,
+        sp: (big ? 0.35 : 1.0 + ring * 0.25) * (ring % 2 ? -1 : 1), size: big ? rnd(0.28, 0.45) : rnd(0.05, 0.13), delay: Math.random() * 0.6, rot: new THREE.Euler(rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)), spin: rnd(1, 4),
+        kind: big ? 'bloque' : i % 7 === 0 ? 'lanza' : i % 5 === 0 ? 'escudo' : 'frag', pos: new THREE.Vector3(), scl: new THREE.Vector3(), t0: rnd(0, 0.35), end: null };
+    });
+    this.tkK = 0; this.tkLuz = new THREE.PointLight(0x9a5aff, 0, 14, 1.7); this.prop(this.tkLuz);
+  }
+  tkCentro() { const p = this.p; return V(p.pos.x, p.pos.y + p.H * 0.5, p.pos.z); }
+  // órbita: modo 'sube' (crecen desde el suelo), 'orbita' (giran), 'quieto' (congelados al cerrar el puño)
+  tkOrbitar(dt, k, modo) {
+    const c = this.tkCentro(), p = this.p, tmp = this._tkT || (this._tkT = new THREE.Vector3());
+    for (let i = 0; i < this.tkp.length; i++) {
+      const q = this.tkp[i];
+      if (modo !== 'quieto') q.a += q.sp * dt * (1 + 1.5 * (modo === 'orbita' ? k : 0.5));
+      const e = modo === 'sube' ? ease(clamp((k * 1.5 - q.delay) / 0.8, 0, 1)) : 1;
+      const R = q.R * (modo === 'quieto' ? 0.92 : 1);
+      const x = c.x + Math.cos(q.a) * R, z = c.z + Math.sin(q.a) * R, gy = terrainH(x, z);
+      q.pos.set(x, gy + 0.15 + (q.h + (modo === 'quieto' ? 0 : Math.sin(this.t * 2 + i) * 0.12)) * e, z);
+      if (modo !== 'quieto') { q.rot.x += dt * q.spin; q.rot.z += dt * q.spin * 0.6; }
+      const s = q.size * e;
+      if (q.kind === 'lanza') { q.scl.set(s * 0.35, s * 0.35, s * 2.6); q.rot.set(0, -q.a, 0); } // apunta hacia fuera: lanza
+      else if (q.kind === 'escudo') q.scl.set(s * 1.5, s * 1.1, s * 0.25); // placa
+      else if (q.kind === 'bloque') q.scl.set(s * 1.3, s * 1.0, s * 1.1);
+      else q.scl.set(s * 0.7, s * 1.3, s * 0.8);
+      this.tk.setAt(i, q.pos, q.rot, q.scl);
+    }
+    this.tk.commit();
+    if (this.tkLuz) { this.tkLuz.position.set(c.x, c.y + 1.2, c.z); this.tkLuz.intensity = (3 + 2 * Math.sin(this.t * 25)) * (modo === 'sube' ? k : 1); }
+    void p;
+  }
+  enterFist() {
+    const c = this.tkCentro();
+    this.vfx.orb(V(c.x, c.y + 0.3, c.z), { r: 0.6, color: 0xe6d0ff, opacity: 0.8, life: 0.25, grow: 3 });
+    this.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 5.5, dur: 0.4, color: 0x8a4aff, opacity: 0.85 });
+    this.shake(0.25); this.sfx('crack');
+    this.tkp.forEach((q) => { q.fa = q.a; });
+  }
+  tickFist(dt, k) {
+    this.stanceK = 1; this.punchK = 0.3 * k; this.pose.rx = 0.2 + 0.1 * k;
+    this.tkOrbitar(dt, 1, 'quieto');
+    for (let i = 0; i < 2; i++) { const q = this.tkp[Math.floor(Math.random() * this.tkp.length)]; this.vfx.sparks(q.pos.x, q.pos.y, q.pos.z, 0xc8a0ff, 2, 1.2); }
+  }
+  // lanzamiento: los fragmentos salen disparados hacia delante, en oleada, siguiendo el frente de la avalancha
+  tkLanzar(front) {
+    const d = this.def, ux = this.dir.x, uz = this.dir.z, k = this.t / d.exec;
+    for (let i = 0; i < this.tkp.length; i++) {
+      const q = this.tkp[i];
+      if (!q.end) { q.from = q.pos.clone(); q.end = { al: rnd(0.4, 1) * d.length, s: rnd(-0.55, 0.55) * d.width, h: rnd(0, 1.8) }; }
+      const u = ease(clamp((this.t - q.t0) / 0.7, 0, 1));
+      const x0 = q.from.x, z0 = q.from.z, x1 = this.o.x + ux * q.end.al - uz * q.end.s, z1 = this.o.z + uz * q.end.al + ux * q.end.s;
+      const y1 = terrainH(x1, z1) + 0.3 + q.end.h;
+      q.pos.set(lerp(x0, x1, u), lerp(q.from.y, y1, u) + Math.sin(u * Math.PI) * 1.4, lerp(z0, z1, u));
+      q.rot.x += 0.25; q.rot.z += 0.2;
+      const s = q.size * (q.kind === 'bloque' ? 1.2 : 1) * (1 - ease(clamp((k - 0.75) / 0.25, 0, 1)));
+      q.scl.set(s * 0.8, s * 1.4, s * (q.kind === 'lanza' ? 2.6 : 0.9));
+      this.tk.setAt(i, q.pos, q.rot, q.scl);
+    }
+    this.tk.commit();
+    if (this.tkLuz) this.tkLuz.intensity *= 0.96;
+    void front;
+  }
+  tkEnd() { if (this.tk && this.tk.kill) this.tk.kill(); this.tk = null; if (this.tkLuz) this.tkLuz.intensity = 0; }
   // 1) POSTURA DE COMBATE: se agacha, adelanta el cuerpo y sube los puños en guardia
   // 2) Mientras tanto los brazos se recubren de enormes placas de roca (del hombro al puño)
   // 3) Cuando la armadura está completa, golpea el suelo y brotan las estalactitas
@@ -2117,12 +2187,15 @@ export class ObsidianSkill extends Skill {
     this.shake(0.15);
     const d = this.def;
     this.stanceK = 0; this.punchK = 0;
+    this.tkCrear();
+    ui.banner('find', '🖤 Telequinesis de Obsidiana', 'La obsidiana se alza del suelo y gira a su alrededor…');
     this.strip = this.track(this.vfx.telegraph('strip', { x: this.o.x, z: this.o.z, x2: this.o.x + this.dir.x * d.length, z2: this.o.z + this.dir.z * d.length, width: d.width, color: 0x6a40a0, opacity: 0.3 }));
     this.armor = this.buildArmor();
     this.setBones((B, dt, t, fx) => this.stanceBones(B, fx));
   }
   tickCall(dt, k) {
     const pose = this.pose;
+    this.tkOrbitar(dt, k, k < 0.7 ? 'sube' : 'orbita');
     this.stanceK = ease(Math.min(1, k / 0.35));
     pose.rx = 0.16 * this.stanceK; pose.sy = 1 - 0.08 * this.stanceK; pose.dy = -0.05 * this.stanceK; // postura firme, agachada y adelantada
     this.strip.setProgress(k);
@@ -2285,6 +2358,7 @@ export class ObsidianSkill extends Skill {
       this.sh.setAt(i, this.tmpP, q.rot, q.scl);
     }
     this.sh.commit();
+    if (this.tk) this.tkLanzar(front);
     // frente: polvo, destellos cristalinos y vibración
     const fx = this.o.x + ux * front, fz = this.o.z + uz * front, fy = terrainH(fx, fz);
     // filas de estalactitas que brotan inclinadas hacia delante, con grieta violeta y esquirlas

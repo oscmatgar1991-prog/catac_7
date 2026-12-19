@@ -42,8 +42,8 @@ export const HERO_SKILLS = {
     },
     // OBSIDIANA — AVALANCHA: oleada de fragmentos de obsidiana que avanza por el escenario
     obsidian: {
-      id: 'obsidian', name: 'Obsidiana: Avalancha', icon: '🖤', cd: 18,
-      prep: 1.0, exec: 2.4, recover: 0.45, // prep: postura de combate y armadura de roca en los brazos
+      id: 'obsidian', name: 'Telequinesis de Obsidiana', icon: '🖤', cd: 18, fistT: 0.3,
+      prep: 1.5, exec: 2.4, recover: 0.45, // prep: postura de combate y armadura de roca en los brazos
       length: 22, width: 8,         // recorrido y anchura de la avalancha
       shards: 110,                  // fragmentos
       damage: 24, force: 16, rootT: 0.8,
@@ -325,13 +325,13 @@ export const HERO_SKILLS = {
     },
     // CETRO DE SATURNO (arma): barrido → giro completo → golpe al suelo con onda anular
     staff: { id: 'saturnstaff', name: 'Cetro de Saturno', icon: '🔱', cd: 1.3, prep: 0.16, swing: 0.22, recover: 0.22, reach: 3.2, arcDeg: 150, ringR: 4.2, damage: 8, force: 5 },
-    // CORONA DE SATURNO (especial): levita, una gran estructura de anillos gira, se expande y estalla en Éter
+    // CORONA DE SATURNO (especial): levita, SIETE anillos (D, C, B, A, F, G, E) giran a su alrededor, se expanden y estallan en Éter
     saturn: {
       id: 'saturncrown', name: 'Corona de Saturno', icon: '🌌', cd: 24,
       prep: 1.1, exec: 1.8, burstT: 0.45, recover: 0.7, // ascenso · expansión · descarga · descenso
       lift: 0.9,                              // altura a la que levita (m)
       radius: 12,                             // alcance de la expansión y de la descarga
-      ringDamage: 6, ringForce: 9,            // golpe de cada frente de anillo (3 anillos)
+      ringDamage: 2.6, ringForce: 6,          // golpe de cada frente de anillo (7 anillos: D, C, B, A, F, G, E)
       damage: 20, force: 16,                  // descarga final
     },
   },
@@ -391,8 +391,8 @@ HERO_SKILLS.kyra.leafward = { id: 'leafward', name: 'Vórtice Otoñal', icon: '�
 
 // KYRA · doble clic en Especial: CONVERGENCIA DE LAS CUATRO ESTACIONES (las cuatro colas se fusionan y estallan)
 HERO_SKILLS.kyra.fusion = {
-  id: 'fusion', name: 'Convergencia de las Cuatro Estaciones', icon: '🌈', cd: 22,
-  wakeT: 0.65, danceT: 0.8, convT: 1.3, coreT: 0.4, blastT: 0.55, backT: 0.8,
+  id: 'fusion', name: 'Aurora Polar: Ciclo de las Cuatro Estaciones', icon: '🌈', cd: 22,
+  wakeT: 0.65, cycleT: 3.2, danceT: 0.8, convT: 1.3, coreT: 0.4, blastT: 0.55, backT: 0.8, // cycleT: Ciclo de las Cuatro Estaciones (aurora que congela + 4 estaciones)
   blastR: 9.5, blast: { soldado: 24, capitan: 20, jefe: 18 },
   frozenMul: 1.6, // los enemigos congelados por la Aurora Polar se fracturan y reciben más daño
 };

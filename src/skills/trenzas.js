@@ -206,7 +206,104 @@ function grietas(r) {
 }
 
 /* ====================================================================== */
+/* ---------- runas doradas del halo (una textura por glifo, se comparten) ---------- */
+const GLIFOS = ['ᚠ', 'ᚦ', 'ᚨ', 'ᚱ', 'ᚲ', 'ᛉ', 'ᛊ', 'ᛞ'];
+let _runas = null;
+function texRunas() {
+  if (_runas) return _runas;
+  _runas = GLIFOS.map((ch) => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); g.font = 'bold 46px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = '#ffd890'; g.shadowBlur = 10; g.fillStyle = '#fff2c8'; g.fillText(ch, 32, 34);
+    return new THREE.CanvasTexture(c);
+  });
+  return _runas;
+}
+const ORO = 0xffe2a0;
+
 export class TrenzasSkill extends Skill {
+  // MELENA CELESTIAL: además de las dos trenzas, la melena se abre en hebras sueltas (unas sólidas, otras etéreas) que se
+  // extienden hacia los enemigos, con un gran halo dorado con runas detrás de Voya. Todo se limpia al terminar.
+  update(dt) { const r = super.update(dt); this.melena(dt); return r; }
+  melenaCrear() {
+    const H = this.p.H, sc = this.g.scene, N = LITE ? 4 : 6;
+    this.hebras = Array.from({ length: N }, (_, i) => {
+      const tr = new Trenza(sc, { grosor: H * 0.028, n: LITE ? 24 : 34, radial: LITE ? 5 : 6 });
+      tr.anillos.forEach((a) => { a.visible = false; });
+      tr.punta.traverse((o) => { if (o.isMesh) o.visible = false; });
+      tr.mat.transparent = true; tr.mat.depthWrite = false;
+      tr.etereo = i % 2 === 1;
+      tr.mat.opacity = tr.etereo ? 0.5 : 0.92;
+      if (tr.etereo) tr.mat.blending = THREE.AdditiveBlending;
+      tr.mat.emissive.setHex(ORO);
+      tr.visible(false);
+      this.track({ kill: () => tr.dispose() });
+      return tr;
+    });
+    // halo: disco de luz, dos cercos concéntricos y runas que giran
+    const halo = glowSprite(ORO); halo.visible = true; halo.scale.setScalar(0.001); sc.add(halo);
+    const cerco = (r0, color) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r0 + 0.03, 64), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); m.frustumCulled = false; sc.add(m); return m; };
+    const cercos = [cerco(0.88, ORO), cerco(1.0, 0xffffff)];
+    const runas = texRunas().map((tx) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); s.scale.setScalar(0.001); sc.add(s); return s; });
+    this.aureola = { halo, cercos, runas, k: 0 };
+    this.track({ kill: () => { sc.remove(halo, ...cercos, ...runas); halo.material.dispose(); cercos.forEach((c) => { c.geometry.dispose(); c.material.dispose(); }); runas.forEach((r) => r.material.dispose()); } });
+  }
+  melena(dt) {
+    const s = this.stageName;
+    if (s === 'fin' || s === 'recuperacion') { if (this.hebras) { this.hebras.forEach((tr) => tr.visible(false)); this.aureola.k = 0; this.melenaAureola(0); } return; }
+    if (!this.hebras) { if (s !== 'carga') return; this.melenaCrear(); }
+    const k = this.stageK, p = this.p, H = p.H, { f, l } = this.ejes();
+    // alcance de las hebras: crecen en carga/agarre, se mantienen y recogen al final
+    let reach = 0;
+    if (s === 'carga') reach = 0.25 * ease(k);
+    else if (s === 'agarre') reach = lerp(0.25, 1, ease(k));
+    else if (s === 'retraer') reach = 1 - ease(clamp(k / 0.92, 0, 1));
+    else reach = 1;
+    const vis = reach > 0.02;
+    this.aureola.k += ((vis ? 1 : 0) - this.aureola.k) * (1 - Math.exp(-6 * dt));
+    this.melenaAureola(this.aureola.k);
+    // objetivos: los enemigos cercanos (o las presas), repartidos entre las hebras
+    const objetivos = (this.presas && this.presas.length ? this.presas.map((q) => q.t) : this.cercanos(this.def.range)).filter((t) => !t.dead).slice(0, 4);
+    const raiz = this.ancla(0).add(this.ancla(1)).multiplyScalar(0.5); raiz.y += H * 0.2;
+    this.hebras.forEach((tr, i) => {
+      tr.visible(vis); tr.anillos.forEach((an) => { an.visible = false; }); // hebras sueltas: sin aros
+      if (!vis) return;
+      const t = objetivos.length ? objetivos[i % objetivos.length] : null;
+      let fin;
+      if (t) { const c = this.centroDe(t); fin = c.lerp(raiz, 0.0); fin.x += Math.cos(this.t * 3 + i * 2) * 0.35; fin.z += Math.sin(this.t * 3 + i * 2) * 0.35; }
+      else { const an = (i / this.hebras.length - 0.5) * 2.6; fin = raiz.clone().addScaledVector(f, Math.cos(an) * H * 2.6).addScaledVector(l, Math.sin(an) * H * 2.6); fin.y = p.pos.y + H * (0.9 + 0.5 * Math.sin(this.t * 2 + i)); }
+      const tip = raiz.clone().lerp(fin, reach);
+      const lado = (i % 2 ? 1 : -1) * (0.4 + 0.15 * i);
+      const c1 = raiz.clone().addScaledVector(l, lado * H * 0.5).addScaledVector(f, -H * 0.2); c1.y += H * 0.9;
+      const c2 = tip.clone().lerp(raiz, 0.4); c2.y += H * 0.5 * reach;
+      const dir = tip.clone().sub(raiz).normalize(), side = new THREE.Vector3().crossVectors(dir, UP).normalize();
+      for (let j = 0; j < tr.n; j++) {
+        const u = j / (tr.n - 1), v = 1 - u, q = tr.goal[j];
+        q.set(0, 0, 0).addScaledVector(raiz, v * v * v).addScaledVector(c1, 3 * v * v * u).addScaledVector(c2, 3 * v * u * u).addScaledVector(tip, u * u * u);
+        const env = Math.sin(u * Math.PI);
+        q.addScaledVector(side, Math.sin(u * 8 - this.t * 7 + i * 1.7) * H * 0.07 * env);
+        q.y += Math.cos(u * 6 - this.t * 5 + i) * H * 0.05 * env;
+      }
+      this.evitar(tr);
+      tr.seguir(dt * 1.4, 0.3); tr.dibujar(this.t, 0.9 + 0.4 * Math.sin(this.t * 3 + i));
+      if (Math.random() < 0.5) { const q = tr.pts[Math.floor(rnd(2, tr.n))]; this.g.fx.sparkle(q.x + rnd(-0.1, 0.1), q.y + rnd(-0.1, 0.1), q.z + rnd(-0.1, 0.1), Math.random() < 0.5 ? ORO : 0xffffff, 0.8); }
+    });
+  }
+  melenaAureola(k) {
+    const a = this.aureola; if (!a) return;
+    const p = this.p, H = p.H, f = this.fwd, on = k > 0.01;
+    const c = V(p.pos.x - f.x * H * 0.3, p.pos.y + H * 1.0, p.pos.z - f.z * H * 0.3);
+    a.halo.visible = on; a.cercos.forEach((m) => { m.visible = on; }); a.runas.forEach((r) => { r.visible = on; });
+    if (!on) return;
+    a.halo.position.copy(c); a.halo.scale.setScalar(H * 2.8 * k); a.halo.material.opacity = 0.5 * k;
+    a.cercos.forEach((m, i) => { m.position.copy(c); m.rotation.set(0, p.facing, this.t * (i ? -0.4 : 0.3)); m.scale.setScalar(H * (0.8 + 0.18 * i) * k); m.material.opacity = (0.8 - 0.25 * i) * k; });
+    const R = H * 0.8 * k, r = V(Math.cos(p.facing), 0, -Math.sin(p.facing));
+    a.runas.forEach((s, i) => {
+      const an = this.t * 0.7 + (i / a.runas.length) * TAU;
+      s.position.set(c.x + r.x * Math.cos(an) * R, c.y + Math.sin(an) * R, c.z + r.z * Math.cos(an) * R);
+      s.scale.setScalar(H * 0.16 * k); s.material.opacity = (0.65 + 0.35 * Math.sin(this.t * 4 + i)) * k;
+    });
+  }
   begin() {
     this.an = this.p.model && this.p.model.root ? anclas(this.p.model) : null;
     if (!this.an) return false;
@@ -561,6 +658,7 @@ export class TrenzasSkill extends Skill {
   soltar() { for (const q of this.presas || []) if (q.presa) { q.presa.life = 0; q.presa.end(); q.presa = null; } }
   cleanup() {
     this.soltar();
+    this.hebras = null; this.aureola = null;
     this.camara(0);
     this.pose.dy = 0; this.pose.sy = 1; this.pose.rx = 0;
     if (this.amb && this.amb.kill) this.amb.kill();
