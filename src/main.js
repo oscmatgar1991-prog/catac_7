@@ -94,13 +94,16 @@ const GradeShader = {
       gl_FragColor = c; }`,
 };
 
+let aliviado = false; // el equipo iba justo: se vuelve a la resolución base (sin suavizado extra)
+// escritorio en calidad media: resolución hasta 1,5× en pantallas de alta densidad (antes 1×: imagen borrosa) y MSAA 4× (sin parpadeo en los bordes)
+const nitidoEscritorio = () => !IS_TOUCH && quality !== 'high' && pixelScale >= 1 && !aliviado;
 function pixelRatio() {
-  return (quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.75) : IS_TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : 1) * pixelScale;
+  return (quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.75) : IS_TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : nitidoEscritorio() ? Math.min(window.devicePixelRatio || 1, 1.5) : 1) * pixelScale;
 }
 const URLQ = new URLSearchParams(location.search);
 function buildComposer(w, h) {
   const pr = pixelRatio();
-  const msaa = quality === 'high' && URLQ.get('msaa') === '1';
+  const msaa = (quality === 'high' && URLQ.get('msaa') === '1') || nitidoEscritorio();
   const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: msaa ? 4 : 0 });
   composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(pr);
@@ -647,13 +650,13 @@ function autoQuality(dt) {
   if (aqDone && !aq2Done) {
     // segunda red: aun en calidad media va por debajo de ~32 fps → menos resolución y sin sombras del sol
     if (avg > 1 / 32) {
-      aq2Done = true; pixelScale = 0.7; world.sun.castShadow = false; curW = 0;
+      aq2Done = true; aliviado = true; pixelScale = 0.7; world.sun.castShadow = false; curW = 0;
       ui.banner('find', '⚙️ Modo ligero', 'Tu equipo iba justo: se bajó la resolución y se quitaron las sombras para ganar fluidez');
     }
     return;
   }
   if (avg > 1 / 40) {
-    aqDone = true;
+    aqDone = true; aliviado = true;
     setQuality('low');
     if (!IS_TOUCH) aqT = aqSum = aqN = 0;
     ui.banner('find', '⚙️ Calidad Media', 'El juego iba lento: se ha bajado la calidad para que vaya fluido (puedes cambiarla en el menú)');

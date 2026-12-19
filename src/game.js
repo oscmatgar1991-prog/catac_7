@@ -1991,6 +1991,7 @@ export class Game {
     const charDt = envDt * (1 - fk), allyDt = dtg * (1 - fk);
 
     const introLocked = this.state === 'intro';
+    this.cineBars(introLocked && this.introT < (this.introPanT ?? INTRO.pan) - 0.4);
     if (introLocked) {
       this.introT += real;
       const T = { ...INTRO, pan: this.introPanT ?? INTRO.pan, blend: this.introBlendT ?? INTRO.blend }, D = T.pan + T.blend, t = this.introT;
@@ -2418,6 +2419,19 @@ export class Game {
     }
     pos.set(out[0], this.introGround(out[0], out[1], path.ground || 7) + out[2], out[1]);
     look.set(lo[0], terrainH(lo[0], lo[1]) + lo[2], lo[1]);
+  }
+
+  // bandas de cine arriba y abajo durante el recorrido por el mundo (entran y salen suavemente; solo decoración, no tapan el juego)
+  cineBars(on) {
+    if (!this._bars) {
+      if (!on) return;
+      const mk = (pos) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;left:0;right:0;${pos}:0;height:0;background:#000;z-index:40;pointer-events:none;transition:height .9s cubic-bezier(.4,0,.2,1)`; document.body.appendChild(d); return d; };
+      this._bars = [mk('top'), mk('bottom')];
+    }
+    if (this._barsOn === on) return;
+    this._barsOn = on;
+    const h = on ? '9vh' : '0';
+    for (const b of this._bars) b.style.height = h;
   }
 
   introCamera() {

@@ -72,7 +72,7 @@ export function build(K, { scene }) {
   // PASOS OBLIGADOS (sendero principal, puentes y sus accesos): ningún edificio ni árbol puede invadirlos
   const PASOS = [];                                     // rectángulos { x0, x1, z0, z1 }
   for (let z = -94; z < 70; z += 4) { const x = 2 + 2.5 * Math.sin((z + 2) * 0.06); PASOS.push({ x0: x - 2.8, x1: x + 2.8, z0: z, z1: z + 4 }); }
-  for (const bx of [0, -30, 42]) PASOS.push({ x0: bx - 3.6, x1: bx + 3.6, z0: creekC(bx) - 14, z1: creekC(bx) + 14 });
+  for (const bx of [0, -30, 42]) PASOS.push({ x0: bx - 5.2, x1: bx + 5.2, z0: creekC(bx) - 14, z1: creekC(bx) + 14 });
   for (const bz of [-30, 30]) PASOS.push({ x0: 53, x1: 97, z0: bz - 4.5, z1: bz + 4.5 });
   const enPaso = (x0, x1, z0, z1) => PASOS.some((p) => x0 < p.x1 && x1 > p.x0 && z0 < p.z1 && z1 > p.z0);
   // si una construcción cae sobre un paso, se aparta lo mínimo (sin gastar números aleatorios: el resto del mapa no cambia)
@@ -234,12 +234,16 @@ export function build(K, { scene }) {
   const MP = modelBatch();
   for (const bx of [0, -30, 42]) {
     const zc = creekC(bx), dy = Math.max(terrainH(bx, zc - 7), terrainH(bx, zc + 7), 0.4) + 0.15;
-    // PUENTE_MADERA (carpeta MUNDOS) en la pasarela del sendero principal
-    if (bx === 0 && modelBridge(K, MP, { file: 'puente_madera', piece: '*@a', x0: bx, z0: zc - 7, x1: bx, z1: zc + 7, extra: 1.08, name: 'pasarelas' })) continue;
+    // PUENTE_MADERA (carpeta MUNDOS) en todas las pasarelas del caño (si el modelo no cargó, queda el puente de tablones de reserva)
+    if (modelBridge(K, MP, { file: 'puente_madera', piece: '*@a', x0: bx, z0: zc - 7, x1: bx, z1: zc + 7, extra: 1.08, name: 'pasarelas' })) continue;
     K.bridge({ x0: bx, z0: zc - 7, x1: bx, z1: zc + 7, width: 4.5, deckY: dy, name: 'pasarelas', color: 0x8a6a48, rail: 0x5a4028 });
   }
+  // puentes largos del puerto (28 m): dos tramos encadenados del mismo PUENTE_MADERA, con los extremos a la altura del muelle
+  for (const bz of [-30, 30]) {
+    const tramos = [[66, 80], [80, 94]].map(([xa, xb]) => modelBridge(K, MP, { file: 'puente_madera', piece: '*@a', x0: xa, z0: bz, x1: xb, z1: bz, extra: 1.04, name: 'puentes', endY: 0.6 }));
+    if (!tramos.every(Boolean)) K.bridge({ x0: 66, z0: bz, x1: 94, z1: bz, width: 6, deckY: 0.6, name: 'puentes', color: 0x8a6a48, rail: 0x5a4028 });
+  }
   MP.flush(scene);
-  for (const bz of [-30, 30]) K.bridge({ x0: 66, z0: bz, x1: 94, z1: bz, width: 6, deckY: 0.6, name: 'puentes', color: 0x8a6a48, rail: 0x5a4028 });
   K.box(90.5, 0.1, 0, 4, 0.4, 24, 0x8a6a48, { tag: 'dock' });
   for (let z = -10; z <= 10; z += 5) K.cand('street', 90.5, 0.52, z, { zone: 'muelle', type: 'ground' });
   // cajas de pesca apiladas en el puerto (sustituyen a los contenedores)
@@ -315,14 +319,15 @@ export function build(K, { scene }) {
     water: { mode: 'rise', base: 0.05, max: 3.6, pow: 1.5, amp: 2.4, surgeAt: 210, surge: 1.4, colors: { shallow: 0x3a8a9a, deep: 0x123a4a, mud: 0x6a6a58 } },
     extra: {
       // ENTRADA CINEMATOGRÁFICA (~11s): Hurricane: panorama de la costa → FARO (plano largo y paso lateral) → barrido hacia la PISTA y la avioneta, vista de norte a sur.
-      introPath: () => ({ blend: 2.2, keys: [
-        { t: 0, p: [112, 40, 58], l: [98, -96, 16] },
-        { t: 1.5, p: [114, -8, 50], l: [98, -96, 16] },
-        { t: 2.8, p: [92, -40, 36], l: [98, -96, 16] },
-        { t: 4.7, p: [62, -36, 46], l: [-10, -100, 0] },
-        { t: 6.9, p: [28, -44, 46], l: [-40, -40, 0] },
-        { t: 9.3, p: [-6, -64, 46], l: [-20, 30, 0] },
-        { t: 11.3, p: [-36, -74, 44], l: [-20, 34, 0] },
+      // plano más largo y pausado (≈14 s): cámara alta y estable, giros muy suaves (mirada y altura filtradas más), sin acelerones
+      introPath: () => ({ blend: 2.6, sigma: 1.7, ysigma: 2.2, keys: [
+        { t: 0, p: [112, 40, 62], l: [98, -96, 16] },
+        { t: 2.0, p: [114, -4, 54], l: [98, -96, 16] },
+        { t: 3.6, p: [94, -36, 42], l: [98, -96, 16] },
+        { t: 6.0, p: [64, -36, 50], l: [-10, -100, 0] },
+        { t: 8.8, p: [30, -44, 50], l: [-40, -40, 0] },
+        { t: 11.8, p: [-4, -64, 50], l: [-20, 30, 0] },
+        { t: 14.2, p: [-36, -74, 48], l: [-20, 34, 0] },
       ] }),
       noDecor: (x, z) => onRunway(x, z), noSpawn: (x, z) => onRunway(x, z, 1),
       seed, windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },

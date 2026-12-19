@@ -179,7 +179,7 @@ export function halfSize(file, piece, h, ry = 0) { const i = pieceInfo(file, pie
    (x0, z0) a (x1, z1). El tablero transitable sigue el ARCO REAL del modelo: se mide la altura del tablero en la franja
    central de la pieza (por vértices) y se colocan losas de colisión a esa altura, más las barandillas a los lados.
    Devuelve { h, y, deck(t) } o null si el modelo no está cargado. */
-export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extra = 1.06, name = 'puente', bins = 40, sink = 0, sy = 1, baseY = null, stairs = null }) {
+export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extra = 1.06, name = 'puente', bins = 40, sink = 0, sy = 1, baseY = null, stairs = null, endY: endYFijo = null }) {
   const info = pieceInfo(file, piece);
   if (!info) return null;
   const len = Math.hypot(x1 - x0, z1 - z0) * extra, h = len / info.w;
@@ -202,7 +202,7 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
   for (let b = 0; b < bins; b++) if (prof[b] < 0) { let l = b, r = b; while (l > 0 && prof[l] < 0) l--; while (r < bins - 1 && prof[r] < 0) r++; prof[b] = Math.max(prof[l], prof[r], 0); }
   // altura: los extremos del tablero quedan a ras de las orillas
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  const endY = (terrainH(x0, z0) + terrainH(x1, z1)) / 2;
+  const endY = endYFijo ?? (terrainH(x0, z0) + terrainH(x1, z1)) / 2; // endYFijo: altura exacta de los extremos (tramos encadenados sobre el agua)
   const y = baseY ?? (endY - ((prof[0] + prof[bins - 1]) / 2) * h * sy - sink);
   const hy = h * sy;                                     // sy < 1: puente más bajo (arcos a la vista sin enterrarlo)
   const co = centerOf(info, h, ry);

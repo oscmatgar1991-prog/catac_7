@@ -885,9 +885,12 @@ export class ChaseCam {
     this.shakeAmt = damp(this.shakeAmt, 0, 3, dt);
     cam.position.copy(this.pos);
     if (this.shakeAmt > 0.002) {
-      cam.position.x += (Math.random() - 0.5) * this.shakeAmt;
-      cam.position.y += (Math.random() - 0.5) * this.shakeAmt;
-      cam.position.z += (Math.random() - 0.5) * this.shakeAmt;
+      // temblor suave: ondas de baja frecuencia (sin ruido aleatorio fotograma a fotograma, que se ve como vibración/desenfoque) y con tope
+      this.shakeT = (this.shakeT || 0) + dt;
+      const a = Math.min(this.shakeAmt, 0.22) * 0.8, s = this.shakeT;
+      cam.position.x += a * (Math.sin(s * 23.1) * 0.6 + Math.sin(s * 37.7 + 1.3) * 0.4);
+      cam.position.y += a * (Math.sin(s * 19.3 + 2.1) * 0.6 + Math.sin(s * 41.3 + 0.4) * 0.4);
+      cam.position.z += a * (Math.sin(s * 27.9 + 4.2) * 0.6 + Math.sin(s * 33.1 + 2.7) * 0.4);
     }
     cam.lookAt(this.look);
     this.fovKick = damp(this.fovKick, 0, 4, dt);
