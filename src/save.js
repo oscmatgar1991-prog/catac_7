@@ -11,9 +11,9 @@ export const VOYA_TEST = true;
 // PERFIL ACTIVO: cada perfil tiene su propia partida (claves y base IndexedDB propias). Cambiar de perfil recarga la página.
 // Sin perfil activo (p. ej. aún no se ha elegido) se usa la partida local de siempre.
 const PERFIL = (typeof localStorage !== 'undefined' && Perfiles.activo) || null;
-const KEY = Perfiles.claveSave(PERFIL && PERFIL.id);
+const KEY = Perfiles.claveSave(PERFIL && PERFIL.clave);
 const KEY_BAK = KEY + '_bak'; // copia de seguridad: la última partida válida anterior a la actual
-const IDB_NOMBRE = PERFIL ? `guardianes_salvajes_${PERFIL.id}` : 'guardianes_salvajes';
+const IDB_NOMBRE = PERFIL ? `guardianes_salvajes_${PERFIL.clave}` : 'guardianes_salvajes';
 const FORMAT = 3; // versión del formato de guardado (3 = envoltorio con fecha + copia en IndexedDB)
 
 const DEFAULT = () => ({
@@ -138,7 +138,7 @@ function persist() {
 let nubeSucia = null, nubeTimer = 0, nubeBusy = false;
 export const NubeEstado = { estado: PERFIL ? 'espera' : 'sin_perfil', ultima: 0, error: '' }; // espera | subiendo | ok | sin_red
 function resumenPerfil() {
-  try { Perfiles.resumen(PERFIL.id, { completed: data.completed, score: data.score, hero: data.hero, people: data.people, animals: data.animals }); } catch (e) { /* ok */ }
+  try { Perfiles.resumen(PERFIL.clave, { completed: data.completed, score: data.score, hero: data.hero, people: data.people, animals: data.animals }); } catch (e) { /* ok */ }
 }
 function programarNube(ms = 4000) { clearTimeout(nubeTimer); nubeTimer = setTimeout(subirNube, ms); }
 async function subirNube() {
@@ -147,12 +147,13 @@ async function subirNube() {
   nubeBusy = true; NubeEstado.estado = 'subiendo';
   const env = nubeSucia;
   try {
-    await Nube.guardar(PERFIL.id, PERFIL.codigo, env);
+    await Nube.guardar(PERFIL.clave, PERFIL.nombre, env);
     if (nubeSucia === env) nubeSucia = null;
     NubeEstado.estado = 'ok'; NubeEstado.ultima = Date.now(); NubeEstado.error = '';
   } catch (e) {
     NubeEstado.estado = 'sin_red'; NubeEstado.error = String(e && e.message || e);
-    if (/no_autorizado/.test(NubeEstado.error)) { nubeSucia = null; NubeEstado.estado = 'sin_red'; } // el perfil ya no existe en la nube: no insistir
+    if (/datos_antiguos/.test(NubeEstado.error)) { nubeSucia = null; NubeEstado.estado = 'ok'; recuperarNube().then((a) => { if (a) location.reload(); }); } // la nube tiene algo más reciente: se trae
+    else if (/clave_invalida|nombre_invalido|datos_grandes/.test(NubeEstado.error)) { nubeSucia = null; } // no se puede subir: no insistir
     else programarNube(20000);
   } finally { nubeBusy = false; if (nubeSucia && NubeEstado.estado !== 'sin_red') programarNube(1000); }
 }
@@ -160,7 +161,7 @@ async function subirNube() {
 async function recuperarNube() {
   if (!PERFIL) return false;
   try {
-    const r = await Nube.entrar(PERFIL.codigo);
+    const r = await Nube.entrar(PERFIL.clave);
     if (!r) return false;
     const env = r.datos, cd = env && validar(env.d || env);
     const ct = num(env && env.t, 0), local = leer(KEY) || leer(KEY_BAK);
@@ -302,6 +303,6 @@ if (typeof window !== 'undefined') {
   });
   window.addEventListener('online', () => { if (nubeSucia) programarNube(500); });
   window.addEventListener('pagehide', () => { // último intento al cerrar: keepalive deja terminar la subida aunque se cierre la pestaña
-    if (PERFIL && nubeSucia) { try { Nube.guardarAlCerrar(PERFIL.id, PERFIL.codigo, nubeSucia); } catch (e) { /* ok */ } }
+    if (PERFIL && nubeSucia) { try { Nube.guardarAlCerrar(PERFIL.clave, PERFIL.nombre, nubeSucia); } catch (e) { /* ok */ } }
   });
 }

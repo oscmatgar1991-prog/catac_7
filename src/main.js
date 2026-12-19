@@ -28,7 +28,7 @@ import { LEVELS } from './levels.js';
 import { prizeShow } from './premios_data.js';
 import { WorldSelect } from './worldselect.js';
 import { CinematicIntro } from './intro/intro.js';
-import { iniciarPerfiles } from './perfiles_ui.js'; // perfiles de jugador + partida en la nube
+import { iniciarPerfiles, pedirPerfil } from './perfiles_ui.js'; // perfiles de jugador + partida en la nube
 import { VideoIntro } from './intro/video_intro.js'; // intro nueva (9 vídeos + música); la 3D anterior sigue en intro.js (?intro=3d)
 import { Save } from './save.js';
 import { ITEMS } from './items.js';
@@ -226,13 +226,16 @@ const worldSel = new WorldSelect();
 // Intro cinematográfica: se muestra al abrir el juego (mientras el juego carga detrás) y se puede repetir desde el título
 const USE_3D_INTRO = URLQ.get('intro') === '3d';
 const intro = USE_3D_INTRO ? new CinematicIntro({
-  onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } },
+  onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } pedirPerfil(); },
   // Bada, Kairo y Jaglion aparecen en la intro con SU MODELO 3D del juego (el mismo que controla el jugador)
   getModel: (id) => (hasGLB(id) ? getHeroModel(id) : null),
-}) : new VideoIntro({ onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } } });
+}) : new VideoIntro({ onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } pedirPerfil(); } });
 window.__intro = intro; // acceso para pruebas
-iniciarPerfiles();
-if (URLQ.get('intro') !== '0') intro.showGate(); // ?intro=0 la omite
+// ?intro=0 la omite; tras elegir jugador la página se recarga y la intro (ya vista) no se repite
+const INTRO_VISTA = (() => { try { return sessionStorage.getItem('gs_intro_hecho') === '1'; } catch (e) { return false; } })();
+const INTRO_PREVISTA = URLQ.get('intro') !== '0' && !INTRO_VISTA;
+if (INTRO_PREVISTA) intro.showGate();
+iniciarPerfiles({ introPrevista: INTRO_PREVISTA }); // la pantalla de jugador sale al terminar la intro
 window.__ws = worldSel; // acceso para pruebas
 function enterMissions() {
   mode = 'worlds';
