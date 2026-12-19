@@ -14,7 +14,9 @@ const PATAS = [
   { a: 'thigh_L', b: 'shin_L', c: 'foot_L', par: 1 },
 ];
 const COLA = ['tail_1', 'tail_2', 'tail_3', 'tail_4', 'tail_5', 'tail_6'];
-const NECESARIOS = ['root', 'spine', 'spine2', 'chest', 'neck', 'neck2', 'head', 'head_end', 'jaw', 'hips', ...COLA, ...PATAS.flatMap((p) => [p.a, p.b, p.c])];
+const COLA_MAX = Array.from({ length: 12 }, (_, i) => `tail_${i + 1}`); // el dragón serpiente (LONG.glb) tiene hasta 12 eslabones de cola
+// Imprescindibles: el cuerpo, la cabeza y al menos 6 eslabones de cola. Las patas son opcionales (el Long serpentino no las tiene).
+const NECESARIOS = ['root', 'spine', 'spine2', 'chest', 'neck', 'neck2', 'head', 'head_end', 'jaw', 'hips', ...COLA];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -44,7 +46,9 @@ export class LongRig {
     const h = body.worldToLocal(B.head_end.getWorldPosition(new THREE.Vector3()));
     this.s = r.distanceTo(h) / this.pos(B.root, _A).distanceTo(this.pos(B.head_end, _B));
     this.o = r.clone().addScaledVector(this.pos(B.root, _A), -this.s);
-    this.patas = PATAS.map((p) => {
+    this.cola = COLA_MAX.filter((n) => B[n]);           // eslabones de cola presentes
+    this.serp = !PATAS.every((p) => B[p.a] && B[p.b] && B[p.c]); // sin patas: dragón serpiente (cuerpo enroscado)
+    this.patas = PATAS.filter((p) => B[p.a] && B[p.b] && B[p.c]).map((p) => {
       const casa = this.pos(B[p.c], new THREE.Vector3());
       casa.x *= 1.12; // apoyo un poco más abierto: postura firme
       return { ...p, A: B[p.a], Bn: B[p.b], C: B[p.c], casa, plantada: null, paso: null, mano: p.c.startsWith('hand') };
@@ -71,7 +75,9 @@ export class LongRig {
   }
   rot(nombre, x = 0, y = 0, z = 0) {
     const h = this.B[nombre]; if (!h) return;
-    h.quaternion.multiply(_q.setFromEuler(_e.set(x, y, z, 'YXZ')));
+    // serpiente: la cola tiene 12 eslabones encadenados (el giro se acumula): cada uno gira solo una parte
+    const k = this.serp && nombre.startsWith('tail_') ? 0.3 : 1;
+    h.quaternion.multiply(_q.setFromEuler(_e.set(x * k, y * k, z * k, 'YXZ')));
   }
   // aplica al hueso un giro expresado en el espacio del esqueleto
   girar(h, q) {
@@ -213,7 +219,8 @@ export class LongRig {
     _q.setFromEuler(_e.set(rear, 0, V.roll + peso * 0.025 * (1 - V.fly), 'YXZ'));
     const cadera = _A.copy(B.hips.userData.p0), nuevo = _B.copy(cadera).applyQuaternion(_q).negate().add(cadera);
     B.root.position.add(nuevo);
-    B.root.position.y += -V.crouch - this.hundir + resp * 0.005 + trote * 0.006 * andar;
+    const ch = this.serp ? 0.3 : 1; // la serpiente se agacha menos (su base ya descansa en el suelo)
+    B.root.position.y += (-V.crouch - this.hundir) * ch + resp * 0.005 + trote * 0.006 * andar;
     B.root.position.x += peso * 0.012 * (1 - V.fly);
     B.root.position.z += V.lunge - this.golpe * 0.02;
     B.root.quaternion.copy(_q);
@@ -245,7 +252,7 @@ export class LongRig {
     ['mane_1', 'mane_2'].forEach((n, j) => this.rot(n, Math.sin(t * 3.1 - j * 1.3) * viento - rapidez * 0.015, Math.sin(t * 2.3 + j) * viento - curva * 0.5 + sacude * 0.2, 0));
     // cola: onda que viaja hacia la punta, contrapeso en los giros y latigazo al enfurecerse
     const amp = 0.1 * V.cola + 0.05 * V.wave, vel = 1.7 + V.cola * 0.7 + rapidez * 0.25;
-    COLA.forEach((n, j) => {
+    this.cola.forEach((n, j) => {
       const base = j === 0 ? -rear * 0.85 : 0; // al encabritarse, la cola sigue apoyada atrás
       this.rot(n, base + V.tail * 0.2 * (j < 3 ? 1 : -0.3) + onda(j + 6) * 0.13 * V.wave + Math.sin(t * vel * 0.6 - j * 0.6) * amp * 0.35,
         Math.sin(t * vel - j * 0.75) * amp * (0.6 + j * 0.16) - curva * 0.35 + V.lado * 0.3);
