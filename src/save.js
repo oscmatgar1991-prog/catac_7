@@ -6,7 +6,7 @@ import { Nube } from './nube.js';
 // Progresión obligatoria Camp Fire → … → Apocalia. Poner UNLOCK_ALL a true solo para pruebas (la progresión se guarda igual)
 export const UNLOCK_ALL = false;
 // PRUEBAS: Voya disponible desde el principio (sin rescatarla en Apocalia). Poner a false para volver al bloqueo normal.
-export const VOYA_TEST = true;
+export const VOYA_TEST = false;
 
 // PERFIL ACTIVO: cada perfil tiene su propia partida (claves y base IndexedDB propias). Cambiar de perfil recarga la página.
 // Sin perfil activo (p. ej. aún no se ha elegido) se usa la partida local de siempre.
