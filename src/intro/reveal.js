@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { makeBlink } from '../blink.js';
+import { addExtra } from '../skills/animesp.js';
 
 /* ======================================================================
    PRESENTACIÓN DE CADA HÉROE (tras el sobrevuelo del mapa) — «Character Reveal» + «Hero Shot»
@@ -78,13 +80,13 @@ const CFG = {
     ],
   },
   nilo: {
-    // aparece de pie entre gotas pequeñas, hace un giro juguetón (gesto de alegría del propio héroe: giro, cola y brazos), mira a cámara y posa tipo póster
-    hideFirst: true, happy: [0.9, 2.3], drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
+    // aparece de pie entre gotas pequeñas; giro juguetón de 1,4 s con la cola meneándose y un saltito (termina de frente a la cámara);
+    // plano entero → primer plano de la cara (pica UN ojo) → retrato de póster
+    hideFirst: true, spin: [0.9, 2.3], wink: 3.45, drops: [0.05, 3.0], face: [[0, 0], [0.9, 0], [2.3, Math.PI * 2]], title: 3.2,
     shots: [
-      { d: 1.8, from: [0.6, 3.0, 0.25, 0.5], to: [0.3, 2.8, 0.3, 0.5] },
-      { d: 1.6, from: [0.3, 2.6, 0.4, 0.55], to: [0, 2.0, 0.5, 0.62] },
-      { d: 1.5, from: [-0.4, 1.2, 0.8, 0.82], to: [0, 1.0, 0.85, 0.85] },
-      { d: 1.3, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
+      { d: 3.0, from: [0.6, 3.0, 0.25, 0.5], to: [0.25, 2.7, 0.3, 0.5] },
+      { d: 1.6, from: [-0.3, 1.3, 0.8, 0.82], to: [0, 1.0, 0.85, 0.85] },
+      { d: 1.5, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
     ],
   },
   jago: {
@@ -156,10 +158,25 @@ export class HeroReveal {
       });
     }
     this.buildTitle();
+    // NILO: cola que se menea durante el giro, párpados solo para el guiño (un único ojo) y la cabeza se ladea al guiñar
+    if ((this.cfg.spin || this.cfg.wink) && m && m.bones) {
+      const c = this.cfg, Bn = m.bones, tail = Object.keys(Bn).filter((n) => /^tail_\d+$/.test(n)).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5))).map((n) => Bn[n]);
+      if (c.wink && Bn.head) this.blink = makeBlink(this.id, Bn.head, { autoWink: false });
+      this.offExtra = addExtra(m, (B, dt, t, fx) => {
+        const k = this.lastK;
+        if (c.spin && k > c.spin[0] - 0.2 && k < c.spin[1] + 0.9) {
+          const u = cl((k - (c.spin[0] - 0.2)) / (c.spin[1] - c.spin[0] + 1.1)), a = Math.sin(Math.PI * u);        // sube y baja con el giro
+          tail.forEach((b, i) => fx.rot(b, 0, 1, 0, 0.5 * a * Math.sin(k * 12 - i * 0.7) * (0.4 + 0.6 * (i + 1) / tail.length)));
+        }
+        if (this.blink && this.blink.wink && Bn.head) fx.rot(Bn.head, 0, 0, 1, this.blink.winkSide * 0.13 * this.blink.wink);
+      });
+    }
   }
   clearCam() { if (this.camHid) { for (const o of this.camHid) o.visible = true; this.camHid.length = 0; } }
   finish() {
     this.clearCam();
+    if (this.blink) { this.blink.dispose(); this.blink = null; }
+    if (this.offExtra) { this.offExtra(); this.offExtra = null; }
     if (this.happyOn) { this.happyOn = false; this.g.player.celebrate = false; this.g.player.celebrateTimer = 0; }
     this.showHero();
     if (this.hid) { for (const o of this.hid) o.visible = true; this.hid = null; }
@@ -192,9 +209,10 @@ export class HeroReveal {
     for (let i = 0; i < keys.length - 1; i++) if (k >= keys[i][0] && k < keys[i + 1][0]) { off = lerp(keys[i][1], keys[i + 1][1], sm((k - keys[i][0]) / (keys[i + 1][0] - keys[i][0]))); break; }
     if (k < keys[0][0]) off = keys[0][1];
     p.introWalk = 0; g.introLead = 0;
+    const wrap = (a) => { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; }; // (con un giro completo el desvío llega a 2π)
     const bk = k - (this.dur - BACK);
-    if (bk > 0) { const u = sm(cl(bk / BACK)); off = lerp(last[1], Math.PI, u); p.introWalk = u > 0.08 && u < 0.9 ? 0.34 : 0; }
-    const front = 1 - cl(Math.abs(off) / Math.PI);
+    if (bk > 0) { const u = sm(cl(bk / BACK)); off = lerp(wrap(last[1]), Math.PI, u); p.introWalk = u > 0.08 && u < 0.9 ? 0.34 : 0; }
+    const front = 1 - cl(Math.abs(wrap(off)) / Math.PI);
     p.facing = route + Math.PI + off + (POSE_YAW[this.id] || 0) * front;
     // título
     if (this.title) this.title.style.opacity = k > c.title && k < this.dur - 1.1 ? '1' : '0';
@@ -208,6 +226,7 @@ export class HeroReveal {
       if (p.introFlare && this.tick('flare', dt, 0.045)) { const a = Math.random() * 6.283, r = 0.5 + Math.random() * 0.9; g.fx.sparkle(p.pos.x + Math.cos(a) * r, p.pos.y + 0.08, p.pos.z + Math.sin(a) * r, 0xf3ead2, 2.2); }
       if (u >= 1) this.once.has('land') || this.landing();
     }
+    if (c.spin) { const u = cl((k - c.spin[0]) / (c.spin[1] - c.spin[0])); p.introDy = H * 0.06 * Math.sin(Math.PI * u) * (u > 0 && u < 1 ? 1 : 0); } // saltito durante el giro
     if (c.emerge) { const u = sm(cl((k - c.emerge.t0) / (c.emerge.t1 - c.emerge.t0))); p.introDy = -H * 1.2 * (1 - u); }
     // oscurecido temporal (siluetas): se enciende con un barrido de luz que sube por el cuerpo
     if (this.mats) {
@@ -230,6 +249,7 @@ export class HeroReveal {
         else if (!near && !q.o.visible && this.camHid.includes(q.o)) { q.o.visible = true; this.camHid.splice(this.camHid.indexOf(q.o), 1); }
       }
     }
+    if (this.blink) { this.blink.update(dt); if (this.cfg.wink && k >= this.cfg.wink && !this.once.has('wink')) { this.once.add('wink'); this.blink.doWink(); } }
     this.effects(k, dt, H);
   }
   tick(name, dt, every) { this.acc[name] = (this.acc[name] || 0) - dt; if (this.acc[name] <= 0) { this.acc[name] = every; return true; } return false; }
@@ -246,7 +266,7 @@ export class HeroReveal {
     if (c.drops) {
       const gota = (n, v, kk) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = 0.3 + Math.random() * 0.5; fx.spray(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * v, 1.2 + Math.random() * 1.2, Math.sin(a) * v, kk); } };
       if (k >= 0.02 && !this.once.has('nb')) { this.once.add('nb'); gota(14, 1.0, 1.0); }
-      if (c.happy && k >= c.happy[0] && !this.once.has('ns')) { this.once.add('ns'); gota(10, 1.2, 1.0); }
+      if ((c.spin || c.happy) && k >= (c.spin || c.happy)[0] && !this.once.has('ns')) { this.once.add('ns'); gota(10, 1.2, 1.0); }
       if (win(c.drops) && this.tick('drops', dt, 0.09)) {
         const a = Math.random() * 6.283, r = 0.35 + Math.random() * 0.7;
         fx.spray(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * 0.5, 1.4 + Math.random() * 1.0, Math.sin(a) * 0.5, 0.9);

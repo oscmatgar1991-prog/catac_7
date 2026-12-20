@@ -31,7 +31,8 @@ export const hasBlink = (id) => !!EYES[id];
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-export function makeBlink(id, headBone) {
+// opts.autoWink = false: el guiño solo se hace al pedirlo con doWink() (lo usa la presentación del héroe en la partida)
+export function makeBlink(id, headBone, opts = {}) {
   const D = EYES[id];
   if (!D || !headBone) return null;
   const sc = D.rx / 0.037; // los grosores se escalan con el tamaño del ojo (Nilo = 1)
@@ -79,7 +80,7 @@ export function makeBlink(id, headBone) {
     get winkSide() { return wk.eye === 0 ? -1 : 1; },
     doWink() { if (D.wink && wk.t < 0) { wk.t = 0; wk.eye = Math.random() < 0.5 ? 0 : 1; } },
     update(dt) {
-      if (D.wink && wk.t < 0) { wk.wait -= dt; if (wk.wait <= 0 && st.t === 0) { wk.t = 0; wk.eye = Math.random() < 0.5 ? 0 : 1; } }
+      if (D.wink && opts.autoWink !== false && wk.t < 0) { wk.wait -= dt; if (wk.wait <= 0 && st.t === 0) { wk.t = 0; wk.eye = Math.random() < 0.5 ? 0 : 1; } }
       if (wk.t >= 0) {
         wk.t += dt; const u = wk.t;
         wk.w = u < 0.12 ? smooth(u / 0.12) : u < 0.67 ? 1 : Math.max(0, smooth(1 - (u - 0.67) / 0.25));
