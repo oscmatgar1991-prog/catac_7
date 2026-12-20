@@ -250,6 +250,15 @@ export function build(K, { scene }) {
   M.flush(scene);
   return makeDescriptor(K, scene, {
     id: 'rockslide', look, paint, refugeStyle: 'mine', mapView: { cx: 0, cz: 5, half: 105 }, windAmp: 0.8,
-    extra: { rockLanes: LANES, worldColor: ROCK, towerSpot: magic ? { x: magic[0], z: magic[1], h: 12 } : null, noSpawn: (x, z) => laneD(x, z) < 3 && Math.abs(x - cx(z)) > 12, noDecor: (x, z) => laneD(x, z) < CORREDOR + 0.4 },
+    extra: {
+      // SOBREVUELO (8 s): Rockslide: desde el norte (mina y refugio) por encima del valle → pasada baja por la pared oeste y las pedreras → cruce hacia la pared este → llega al sur, donde espera el héroe. Después, su entrada de siempre.
+      introPath: () => ({ blend: 2.2, sigma: 1.0, ysigma: 1.4, keys: [
+        { t: 0, p: [-4, -92, 46], l: [-2, -40, 8] },
+        { t: 2.0, p: [-24, -50, 30], l: [10, -14, 8] },
+        { t: 4.0, p: [-18, -4, 26], l: [12, 26, 6] },
+        { t: 6.0, p: [12, 44, 28], l: [4, 74, 3] },
+        { t: 8.0, p: [6, 100, 34], l: [0, 76, 3] },
+      ] }),
+      rockLanes: LANES, worldColor: ROCK, towerSpot: magic ? { x: magic[0], z: magic[1], h: 12 } : null, noSpawn: (x, z) => laneD(x, z) < 3 && Math.abs(x - cx(z)) > 12, noDecor: (x, z) => laneD(x, z) < CORREDOR + 0.4 },
   });
 }

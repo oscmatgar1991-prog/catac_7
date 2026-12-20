@@ -318,16 +318,14 @@ export function build(K, { scene }) {
     // marejada del huracán (la de Huravela): sube despacio, con olas más altas, y da un golpe de mar a los 210 s
     water: { mode: 'rise', base: 0.05, max: 3.6, pow: 1.5, amp: 2.4, surgeAt: 210, surge: 1.4, colors: { shallow: 0x3a8a9a, deep: 0x123a4a, mud: 0x6a6a58 } },
     extra: {
-      // ENTRADA CINEMATOGRÁFICA (~11s): Hurricane: panorama de la costa → FARO (plano largo y paso lateral) → barrido hacia la PISTA y la avioneta, vista de norte a sur.
-      // plano más largo y pausado (≈14 s): cámara alta y estable, giros muy suaves (mirada y altura filtradas más), sin acelerones
-      introPath: () => ({ blend: 2.6, sigma: 1.7, ysigma: 2.2, keys: [
+      // SOBREVUELO (8 s): Hurricane: panorama de la costa → FARO (paso lateral) → barrido hacia la PISTA y la avioneta, de norte a sur. Después, la entrada del héroe de siempre.
+      introPath: () => ({ blend: 2.6, sigma: 1.2, ysigma: 1.6, keys: [
         { t: 0, p: [112, 40, 62], l: [98, -96, 16] },
-        { t: 2.0, p: [114, -4, 54], l: [98, -96, 16] },
-        { t: 3.6, p: [94, -36, 42], l: [98, -96, 16] },
-        { t: 6.0, p: [64, -36, 50], l: [-10, -100, 0] },
-        { t: 8.8, p: [30, -44, 50], l: [-40, -40, 0] },
-        { t: 11.8, p: [-4, -64, 50], l: [-20, 30, 0] },
-        { t: 14.2, p: [-36, -74, 48], l: [-20, 34, 0] },
+        { t: 1.6, p: [114, -4, 54], l: [98, -96, 16] },
+        { t: 3.0, p: [94, -36, 42], l: [98, -96, 16] },
+        { t: 4.8, p: [60, -38, 50], l: [-10, -100, 0] },
+        { t: 6.5, p: [24, -46, 50], l: [-40, -40, 0] },
+        { t: 8.0, p: [-8, -64, 50], l: [-20, 30, 0] },
       ] }),
       noDecor: (x, z) => onRunway(x, z), noSpawn: (x, z) => onRunway(x, z, 1),
       seed, windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },

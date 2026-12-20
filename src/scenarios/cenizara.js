@@ -1103,13 +1103,13 @@ export function build(K, { scene }) {
       flyover: FLYOVER,
       // primer plano de la presentación: el volcán (la cámara se acerca despacio antes del panorama de siempre)
       // (el antiguo plano previo `introFocus` se sustituye por el recorrido `introPath`, que ya empieza con el volcán en grande)
-      // ENTRADA CINEMATOGRÁFICA (~9s): Volcán: plano general ELEVADO con el volcán dominando el horizonte → descenso en diagonal → pasada por el cráter y las coladas de lava.
+      // SOBREVUELO (8 s): Volcán: plano general ELEVADO con el volcán dominando el horizonte → descenso en diagonal → pasada por el cráter y las coladas de lava. Después, la entrada del héroe de siempre.
       introPath: () => ({ blend: 2.2, ground: 20, keys: [
         { t: 0, p: [-60, 104, 94], l: [0, -120, 10] },
-        { t: 2.8, p: [-12, 42, 72], l: [0, -120, 14] },
-        { t: 5.9, p: [40, -26, 58], l: [0, -122, 20] },
-        { t: 7.8, p: [52, -76, 48], l: [0, -122, 22] },
-        { t: 8.6, p: [42, -90, 56], l: [0, -122, 16] },
+        { t: 2.6, p: [-12, 42, 72], l: [0, -120, 14] },
+        { t: 5.5, p: [40, -26, 58], l: [0, -122, 20] },
+        { t: 7.3, p: [52, -76, 48], l: [0, -122, 22] },
+        { t: 8.0, p: [42, -90, 56], l: [0, -122, 16] },
       ] }),
       fireSeedPool: [[-46, 74], [16, 74], [46, 54], [-16, 54], [-30, 84], [76, 46], [-80, 72], [-70, 40], [-50, -4], [30, 0], [-60, -24], [70, -24], [40, -66], [-40, -64]],
       roadPts: ROAD,
