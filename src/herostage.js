@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { IS_TOUCH } from './platform.js';
 import { HERO_THEME, heroTheme } from './herothemes.js';
 import { makeBlink } from './blink.js';
-import { makeProfile, TAIL_K } from './idleprofiles.js';
+import { makeProfile, TAIL_K, HEAD_K } from './idleprofiles.js';
 
 /* ======================================================================
    ESCENARIO DE PRESENTACIÓN DE HÉROES (pantalla de selección)
@@ -586,8 +586,9 @@ export class HeroStage {
     const kk = 1 - Math.exp(-dt * 2.2);
     lk.y += (lk.ty - lk.y) * kk; lk.x += (lk.tx - lk.x) * kk; lk.z += (lk.tz - lk.z) * kk;
     const breath = Math.sin(t * 1.7);
-    if (bd.neck) { rotAdd(bd.neck, _Y, lk.y * 0.35); rotAdd(bd.neck, _X, lk.x * 0.3); }
-    if (bd.head) { rotAdd(bd.head, _Y, lk.y * 0.65); rotAdd(bd.head, _X, lk.x * 0.7 + 0.008 * breath); rotAdd(bd.head, _Z, lk.z); }
+    const hk = (this.prof && HEAD_K[this.prof.id]) || 1; // héroes cuya cara se deforma al girar mucho la cabeza: giro reducido
+    if (bd.neck) { rotAdd(bd.neck, _Y, lk.y * 0.35 * hk); rotAdd(bd.neck, _X, lk.x * 0.3 * hk); }
+    if (bd.head) { rotAdd(bd.head, _Y, lk.y * 0.65 * hk); rotAdd(bd.head, _X, (lk.x * 0.7) * hk + 0.008 * breath); rotAdd(bd.head, _Z, lk.z * hk); }
     // GUIÑO: mientras dura, la cabeza se inclina un poco hacia el lado del ojo guiñado
     if (this.blink && this.blink.wink && bd.head) rotAdd(bd.head, _Z, this.blink.winkSide * 0.13 * this.blink.wink);
     // RESPIRACIÓN: el pecho sube y baja muy poco

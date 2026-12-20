@@ -20,6 +20,10 @@ const chainOf = (B, re) => Object.keys(B).filter((n) => re.test(n)).sort((a, b) 
 // duración (s) de cada gesto firma por héroe
 const SIG = { jago: 3.2, kairo: 3.0, ambar: 1.6, halley: 1.2, kyra: 5.0, lira: 4.5, nilo: 2.4, voya: 4.2 };
 // escala del balanceo base de la cola (el de herostage): Voya casi quieta; Dona mueve solo la punta
+// giro de cabeza del movimiento base del menú (miradas y ladeos): en estos héroes la cara se deforma si gira mucho, así que se reduce
+export const HEAD_K = { jago: 0.3, kairo: 0.3, ambar: 0.3, kyra: 0.3, lira: 0.3 };
+// separación fija (rad) de la raíz de cada cola de Kyra [rosa, azul, naranja, roja]: las dos de abajo se apartan de las piernas
+const KY_BASE = [0, 0, -0.3, 0.1];
 export const TAIL_K = { voya: 0.35, lira: 0.35 };
 
 export function makeProfile(id, B) {
@@ -48,22 +52,22 @@ export function makeProfile(id, B) {
         // vigilante: las orejas se orientan de forma independiente y, en el gesto, gira la cabeza despacio mientras la cola se enrosca
         SIDES.forEach((s, k) => ears[s].forEach((b) => { const sg = s === 'L' ? 1 : -1; rot(b, Y, sg * 0.06 * Math.sin(t * 0.45 + k * 2.1)); rot(b, X, 0.03 * Math.sin(t * 0.6 + k)); }));
         tail.forEach((b, i) => rot(b, Y, st.dir * 0.17 * es * ((i + 1) / n)));      // la cola se enrosca hacia un lado y se suelta
-        if (B.head) rot(B.head, Y, st.dir * 0.2 * es);
-        if (B.neck) rot(B.neck, Y, st.dir * 0.08 * es);
+        if (B.head) rot(B.head, Y, st.dir * 0.05 * es);
+        if (B.neck) rot(B.neck, Y, st.dir * 0.015 * es);
         ears.L.concat(ears.R).forEach((b) => rot(b, X, 0.1 * es));                    // orejas atentas durante el gesto
       } else if (id === 'kairo') {
         // reptil: ondulación lenta de la cola y, en el gesto, olfateo (cabeza que va de lado a lado con pequeños picos)
         tail.forEach((b, i) => rot(b, Y, 0.05 * Math.sin(t * 0.7 - i * 0.7)));
         const sn = Math.sin(p * Math.PI * 4) * es;
-        if (B.head) { rot(B.head, Y, 0.17 * sn); rot(B.head, X, 0.04 * Math.abs(Math.sin(p * Math.PI * 9)) * es - 0.03 * es); }
-        if (B.neck) rot(B.neck, Y, 0.07 * sn);
+        if (B.head) { rot(B.head, Y, 0.05 * sn); rot(B.head, X, 0.02 * Math.abs(Math.sin(p * Math.PI * 9)) * es - 0.015 * es); }
+        if (B.neck) rot(B.neck, Y, 0.015 * sn);
       } else if (id === 'ambar') {
         // ave: giros bruscos de cabeza (saltan y se quedan quietos) y, en el gesto, las alas se sacuden como plumas
         st.snapT -= dt;
-        if (st.snapT <= 0) { st.snapT = 1.8 + Math.random() * 2.6; st.snapTo = Math.random() < 0.3 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.1 + Math.random() * 0.12); }
+        if (st.snapT <= 0) { st.snapT = 1.8 + Math.random() * 2.6; st.snapTo = Math.random() < 0.3 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.025 + Math.random() * 0.03); }
         st.snap += (st.snapTo - st.snap) * (1 - Math.exp(-dt * 13));
-        if (B.head) { rot(B.head, Y, st.snap); rot(B.head, Z, -st.snap * 0.25); }
-        if (B.neck) rot(B.neck, Y, st.snap * 0.3);
+        if (B.head) { rot(B.head, Y, st.snap); rot(B.head, Z, -st.snap * 0.2); }
+        if (B.neck) rot(B.neck, Y, st.snap * 0.2);
         const rf = Math.sin(p * Math.PI * 9) * es;
         SIDES.forEach((s) => { const sg = s === 'L' ? 1 : -1; wings[s].forEach((b, i) => { rot(b, Z, sg * (0.1 * rf * (0.5 + i * 0.25) + 0.07 * es)); }); });
         if (B.chest) rot(B.chest, X, -0.03 * Math.sin(t * 1.7));                       // respiración más marcada
@@ -85,21 +89,19 @@ export function makeProfile(id, B) {
           rot(b, Y, 0.09 * Math.sin(t * 0.55 + c * 1.6 - i * 0.6) * (0.5 + 0.5 * k));
           rot(b, X, 0.04 * Math.sin(t * 0.8 + c * 2.3 - i * 0.5));
           rot(b, Y, spread[c] * 0.11 * es * (i === 0 ? 1 : 0.5));
+          if (i === 0) rot(b, Y, KY_BASE[c]); // las colas naranja y roja nacen algo separadas de las piernas para no taparlas
         }));
-        if (B.head) rot(B.head, Z, st.dir * 0.05 * es);
+        if (B.head) rot(B.head, Z, st.dir * 0.015 * es);
       } else if (id === 'lira') {
         // atenta: solo se mueve la punta de la cola; la cabeza sigue algo imaginario (barrido lento de lado a lado) y las orejas lo siguen
         tail.forEach((b, i) => { const k = i >= n - 2 ? 1 : 0.15; rot(b, Y, 0.16 * k * Math.sin(t * 1.1 - i * 0.5)); });
         const sw = Math.sin(p * Math.PI * 2) * es;
-        if (B.head) { rot(B.head, Y, 0.17 * sw * st.dir); rot(B.head, X, -0.02 * es); }
-        if (B.neck) rot(B.neck, Y, 0.07 * sw * st.dir);
+        if (B.head) { rot(B.head, Y, 0.05 * sw * st.dir); rot(B.head, X, -0.01 * es); }
+        if (B.neck) rot(B.neck, Y, 0.015 * sw * st.dir);
         SIDES.forEach((s, k) => ears[s].forEach((b) => rot(b, Y, (s === 'L' ? 1 : -1) * 0.05 * Math.sin(t * 0.9 + k) + 0.06 * sw * st.dir)));
       } else if (id === 'nilo') {
-        // juguetón: la cola menea con ritmo vivo y, en el gesto, saluda con el brazo (el guiño está en blink.js)
+        // juguetón: la cola menea con ritmo vivo y, en el gesto, ladea un poco la cabeza y echa las orejas atrás (sin levantar el brazo; el guiño está en blink.js)
         tail.forEach((b, i) => rot(b, Y, 0.09 * Math.sin(t * 2.4 - i * 0.65) * (0.4 + 0.6 * (i + 1) / n)));
-        const wv = es * Math.sin(p * Math.PI * 6 + 0.6);
-        if (B.upper_arm_R) { rot(B.upper_arm_R, Z, -1.25 * es); rot(B.upper_arm_R, X, 0.1 * es); }
-        if (B.forearm_R) rot(B.forearm_R, Z, -1.2 * es + 0.3 * wv);
         if (B.head) rot(B.head, Z, 0.07 * es);
         ears.L.concat(ears.R).forEach((b) => rot(b, X, -0.1 * es));
       } else if (id === 'voya') {
