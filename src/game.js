@@ -2022,7 +2022,10 @@ export class Game {
       if (k < 0) this.introPhase = this.introT < T.pan ? 'INTRO_MAPA' : 'ENFOQUE_HEROE';
       else if (this.reveal && k < this.reveal.dur) { // PRESENTACIÓN PROPIA DEL HÉROE (reveal + hero shot); se salta moviéndose
         this.introPhase = 'REVELADO';
-        if (k > 0.8 && k < this.reveal.dur - 0.9 && input.peekSkip && input.peekSkip() && this.reveal.skip()) this.introT = D + this.reveal.dur - 0.9;
+        // saltar: solo con una pulsación NUEVA (si ya llevabas una tecla de movimiento pulsada desde el mapa, no cuenta)
+        const sk = !!(input.peekSkip && input.peekSkip());
+        if (!sk) this.reveal.armed = true;
+        if (sk && this.reveal.armed && k > 1.5 && k < this.reveal.dur - 0.9 && this.reveal.skip()) this.introT = D + this.reveal.dur - 0.9;
         else this.reveal.update(k, real);
       }
       else if (!this.reveal && k < T.hold) this.introPhase = 'HEROE_DE_ESPALDAS';
