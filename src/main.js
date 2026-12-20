@@ -9,7 +9,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { HEROES, ELEMENTS, getHeroModel, preloadGLBHeroes, hasGLB } from './heroes.js';
+import { HEROES, ELEMENTS, getHeroModel, preloadGLBHeroes, hasGLB, resetAllHeroes } from './heroes.js';
 import { preloadVictimModels } from './npcs.js';
 import { preloadProps, preloadWorldProps, isOtherWorldModel } from './props.js';
 import { purgeGPU } from './memory.js';
@@ -157,12 +157,13 @@ let showcase = null;
 const SHOW = { x: 0, z: 56.5 }; // punto de referencia de la pantalla de equipo (formación) dentro del mundo
 let heroStage = null;
 function stage3D() { if (!heroStage) heroStage = new HeroStage(renderer); return heroStage; }
-function leaveStage() { if (heroStage) heroStage.release(); showcase = null; }
+function leaveStage() { if (heroStage) heroStage.release(); showcase = null; resetAllHeroes(); } // al salir del escenario cada héroe vuelve a su estado original
 
 function showHero(i, burst = true) {
   selected = (i + HEROES.length) % HEROES.length;
   const def = HEROES[selected];
   showcase = getHeroModel(def.id);
+  showcase.resetToRest(); // la partida pudo dejarlo aplastado, agrandado o con huesos movidos: el menú siempre lo muestra intacto
   stage3D().setHero(showcase, ELEMENTS[def.element].color, { entrance: burst, theme: heroTheme(def.id) });
   ui.fillSelect(selected);
   if (burst) {
@@ -292,6 +293,7 @@ async function startNextLevel() {
 }
 function enterSelect() {
   mode = 'select';
+  resetAllHeroes();
   input.enabled = false;
   ui.hud(false);
   if (player && player.model) player.model.setVisible(false);

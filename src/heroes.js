@@ -7,6 +7,7 @@ import STRIP from './weapons/strip.json';
 import { augmentSkeleton, poseAnatomy } from './anatomy.js';
 import { upgradeLira } from './characters/lira.js';
 import { upgradeKyraTails, snowFur } from './characters/kyratails.js';
+import { closeBodyHoles } from './characters/cierrahuecos.js';
 
 /* Quita de la malla de los GLB las armas que venían incrustadas (katana, hacha, lanza a la espalda,
    bumerán): cada héroe solo debe llevar el arma nueva de src/weapons, y únicamente cuando la saca.
@@ -1211,7 +1212,9 @@ export class HeroModel {
     this.height = target;
     this.dims = { height: target, naturalH: H_NAT, scale: target / H_NAT, source: 'procedural' };
     if (r.ex.weapon) r.ex.weapon.visible = false; // sin arma predeterminada: el arma de verdad la pone src/weapons
+    this._rest = captureRest(this.root);
   }
+  resetToRest() { return restoreRest(this); }
 
   setVisible(v) {
     this.root.visible = v;
@@ -1390,6 +1393,45 @@ export class HeroModel {
 /*  Modelos GLB reales (public/models/*.glb, ver scale.js)             */
 /*  Sustituyen al modelo procedural cuando se han cargado              */
 /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/*  ESTADO ORIGINAL DEL MODELO                                          */
+/*  El menú de selección y la partida comparten el MISMO modelo 3D en memoria (getHeroModel). Durante la partida los  */
+/*  poderes y eventos (aplastamientos, tamaño de roca, huesos movidos, partes ocultas, materiales con brillo…) cambian */
+/*  transformaciones, visibilidad y materiales. Aquí se guarda una foto del modelo recién construido y resetToRest()   */
+/*  la devuelve de golpe: así ninguna deformación temporal de la partida puede quedarse en el menú.                   */
+/* ------------------------------------------------------------------ */
+const MAT_KEYS = ['opacity', 'transparent', 'visible', 'depthWrite', 'emissiveIntensity'];
+function captureRest(root) {
+  const nodes = [], mats = new Map();
+  root.traverse((o) => {
+    nodes.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone(), o.visible]);
+    if (o.isMesh || o.isSkinnedMesh) for (const m of [].concat(o.material || [])) {
+      if (!m || mats.has(m)) continue;
+      const st = {}; for (const k of MAT_KEYS) if (m[k] !== undefined) st[k] = m[k];
+      if (m.color) st.color = m.color.clone();
+      if (m.emissive) st.emissive = m.emissive.clone();
+      mats.set(m, st);
+    }
+  });
+  return { nodes, mats };
+}
+function restoreRest(model) {
+  const R = model._rest; if (!R) return false;
+  for (const [o, p, q, sc, v] of R.nodes) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); if (o !== model.root) o.visible = v; o.updateMatrix(); } // la visibilidad de la raíz la gestiona cada pantalla (setVisible)
+  for (const [m, st] of R.mats) {
+    for (const k in st) { if (k === 'color' || k === 'emissive') m[k].copy(st[k]); else m[k] = st[k]; }
+    m.needsUpdate = false;
+  }
+  // fuera todo lo que una habilidad dejó enganchado al esqueleto o a la animación
+  if (model.mixer) model.mixer.stopAllAction();
+  model.action = null; model.actionName = '';
+  model.boneFx = model.armFx = model.tailFx = null;
+  if (model.__extra) model.__extra.clear();
+  if (model._touched) model._touched.clear();
+  model.root.updateMatrixWorld(true);
+  return true;
+}
+
 class GLBHero {
   constructor(def, gltf, cfg) {
     this.def = def;
@@ -1412,6 +1454,7 @@ class GLBHero {
     this.anatomy = augmentSkeleton(model); // carpo, metacarpo, falanges, tarso y metatarso (src/anatomy.js)
     this.handPose = { gripL: 0, gripR: 0, wristL: 0, wristR: 0 }; // lo fija el sistema de armas
     prepareMeshes(model).forEach((m) => { m.envMapIntensity = 1.1; });
+    if (def.id === 'kyra') { try { closeBodyHoles(model, { label: 'Kyra' }); } catch (e) { console.warn('Kyra: cierre de huecos', e); } } // orificio abierto en la cadera trasera (ver characters/cierrahuecos.js)
     this.dims = { height: targetH, naturalH, scale: targetH / naturalH, source: 'glb' };
     this.height = targetH;
     const mk = (x, y, z) => {
@@ -1472,7 +1515,9 @@ class GLBHero {
       },
       scale: (b, s) => { if (!b) return; this._touched.add(b); b.scale.copy(b.userData.s0).multiplyScalar(s); },
     };
+    this._rest = captureRest(this.root); // foto del modelo intacto (ver resetToRest)
   }
+  resetToRest() { return restoreRest(this); }
   setVisible(v) {
     this.root.visible = v;
   }
@@ -1633,6 +1678,10 @@ export function getHeroModel(id) {
   if (glbCache[id]) return glbCache[id];
   if (!cache[id]) cache[id] = new HeroModel(HEROES.find((h) => h.id === id));
   return cache[id];
+}
+// devuelve TODOS los héroes cargados a su estado original (anatomía, escala, huesos, visibilidad y materiales)
+export function resetAllHeroes() {
+  for (const h of HEROES) { const m = glbCache[h.id] || cache[h.id]; if (m && m.resetToRest) m.resetToRest(); }
 }
 export function hasGLB(id) {
   return !!glbCache[id];

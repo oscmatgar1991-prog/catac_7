@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { IS_TOUCH } from './platform.js';
 import { HERO_THEME, heroTheme } from './herothemes.js';
+import { mountMenuWeapon } from './weapons/menu.js';
 
 /* ======================================================================
    ESCENARIO DE PRESENTACIÓN DE HÉROES (pantalla de selección)
@@ -491,6 +492,7 @@ export class HeroStage {
   setHero(model, colorHex, { entrance = true, theme = null } = {}) {
     if (theme) this.setTheme(theme);
     if (this.hero && this.hero !== model && this.hero.root.parent === this.scene) this.scene.remove(this.hero.root);
+    this.dropWeapon();
     this.hero = model;
     if (!model) return;
     this.scene.add(model.root);
@@ -500,6 +502,8 @@ export class HeroStage {
     model.root.scale.setScalar(1);
     if (!theme) this.setColor(colorHex);
     this.restPose(model);
+    model.root.updateMatrixWorld(true);
+    try { this.weapon = mountMenuWeapon(model); } catch (e) { console.warn('arma del menú', e); this.weapon = null; } // adorno independiente: no toca el esqueleto
     if (entrance) {
       this.enterK = 0; // entrada: sube de la plataforma (sin animar el cuerpo)
       this.pulseK = 1;
@@ -592,8 +596,10 @@ export class HeroStage {
   }
 
   // al salir de la pantalla: el modelo vuelve al juego tal como estaba
+  dropWeapon() { if (this.weapon) { this.weapon.dispose(); this.weapon = null; } }
   release() {
     const m = this.hero;
+    this.dropWeapon();
     if (m && this.life0) this.life0.all.forEach((b, i) => b.quaternion.copy(this.life0.q0[i]));
     this.life0 = null;
     if (m) { if (m.root.parent === this.scene) this.scene.remove(m.root); m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0); }
