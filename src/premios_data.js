@@ -7,9 +7,9 @@ export const PRIZE_OF_WORLD = {
 
 export const PRIZE_LABEL = {
   brujula: { icon: '🧭', name: 'Brújula mágica' }, cantimplora: { icon: '💧', name: 'Cantimplora de energía' },
-  paracaidas: { icon: '🪂', name: 'Paracaídas' }, casco: { icon: '⛑️', name: 'Casco de minero' },
-  gato: { icon: '🛠️', name: 'Gato hidráulico' }, traje: { icon: '🧯', name: 'Traje ignífugo' },
-  salvavidas: { icon: '🛟', name: 'Salvavidas inflable' }, capsula: { icon: '💠', name: 'Cápsula de resurrección' },
+  paracaidas: { icon: '🛸', name: 'Dron de exploración' }, casco: { icon: '⛑️', name: 'Casco minero' },
+  gato: { icon: '🦾', name: 'Brazos hidráulicos' }, traje: { icon: '🧯', name: 'Traje ignífugo' },
+  salvavidas: { icon: '🛟', name: 'Salvavidas tecnológico' }, capsula: { icon: '💠', name: 'Cápsula de resurrección' },
 };
 // premio del mundo para mostrarlo en listas (Apocalia: su meta es rescatar a Voya)
 export const prizeShow = (level) => PRIZE_LABEL[PRIZE_OF_WORLD[level.id]] || (level.id === 'extreme' ? { icon: '💜', name: 'Rescatar a Voya' } : null);

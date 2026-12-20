@@ -27,6 +27,9 @@ import { Bag, healAmount } from './health.js';
 import { Pickups } from './pickups.js';
 import { Premios, prizeOf } from './premios.js';
 import { Equipo } from './equipo.js';
+import { Dron } from './dron.js';
+import { Brazos } from './brazos.js';
+import { Boya } from './ropa.js';
 import { WeaponSystem } from './weapons/system.js';
 import { RescuePortal } from './portal.js';
 import { RescueBubbles } from './rescue.js';
@@ -142,6 +145,9 @@ export class Game {
     this.bag = new Bag();            // mochila de recuperación (bebidas y botiquines)
     this.prem = new Premios(this); // premios de los mundos (mochila · pestaña Premios)
     this.equipo = new Equipo(this); // aspecto físico de los premios sobre el héroe (equipo.js)
+    this.brazos = new Brazos(this);  // brazos hidráulicos de rescate (premio de Roca · brazos.js)
+    this.boya = new Boya(this);      // boya de rescate del salvavidas (ropa.js)
+    this.dron = new Dron(this);     // dron de exploración (premio de Haboob · dron.js)
     this.pickups = new Pickups(this); // bebidas y botiquines repartidos por el mapa
     this.vehicles = new Vehicles(this); // coche Dakar (Dust Storm) y lancha (Tsunami): vehicles.js
     this.life = { id: null, hp: HEALTH.max, max: HEALTH.max, ko: false }; // vida del héroe en exploración
@@ -717,6 +723,8 @@ export class Game {
     this.allies.clear();
     this.allyWin = false; this.victoryT = 0;
     this.prem.reset(level);
+    if (this.dron) this.dron.reset();
+    if (this.brazos) this.brazos.reset();
     this.aimSys.reset();
     this.clearVictims();
     world.reset();
@@ -1529,6 +1537,7 @@ export class Game {
   // Devuelve true si el héroe ha recibido daño.
   hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false, kind = '' } = {}) {
     if (this.state !== 'playing' || this.ended || n <= 0) return false;
+    if (this.dron && this.dron.active && !dot) this.dron.recall('El héroe ha recibido daño');
     if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
     if (!dot && this.playerHitT > 0) return false;
     if (this.prem.intercept(n, { dot, label, fire })) return false; // premios: traje ignífugo, salvavidas
@@ -1876,6 +1885,7 @@ export class Game {
 
   interact() {
     const { player } = this;
+    if (this.dron && this.dron.cycle()) return; // dron en vuelo: E cambia de modo (cámara · térmica · foco · regresar)
     if (this.vehicles.interact()) return; // E: subir o bajar del vehículo cercano
     if (this.state !== 'playing' || player.locked || player.scripted) return;
     if (this.prem.interact()) return; // premios contextuales: gato hidráulico (atrapados) y salvavidas (agua profunda)
@@ -2042,7 +2052,10 @@ export class Game {
 
     const move = input.getMove();
     const look = input.getLook(real);
-    if (!IS_TOUCH && !input.locked && !introLocked && !this.vehicles.driving && Math.abs(move.x) > 0.1 && Math.abs(look.dx) < 0.001) look.dx += move.x * 1.0 * real;
+    if (!IS_TOUCH && !input.locked && !introLocked && !this.vehicles.driving && !this.dron.controlling && Math.abs(move.x) > 0.1 && Math.abs(look.dx) < 0.001) look.dx += move.x * 1.0 * real;
+    // DRON: mientras se pilota, los controles son suyos y el héroe espera quieto
+    this.dron.update(real, { ...move }, { ...look });
+    if (this.dron.controlling) { move.x = move.y = 0; move.jump = false; move.jumpPressed = false; move.sprint = false; look.dx = look.dy = look.zoom = 0; }
 
     if (player.celebrateTimer > 0) {
       player.celebrateTimer -= real;
@@ -2126,6 +2139,8 @@ export class Game {
     this.blockT = Math.max(0, (this.blockT || 0) - real);
     this.prem.update(dtg);
     this.equipo.update(dtg);
+    this.brazos.update(dtg);
+    this.boya.update(dtg);
     if (this.state === 'playing') this.pickups.update(dtg, player, (p) => this.onPickup(p), (p) => this.onPickupFull(p));
     this.hpSaveT = (this.hpSaveT || 0) + real;
     if (this.hpSaveT > 1.5) { this.hpSaveT = 0; this.saveHp(); }
@@ -2241,6 +2256,7 @@ export class Game {
       chase.update(real, p, introLocked ? null : look);
     }
     if (introLocked) this.introCamera();
+    if (this.dron.controlling) this.dron.camera(this.camera); else this.dron.restoreCamera(this.camera, chase.fovBase);
     if (input.wheel) input.wheel = 0;
 
     this.updateHud(real, dSafe);
@@ -2307,7 +2323,7 @@ export class Game {
         const d = Math.hypot(dx, dz);
         if (d < 24 && d > 0.5 && (dx * fx_ + dz * fz_) / d > 0.5) this.reveal(v);
       }
-    } else this.torch.intensity = damp(this.torch.intensity, 0, 10, real);
+    } else if (!this.dron.applyLight(this.torch, this.torchTarget, real)) this.torch.intensity = damp(this.torch.intensity, 0, 10, real);
     // gafas
     if (this.goggleT > 0) {
       this.goggleT -= real;

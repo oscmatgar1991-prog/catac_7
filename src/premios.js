@@ -30,10 +30,10 @@ export const PRIZES = [
     icon: svg(`<rect x="15" y="6" width="18" height="7" rx="2.5" fill="#8a5a2c"/><path d="M17 13 h14 l5 7 v18 a6 6 0 0 1 -6 6 H18 a6 6 0 0 1 -6 -6 V20 z" fill="${G('#4fc3ff')}" stroke="#d9f3ff" stroke-width="1.6"/><path d="M24 22 c4 5 6 8 6 11 a6 6 0 0 1 -12 0 c0 -3 2 -6 6 -11 z" fill="#fff" opacity=".85"/>`, '#4fc3ff', '#1f7ae0'),
   },
   {
-    id: 'paracaidas', world: 'sandstorm', emoji: '🪂', name: 'Paracaídas', kind: 'pasivo', color: '#ffd24a', stars: 'Arena',
-    desc: 'Se abre solo en una caída larga y frena el descenso. Aterrizas suave desde cualquier altura.',
-    how: 'Pasivo · automático cuando caes más de ~1 s desde muy alto.',
-    icon: svg(`<path d="M5 22 C5 10 14 5 24 5 s19 5 19 17 c-4 -3 -8 -3 -12 0 c-4 -3 -10 -3 -14 0 c-4 -3 -8 -3 -12 0z" fill="${G('#ffd24a')}" stroke="#fff3c0" stroke-width="1.4"/><path d="M5 22 L22 40 M43 22 L26 40 M17 21 L23 40 M31 21 L25 40" stroke="#fff" stroke-width="1.2" fill="none"/><circle cx="24" cy="41" r="3.2" fill="#e8e8f0"/>`, '#ffd24a', '#ff8a2a'),
+    id: 'paracaidas', world: 'sandstorm', emoji: '🛸', name: 'Dron de exploración', kind: 'manual', color: '#7fd4ff', stars: 'Arena',
+    desc: 'Dron con cámara, visión térmica y foco LED. Explora lugares inaccesibles, detecta personas, criaturas y objetos ocultos por su calor e ilumina zonas oscuras.',
+    how: 'Manual · USAR despliega el dron · E cambia de modo (cámara, térmica, foco, regresar) · batería limitada (60 s), se recarga acoplado.',
+    icon: svg(`<rect x="15" y="20" width="18" height="8" rx="3" fill="#2b2f36" stroke="#9fd8ff" stroke-width="1.4"/><circle cx="24" cy="27" r="3" fill="#7fd4ff"/><path d="M15 21 L6 14 M33 21 L42 14 M15 27 L6 34 M33 27 L42 34" stroke="#9aa7b8" stroke-width="2"/><ellipse cx="6" cy="13" rx="5" ry="1.6" fill="#9fd8ff"/><ellipse cx="42" cy="13" rx="5" ry="1.6" fill="#9fd8ff"/><ellipse cx="6" cy="35" rx="5" ry="1.6" fill="#9fd8ff"/><ellipse cx="42" cy="35" rx="5" ry="1.6" fill="#9fd8ff"/>`, '#7fd4ff', '#2b6fa0'),
   },
   {
     id: 'casco', world: 'hurricane', emoji: '⛑️', name: 'Casco de minero', kind: 'pasivo', color: '#ffc23a', stars: 'Hurricane',
@@ -42,27 +42,27 @@ export const PRIZES = [
     icon: svg(`<path d="M7 30 a17 17 0 0 1 34 0 z" fill="${G('#ffc23a')}" stroke="#fff0b0" stroke-width="1.6"/><rect x="4" y="29" width="40" height="6" rx="3" fill="#e0901a"/><rect x="21" y="9" width="6" height="14" rx="2" fill="#fff5c4" opacity=".8"/><circle cx="24" cy="14" r="4" fill="#fffbe0"/><path d="M24 14 l9 -8 M24 14 l-9 -8" stroke="#fffbe055" stroke-width="2.4" stroke-linecap="round"/>`, '#ffc23a', '#e8761a'),
   },
   {
-    id: 'gato', world: 'rockslide', emoji: '🛠️', name: 'Gato hidráulico', kind: 'contextual', color: '#9aa7b8', stars: 'Roca',
-    desc: 'Levanta los escombros que atrapan a una persona o un animal y lo libera al instante.',
-    how: 'Contextual · junto a alguien atrapado aparece «E» (o el botón de interacción).',
+    id: 'gato', world: 'rockslide', emoji: '🦾', name: 'Brazos hidráulicos', kind: 'contextual', color: '#e8801a', stars: 'Roca',
+    desc: 'Dos brazos mecánicos de rescate: levantan y apartan rocas y troncos, cortan ramas y estructuras y retiran los escombros que atrapan a una persona o un animal.',
+    how: 'Contextual · junto a un obstáculo o a alguien atrapado aparece «E». Presión limitada y sobrecalentamiento si se encadenan maniobras.',
     icon: svg(`<rect x="8" y="37" width="32" height="6" rx="2" fill="#4b5563"/><path d="M13 37 L24 24 L35 37 z" fill="${G('#9aa7b8')}" stroke="#e6edf6" stroke-width="1.4"/><rect x="21" y="11" width="6" height="14" fill="#c4cfdc"/><rect x="11" y="6" width="26" height="7" rx="2" fill="#ff7a2a"/><path d="M16 9.5 h16" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 2"/>`, '#9aa7b8', '#566273'),
   },
   {
     id: 'traje', world: 'quake', emoji: '🧯', name: 'Traje ignífugo', kind: 'manual', color: '#ff6a3a', stars: 'Tierra',
-    desc: 'Durante 9 s eres inmune al fuego, la lava y las quemaduras. Pensado para cruzar el Volcán.',
-    how: 'Manual · pulsa USAR en la mochila (1 vez por mundo).',
+    desc: 'Traje de grafito negro con detalles rojos y bandas reflectantes (guantes, botas, hombreras y peto). Resiste el fuego y la lava hasta 14 s; cada golpe de calor gasta parte de la resistencia térmica. Pensado para el Volcán.',
+    how: 'Manual · pulsa USAR en la mochila (1 vez por mundo). El indicador «térmico» baja mientras estás expuesto.',
     icon: svg(`<path d="M16 6 h16 l8 8 -5 6 -4 -3 v26 H17 V17 l-4 3 -5 -6 z" fill="${G('#ff6a3a')}" stroke="#ffd9c4" stroke-width="1.4"/><path d="M20 6 q4 6 8 0" fill="#fff4" /><path d="M24 22 c5 5 6 9 3 12 c-1 -2 -2 -3 -3 -3 c0 2 -1 3 -3 4 c-3 -4 -1 -8 3 -13 z" fill="#ffe27a"/>`, '#ff6a3a', '#c8201a'),
   },
   {
-    id: 'salvavidas', world: 'fire', emoji: '🛟', name: 'Salvavidas inflable', kind: 'contextual', color: '#ff5a5a', stars: 'Volcán',
-    desc: 'En agua profunda se infla: 12 s flotando, nadas más rápido y las olas no te dañan. Pensado para el Tsunami.',
-    how: 'Contextual · al nadar en agua profunda aparece «E» (recarga 15 s).',
+    id: 'salvavidas', world: 'fire', emoji: '🛟', name: 'Salvavidas tecnológico', kind: 'contextual', color: '#ff5a5a', stars: 'Volcán',
+    desc: 'Chaleco naranja y blanco con flotador de autoinflado y luces de emergencia: 12 s flotando, nadas más rápido y las olas no te dañan. Con el flotador inflado puedes lanzar una boya con cuerda a alguien a menos de 16 m y recuperarla (2 lanzamientos por mundo). Pensado para el Tsunami.',
+    how: 'Contextual · al nadar en agua profunda aparece «E» para inflarlo; ya inflado, «E» cerca de alguien lanza la boya.',
     icon: svg(`<circle cx="24" cy="24" r="18" fill="none" stroke="#fff" stroke-width="11"/><circle cx="24" cy="24" r="18" fill="none" stroke="#ff4a4a" stroke-width="11" stroke-dasharray="14.1 14.1"/><circle cx="24" cy="24" r="23" fill="none" stroke="#0004" stroke-width="1"/><circle cx="24" cy="24" r="12.4" fill="none" stroke="#0004" stroke-width="1"/>`, '#ff5a5a', '#c01a2a'),
   },
   {
     id: 'capsula', world: 'flood', emoji: '💠', name: 'Cápsula de resurrección', kind: 'pasivo', color: '#7affc8', stars: 'Tsunami',
-    desc: 'Si caes derrotado, la cápsula te revive con la mitad de la vida. Se carga de nuevo en cada mundo.',
-    how: 'Pasivo · se activa sola al quedarte sin vida (1 vez por mundo).',
+    desc: 'Dispositivo portátil a la espalda. Si caes derrotado te revive con la mitad de la vida (1 vez por mundo). En la misión final de Apocalia, además, proyecta un panel holográfico y reanima a una persona que se haya perdido.',
+    how: 'Pasivo para ti · en Apocalia, con alguien perdido, aparece «E» para reanimarlo (1 vez por misión final).',
     icon: svg(`<rect x="13" y="5" width="22" height="38" rx="11" fill="${G('#7affc8')}" opacity=".9" stroke="#d6fff0" stroke-width="1.8"/><path d="M24 14 v20 M14 24 h20" stroke="#fff" stroke-width="4" stroke-linecap="round"/><ellipse cx="19" cy="14" rx="2.4" ry="5" fill="#fff" opacity=".55"/>`, '#7affc8', '#1aa88a'),
   },
 ];
@@ -73,7 +73,8 @@ export const prizeOf = (id) => BY_ID[id] || null;
 const FIRE_RE = /🔥|🌋|lava|llama|fuego|quem|ceniz/i;
 const NOT_FIRE_RE = /grieta/i; // la grieta del terremoto no es fuego
 const CD = { brujula: 40, salvavidas: 15 };
-const DUR = { brujula: 25, traje: 9, salvavidas: 12 };
+const DUR = { brujula: 25, traje: 14, salvavidas: 12 };
+const TRAJE_HIT = 2.2;   // segundos de resistencia térmica que se pierden cada vez que el fuego o la lava golpean al traje
 const CASCO = { max: 100, cut: 0.7, wear: 2.5, repair: 40, repaired: 60 };   // protege el 70 %; cada golpe gasta 2,5× el daño que habría hecho
 
 export class Premios {
@@ -92,10 +93,10 @@ export class Premios {
     this.t = { brujula: 0, traje: 0, salvavidas: 0 };    // tiempo restante de efecto
     this.cd = { brujula: 0, salvavidas: 0 };             // recarga
     this.air = 0;
-    this.chuteOn = false;
+    this.cap = { open: 0, shown: 0 };
+    if (this.g.boya) this.g.boya.reset();
     this.casco = { hp: CASCO.max, broken: 0 };   // resistencia del casco minero (se recarga en cada mundo)
     this.hud(false);
-    if (this.canopy) this.canopy.visible = false;
     clearTimeout(this._tipT);
     if (level && Save.prizes.length) this._tipT = setTimeout(() => this.startTip(), 14000);
   }
@@ -112,10 +113,11 @@ export class Premios {
   stateOf(id) {
     if (!this.has(id)) return { k: 'locked', txt: 'Bloqueado' };
     if (id === 'casco') return this.casco.broken > 0 ? { k: 'wait', txt: `Reparando · ${Math.ceil(this.casco.broken)} s` } : { k: 'ready', txt: `Resistencia ${Math.round(this.casco.hp)} %` };
+    if (id === 'paracaidas') return this.g.dron.active ? { k: 'active', txt: 'En vuelo' } : { k: 'ready', txt: `Batería ${Math.round(this.g.dron.batt)} %` };
     if (this.t[id] > 0) return { k: 'active', txt: `En uso · ${Math.ceil(this.t[id])} s` };
     if (this.cd[id] > 0) return { k: 'wait', txt: `Recarga · ${Math.ceil(this.cd[id])} s` };
     if (this.used[id]) return { k: 'used', txt: 'Utilizado en este mundo' };
-    return { k: 'ready', txt: id === 'paracaidas' || id === 'casco' || id === 'capsula' ? 'Activo (automático)' : 'Disponible' };
+    return { k: 'ready', txt: id === 'casco' || id === 'capsula' ? 'Activo (automático)' : 'Disponible' };
   }
 
   /* ---------- manuales (botón USAR de la mochila) ---------- */
@@ -150,6 +152,10 @@ export class Premios {
       audio.splash();
       return { ok: true };
     }
+    if (id === 'paracaidas') {
+      const r = g.dron.launch();
+      return r;
+    }
     if (id === 'traje') {
       this.t.traje = DUR.traje; this.used.traje = true;
       for (let i = 0; i < 30; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 1.4, p.pos.y + Math.random() * p.H, p.pos.z + (Math.random() - 0.5) * 1.4, 0xffb060, 2.8);
@@ -182,13 +188,45 @@ export class Premios {
     const { v, d } = g.nearestRescuable();
     return v && d < 3.6 && g.isBlocked(v) ? v : null;
   }
+  nearObstacle() { return this.has('gato') && this.g.state === 'playing' && !this.g.brazos.busy ? this.g.brazos.nearestObstacle() : null; }
+  canThrowBuoy() { return this.has('salvavidas') && this.t.salvavidas > 0 && this.g.boya.canThrow() && !!this.g.boya.target(); }
+  /* cápsula en la misión final: personas perdidas (no animales) que aún se pueden reanimar */
+  lostPeople() { return this.g.victims.filter((v) => !v.info.animal && v.state === 'lost'); }
+  canRevivePerson() { return this.has('capsula') && this.g.state === 'playing' && !this.g.ended && this.level && this.level.id === 'extreme' && !this.used.capsulaGente && this.lostPeople().length > 0; }
+  revivePerson() {
+    const g = this.g, p = g.player, list = this.lostPeople();
+    if (!list.length) return false;
+    if (!(this.cap.open > 0)) {                                   // 1.º E: despliega el panel holográfico con la lista
+      this.cap.open = 6; this.cap.names = list.slice(-3).reverse().map((v) => v.info.label);
+      ui.banner('good', '💠 Cápsula desplegada', `Perdidos: ${this.cap.names.join(', ')} · pulsa E de nuevo para reanimar a ${this.cap.names[0]}`);
+      audio.tone(520, 0.12, 'sine', 0.07);
+      return true;
+    }
+    const v = list[list.length - 1];                              // 2.º E: reanima al último perdido
+    this.used.capsulaGente = true; this.cap.open = 0;
+    const f = p.facing, x = p.pos.x + Math.sin(f) * 2.2, z = p.pos.z + Math.cos(f) * 2.2;
+    v.state = 'waiting';                                          // vuelve a ser rescatable junto al héroe (zona segura: terreno firme delante de él)
+    v.wpos.set(x, terrainH(x, z), z);
+    if (v.root) { v.root.position.copy(v.wpos); v.root.visible = true; }
+    if (v.marker) v.marker.visible = true;
+    for (let i = 0; i < 46; i++) g.fx.sparkle(x + (Math.random() - 0.5) * 1.2, v.wpos.y + Math.random() * 1.8, z + (Math.random() - 0.5) * 1.2, i % 2 ? 0x7affc8 : 0xffffff, 3);
+    ui.banner('good', '💠 ¡Reanimado!', `${v.info.label} vuelve a la vida junto a ti. ¡Llévalo al refugio!`);
+    audio.found();
+    g.evaluate();
+    return true;
+  }
   canBuoy() {
     const p = this.g.player;
     return this.has('salvavidas') && this.g.state === 'playing' && p.swimming && !(this.t.salvavidas > 0) && !(this.cd.salvavidas > 0);
   }
   /* devuelve el texto del aviso (o null) */
   prompt(KEY) {
-    if (this.nearTrapped()) return `${KEY('E', '🛠️')} Gato hidráulico · liberar`;
+    if (this.g.brazos.busy && this.has('gato')) return null;
+    if (this.nearTrapped()) return `${KEY('E', '🦾')} Brazos hidráulicos · liberar`;
+    const ob = this.nearObstacle();
+    if (ob) return `${KEY('E', '🦾')} Brazos hidráulicos · ${this.g.brazos.kindOf(ob) === 'cut' ? 'cortar' : 'levantar'}`;
+    if (this.canRevivePerson()) return `${KEY('E', '💠')} ${this.cap.open > 0 ? 'Confirmar: reanimar' : 'Cápsula · reanimar a un perdido'}`;
+    if (this.canThrowBuoy()) return `${KEY('E', '🛟')} Lanzar la boya de rescate (${this.g.boya.throws})`;
     if (this.canBuoy()) return `${KEY('E', '🛟')} Inflar el salvavidas`;
     return null;
   }
@@ -196,15 +234,11 @@ export class Premios {
   interact() {
     const g = this.g;
     const v = this.nearTrapped();
-    if (v) {
-      let n = 0;
-      for (const o of v.blockers) if (o.alive) { g.world.breakObstacle(o); n++; }
-      for (let i = 0; i < 18; i++) g.fx.sparkle(v.wpos.x + (Math.random() - 0.5) * 2, v.wpos.y + 0.6 + Math.random(), v.wpos.z + (Math.random() - 0.5) * 2, 0xc4cfdc, 2.4);
-      g.chase.shake(0.2);
-      audio.tone(220, 0.12, 'square', 0.1);
-      ui.banner('good', '🛠️ ¡Liberado!', `El gato hidráulico levanta ${n > 1 ? 'los escombros' : 'el escombro'}`);
-      return true;
-    }
+    if (v && g.brazos.start(v)) return true;
+    const ob = this.nearObstacle();
+    if (ob && g.brazos.start(null)) return true;
+    if (this.canRevivePerson() && this.revivePerson()) return true;
+    if (this.canThrowBuoy()) { const v = this.g.boya.target(); if (v && this.g.boya.throwAt(v)) return true; }
     if (this.canBuoy()) {
       this.t.salvavidas = DUR.salvavidas; this.cd.salvavidas = CD.salvavidas + DUR.salvavidas;
       ui.banner('good', '🛟 ¡Salvavidas inflado!', `Flotas y nadas más rápido ${DUR.salvavidas} s · las olas no te dañan`);
@@ -217,7 +251,12 @@ export class Premios {
   /* ---------- daño: devuelve true si el premio lo anula ---------- */
   intercept(n, { dot = false, label = '', fire = false } = {}) {
     const g = this.g;
-    if (this.t.traje > 0 && (fire || (FIRE_RE.test(label) && !NOT_FIRE_RE.test(label)))) return true;
+    if (this.t.traje > 0 && (fire || (FIRE_RE.test(label) && !NOT_FIRE_RE.test(label)))) {
+      this.t.traje = Math.max(0, this.t.traje - (dot ? TRAJE_HIT * 0.25 : TRAJE_HIT));   // expuesto al calor, la resistencia térmica baja más deprisa
+      this._trajeHit = 0.5;
+      if (this.t.traje <= 0) ui.banner('find', '🧯 Traje agotado', 'La resistencia térmica se ha terminado');
+      return true;
+    }
     if (this.t.salvavidas > 0 && !dot && label.includes('🌊')) return true;
     return false;
   }
@@ -255,18 +294,7 @@ export class Premios {
     for (const k of Object.keys(this.cd)) if (this.cd[k] > 0) this.cd[k] = Math.max(0, this.cd[k] - dt);
     if (this.casco.broken > 0 && g.state === 'playing') { this.casco.broken = Math.max(0, this.casco.broken - dt); if (this.casco.broken <= 0) { this.casco.hp = CASCO.repaired; ui.banner('good', '⛑️ Casco reparado', `Resistencia ${CASCO.repaired} %`); } }
     this.gauges();
-    if (g.state !== 'playing') { this.hud(false); if (this.canopy) this.canopy.visible = false; return; }
-
-    // 🪂 paracaídas: caída larga y desde muy alto → se abre y frena
-    if (this.has('paracaidas')) {
-      const falling = !p.grounded && !p.swimming && !p.fly && !p.gliding && !(p.dashT > 0) && (p.vy < -10 || this.chuteOn);
-      this.air = falling ? this.air + dt : 0;
-      const high = p.pos.y - terrainH(p.pos.x, p.pos.z) > 7;
-      const open = this.air > 1.05 && high;
-      if (open) p.vy = Math.max(p.vy, -3.2);
-      if (open !== this.chuteOn) { this.chuteOn = open; if (open) { ui.banner('good', '🪂 Paracaídas abierto', 'Aterrizas con suavidad'); audio.whoosh(); } }
-      this.canopyUpdate(open && this.chuteOn);
-    }
+    if (g.state !== 'playing') { this.hud(false); return; }
 
     // 🧭 brújula: flecha con rumbo y distancia al huevo
     if (this.t.brujula > 0) {
@@ -283,6 +311,8 @@ export class Premios {
     } else this.hud(false);
 
     // 🧯 traje y 🛟 salvavidas
+    if (this._trajeHit > 0) this._trajeHit -= dt;
+    if (this.cap && this.cap.open > 0) this.cap.open = Math.max(0, this.cap.open - dt);
     if (this.t.traje > 0 && Math.random() < dt * 14) g.fx.ember(p.pos.x + (Math.random() - 0.5), p.pos.y + Math.random() * p.H, p.pos.z + (Math.random() - 0.5), 0.6);
     p.prizeMul = this.t.salvavidas > 0 && p.swimming ? 1.45 : 1;
     if (this.t.salvavidas > 0 && Math.random() < dt * 10) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 1.5, p.pos.y + 0.3, p.pos.z + (Math.random() - 0.5) * 1.5, 0xff6a6a, 2);
@@ -291,23 +321,16 @@ export class Premios {
     if (ui.bagIsOpen && this.panelOn) { this._rt = (this._rt || 0) + dt; if (this._rt > 0.25) { this._rt = 0; this.refresh(); } }
   }
 
-  canopyUpdate(on) {
-    const p = this.g.player;
-    if (!this.canopy) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1.7, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffb02a, emissive: 0x552200, side: THREE.DoubleSide, roughness: 0.7 }));
-      const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([[1.5, 0, 0], [-1.5, 0, 0], [0, 0, 1.5], [0, 0, -1.5]].flatMap((a) => [new THREE.Vector3(...a), new THREE.Vector3(0, -2.3, 0)])), new THREE.LineBasicMaterial({ color: 0xffffff }));
-      m.add(lines);
-      this.canopy = m;
-      this.g.scene.add(m);
-    }
-    this.canopy.visible = on;
-    if (on) { this.canopy.position.set(p.pos.x, p.pos.y + p.H + 2.4, p.pos.z); this.canopy.rotation.y += 0.01; }
-  }
-
   /* indicadores discretos de los premios con uso limitado (esquina inferior izquierda; solo aparecen cuando importan) */
   gauges() {
     const list = [];
     if (this.has('casco') && (this.casco.broken > 0 || this.casco.hp < CASCO.max)) list.push({ id: 'casco', icon: '⛑️', f: this.casco.broken > 0 ? 1 - this.casco.broken / CASCO.repair : this.casco.hp / CASCO.max, c: this.casco.broken > 0 ? '#9aa0aa' : '#ffc23a', txt: this.casco.broken > 0 ? 'reparando' : `${Math.round(this.casco.hp)} %` });
+    const dr = this.g.dron;
+    if (this.has('paracaidas') && dr && dr.batt < 99.5) list.push({ id: 'dron', icon: '🛸', f: dr.batt / 100, c: dr.batt < 15 ? '#ff6a4a' : '#7fd4ff', txt: dr.active ? 'vuelo' : 'carga' });
+    const br = this.g.brazos;
+    if (this.has('gato') && (br.p < 99 || br.heat > 1)) { const hot = br.lock > 0 || br.heat > 70; list.push({ id: 'brazos', icon: '🦾', f: hot ? Math.min(1, br.heat / 100) : br.p / 100, c: hot ? '#ff5a2a' : '#e8a020', txt: br.lock > 0 ? 'enfriando' : hot ? 'calor' : 'presión' }); }
+    if (this.has('traje') && this.t.traje > 0) list.push({ id: 'traje', icon: '🧯', f: this.t.traje / DUR.traje, c: this.t.traje < 4 ? '#ff4a2a' : '#ff9a3a', txt: 'térmico' });
+    if (this.has('salvavidas') && (this.t.salvavidas > 0 || this.g.boya.throws < 2)) list.push({ id: 'flota', icon: '🛟', f: this.t.salvavidas > 0 ? this.t.salvavidas / DUR.salvavidas : 0, c: '#ff7a3a', txt: `flota · ${this.g.boya.throws} boya${this.g.boya.throws === 1 ? '' : 's'}` });
     if (this.has('cantimplora') && !this.used.cantimplora && this.g.state === 'playing') list.push({ id: 'cantimplora', icon: '💧', f: 1, c: '#35f0e0', txt: '1 carga' });
     const host = document.getElementById('hud');
     let el = this._gauges;
@@ -363,6 +386,7 @@ export class Premios {
       const cur = Premios.current;
       const r = cur.useManual(b.dataset.use);
       if (!r.ok && r.msg) ui.bagMsg(r.msg);
+      if (r.ok && r.closeBag) { ui.bagOpen(false); if (cur.g.input && cur.g.input.requestLock) cur.g.input.requestLock(); }
       cur.refresh();
     });
     this.box = box; this.tabs = tabs; this.bag = bag;

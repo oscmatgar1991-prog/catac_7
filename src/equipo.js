@@ -5,6 +5,9 @@
    aplica la rotación que la animación añade sobre ella.
    Las animaciones de activación (brújula holográfica, cantimplora, destellos del casco…) viven aquí; la lógica del premio, en premios.js. */
 import * as THREE from 'three';
+import { buildDron } from './dron.js';
+import { buildBrazos } from './brazos.js';
+import { buildTrajePieza, buildChaleco, buildCapsulaDev } from './ropa.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const mat = (color, { metal = 0.1, rough = 0.6, emissive = 0x000000, ei = 0, opacity = 1, add = false } = {}) => {
@@ -200,8 +203,8 @@ export class Equipo {
     const show = (id, builder, bone, off, rot, scale, own) => {
       const it = this.ensure(id, builder, bone, off, rot, scale);
       const bn = m.bones[bone] || m.bones.spine || m.bones.chest;
-      it.obj.visible = !!own && !!bn && m.root.visible !== false;
-      if (!it.obj.visible) return null;
+      const vis = !!own && !!bn && m.root.visible !== false;
+      if (!bn) { it.obj.visible = false; return null; }
       const a = it.anchor;
       bn.getWorldPosition(_p); bn.getWorldQuaternion(_q);
       if (!a.rest) a.rest = _q.clone();
@@ -210,7 +213,8 @@ export class Equipo {
       it.obj.position.copy(_p).add(o);
       it.obj.quaternion.copy(_d).multiply(_h).multiply(a.rot);
       it.obj.scale.setScalar(a.scale * k);
-      return it;
+      it.obj.visible = vis;                  // la posición se calcula siempre (el dron la usa para volver a su sitio aunque esté oculto)
+      return vis ? it : null;
     };
     const has = (id) => prem.has(id);
 
@@ -229,6 +233,36 @@ export class Equipo {
     if (this.flaskAnim > 0) this.flaskUse(dt, k, _h);
     if (c) c.obj.userData.tick(this.t, 0);
     else if (fl && this.flaskAnim > 0) fl.obj.userData.tick(this.t, 1);
+
+    // 🛸 dron: plegado en la parte baja de la espalda (mientras vuela, la pieza voladora es la de dron.js)
+    const dd = show('paracaidas', buildDron, 'spine', V(0, -0.12, -0.2), [Math.PI / 2, 0, 0], 0.95, has('paracaidas') && !(g.dron && g.dron.active));
+    if (dd) dd.obj.userData.spin(0, 0);
+
+    // 🦾 brazos hidráulicos: módulo dorsal con los dos brazos plegados (brazos.js los despliega)
+    show('gato', buildBrazos, 'chest', V(0, 0.02, -0.2), null, 1, has('gato'));
+
+    // 🧯 traje ignífugo: piezas de grafito con detalles rojos sobre el cuerpo del héroe (solo con el traje activo)
+    const tOn = has('traje') && prem.t.traje > 0, hot = (prem._trajeHit || 0) > 0;
+    const piece = (id, kind, bone, off, sc) => { if (!m.bones[bone]) { const it = this.items[id]; if (it) it.obj.visible = false; return; }
+      const it = show(id, () => buildTrajePieza(kind), bone, off, null, sc, tOn);
+      if (it) it.obj.traverse((o) => { if (o.isMesh && o.material.emissive && o.material.userData.red !== false) o.material.emissiveIntensity = o.material.emissiveIntensity > 0.45 ? (hot ? 2.4 : 0.5) : o.material.emissiveIntensity; }); };
+    piece('tz_pecho', 'pecho', 'chest', V(0, 0.0, 0.03), 1);
+    for (const s of ['L', 'R']) {
+      const x = s === 'L' ? 1 : -1;
+      piece('tz_hombro' + s, 'hombro', 'clavicle_' + s, V(x * 0.12, 0.03, 0), 1);
+      piece('tz_brazal' + s, 'brazal', 'forearm_' + s, V(0, -0.12, 0), 1);
+      piece('tz_guante' + s, 'guante', 'hand_' + s, V(0, -0.05, 0), 1);
+      piece('tz_greba' + s, 'greba', 'shin_' + s, V(0, -0.12, 0), 1);
+      piece('tz_bota' + s, 'bota', 'foot_' + s, V(0, -0.04, 0.04), 1);
+    }
+
+    // 🛟 chaleco salvavidas: puesto en el torso; se infla al activarse y parpadea con luces de emergencia
+    const sv = show('salvavidas', buildChaleco, 'chest', V(0, -0.03, 0), null, 1, has('salvavidas') && (!tOn || prem.t.salvavidas > 0));
+    if (sv) { const on = prem.t.salvavidas > 0; this._infl = THREE.MathUtils.clamp((this._infl || 0) + (on ? 1 : -1) * dt * 2.5, 0, 1); sv.obj.userData.tick(this.t, this._infl, on); }
+
+    // 💠 cápsula de resurrección: dispositivo portátil en la espalda baja; su holograma aparece al desplegarla (E en Apocalia)
+    const cp = show('capsula', buildCapsulaDev, 'spine', V(-0.17, -0.2, -0.16), null, 1, has('capsula'));
+    if (cp) { const o = prem.cap && prem.cap.open > 0 ? 1 : 0; this._capO = THREE.MathUtils.clamp((this._capO || 0) + (o ? 1 : -1) * dt * 3, 0, 1); cp.obj.userData.tick(this.t, this._capO); }
 
     // ⛑ casco: sobre la cabeza
     const head = m.bones.head, hend = m.bones.head_end;
