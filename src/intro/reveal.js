@@ -80,11 +80,11 @@ const CFG = {
     ],
   },
   nilo: {
-    // aparece de pie entre gotas pequeñas; Nilo casi no gira el cuerpo: la cámara lo rodea de espaldas a de frente y él la va siguiendo
-    // con la mirada (cabeza por encima del hombro, luego a cámara); plano entero (órbita) → primer plano de la cara (pica UN ojo) → retrato de póster
-    hideFirst: true, orbit: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
+    // aparece de pie entre gotas pequeñas; sin giro de cuerpo ni órbita (los ángulos de tres cuartos deformaban su cara): plano entero de frente con grúa
+    // que baja y se acerca, Nilo mira de lado y vuelve la mirada a cámara; primer plano de la cara (pica UN ojo) → retrato de póster
+    hideFirst: true, look: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
     shots: [
-      { d: 3.0, from: [-Math.PI, 2.4, 0.28, 0.5], to: [0, 2.1, 0.32, 0.5] },
+      { d: 3.0, from: [0.3, 3.0, 0.9, 0.5], to: [0, 2.1, 0.32, 0.5] },
       { d: 1.6, from: [0, 1.7, 0.75, 0.8], to: [0, 0.95, 0.85, 0.85] },
       { d: 1.5, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
     ],
@@ -145,7 +145,7 @@ export class HeroReveal {
     });
     // piezas del portal que la cámara atraviesa (Ámbar: la cámara sube al aire): se ocultan solo mientras la rodean
     this.camHid = [];
-    if (this.cfg.drop || this.cfg.orbit) {
+    if (this.cfg.drop) {
       this.portal = [];
       const P0 = this.g.player.pos, root = this.g.player.model && this.g.player.model.root, sz = new THREE.Vector3();
       this.g.scene.traverse((o) => {
@@ -159,7 +159,7 @@ export class HeroReveal {
     }
     this.buildTitle();
     // NILO: cola que se menea durante el giro, párpados solo para el guiño (un único ojo) y la cabeza se ladea al guiñar
-    if ((this.cfg.spin || this.cfg.wink || this.cfg.orbit) && m && m.bones) {
+    if ((this.cfg.spin || this.cfg.wink || this.cfg.look) && m && m.bones) {
       const c = this.cfg, Bn = m.bones, tail = Object.keys(Bn).filter((n) => /^tail_\d+$/.test(n)).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5))).map((n) => Bn[n]);
       if (c.wink && Bn.head) this.blink = makeBlink(this.id, Bn.head, { autoWink: false, autoBlink: false });
       const L = (n) => Bn[n];
@@ -192,10 +192,10 @@ export class HeroReveal {
             fx.rot(b, 1, 0, 0, 0.16 * Math.sin(k * 10 - i * 0.8) * (sp + 0.5 * a) * w);
           });
         }
-        if (c.orbit) { // NILO sigue a la cámara con la mirada: detrás no la ve; al pasar por el lado gira la cabeza por encima del hombro y la sigue hasta quedar de frente
-          const az = this.azAt(k), tgt = -cl(az, -1.15, 1.15) * sm(cl((2.5 - Math.abs(az)) / 0.7));
+        if (c.look) { // NILO: mira un momento hacia un lado (poco, para no deformar la cara) y vuelve la mirada a cámara
+          const tgt = -0.12 * sm(cl((k - 0.5) / 0.5)) * (1 - sm(cl((k - 1.9) / 0.7)));
           this.hy = (this.hy || 0) + (tgt - (this.hy || 0)) * (1 - Math.exp(-Math.min(dt, 0.05) * 6));
-          fx.rot(Bn.head, 0, 1, 0, this.hy * 0.5); fx.rot(Bn.neck, 0, 1, 0, this.hy * 0.2); fx.rot(Bn.chest, 0, 1, 0, this.hy * 0.2); fx.rot(Bn.spine, 0, 1, 0, this.hy * 0.1);
+          fx.rot(Bn.head, 0, 1, 0, this.hy * 0.6); fx.rot(Bn.neck, 0, 1, 0, this.hy * 0.25); fx.rot(Bn.chest, 0, 1, 0, this.hy * 0.15);
         }
         if (this.blink && this.blink.wink && Bn.head) fx.rot(Bn.head, 0, 0, 1, this.blink.winkSide * 0.13 * this.blink.wink);
       });
