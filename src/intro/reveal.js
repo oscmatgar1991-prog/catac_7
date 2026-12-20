@@ -84,7 +84,7 @@ const CFG = {
     // con la mirada (cabeza por encima del hombro, luego a cámara); plano entero (órbita) → primer plano de la cara (pica UN ojo) → retrato de póster
     hideFirst: true, orbit: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
     shots: [
-      { d: 3.0, from: [Math.PI, 2.4, 0.28, 0.5], to: [0, 2.1, 0.32, 0.5] },
+      { d: 3.0, from: [-Math.PI, 2.4, 0.28, 0.5], to: [0, 2.1, 0.32, 0.5] },
       { d: 1.6, from: [0, 1.7, 0.75, 0.8], to: [0, 0.95, 0.85, 0.85] },
       { d: 1.5, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
     ],
@@ -193,7 +193,7 @@ export class HeroReveal {
           });
         }
         if (c.orbit) { // NILO sigue a la cámara con la mirada: detrás no la ve; al pasar por el lado gira la cabeza por encima del hombro y la sigue hasta quedar de frente
-          const az = this.azAt(k), tgt = -cl(az, 0, 1.15) * sm(cl((2.5 - az) / 0.7));
+          const az = this.azAt(k), tgt = -cl(az, -1.15, 1.15) * sm(cl((2.5 - Math.abs(az)) / 0.7));
           this.hy = (this.hy || 0) + (tgt - (this.hy || 0)) * (1 - Math.exp(-Math.min(dt, 0.05) * 6));
           fx.rot(Bn.head, 0, 1, 0, this.hy * 0.5); fx.rot(Bn.neck, 0, 1, 0, this.hy * 0.2); fx.rot(Bn.chest, 0, 1, 0, this.hy * 0.2); fx.rot(Bn.spine, 0, 1, 0, this.hy * 0.1);
         }
