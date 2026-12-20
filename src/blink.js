@@ -31,6 +31,7 @@ export const hasBlink = (id) => !!EYES[id];
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+// opts.autoBlink = false: sin parpadeos espontáneos de los dos ojos.
 // opts.autoWink = false: el guiño solo se hace al pedirlo con doWink() (lo usa la presentación del héroe en la partida)
 export function makeBlink(id, headBone, opts = {}) {
   const D = EYES[id];
@@ -88,6 +89,7 @@ export function makeBlink(id, headBone, opts = {}) {
         if (u >= WD) { wk.t = -1; wk.w = 0; wk.wait = 12 + Math.random() * 4; set(0); }
         return; // durante el guiño no hay parpadeo
       }
+      if (opts.autoBlink === false) return; // (presentación del héroe: el único cierre de ojos es el guiño, de un solo ojo)
       if (st.t === 0) { st.wait -= dt; if (st.wait > 0) return; st.t = 0.0001; }
       st.t += dt;
       const u = st.t;

@@ -82,10 +82,10 @@ const CFG = {
   nilo: {
     // aparece de pie entre gotas pequeñas; giro juguetón de 1,4 s con la cola meneándose y un saltito (termina de frente a la cámara);
     // plano entero → primer plano de la cara (pica UN ojo) → retrato de póster
-    hideFirst: true, spin: [0.9, 2.3], wink: 3.45, drops: [0.05, 3.0], face: [[0, 0], [0.9, 0], [2.3, Math.PI * 2]], title: 3.2,
+    hideFirst: true, spin: [0.9, 2.3], prep: 0.5, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0], [0.9, 0], [2.3, Math.PI * 2]], title: 3.2,
     shots: [
-      { d: 3.0, from: [0.6, 3.0, 0.25, 0.5], to: [0.25, 2.7, 0.3, 0.5] },
-      { d: 1.6, from: [-0.3, 1.3, 0.8, 0.82], to: [0, 1.0, 0.85, 0.85] },
+      { d: 3.0, from: [0.5, 2.4, 0.28, 0.5], to: [0.2, 2.1, 0.32, 0.5] },
+      { d: 1.6, from: [-0.15, 1.7, 0.75, 0.8], to: [0, 0.95, 0.85, 0.85] },
       { d: 1.5, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
     ],
   },
@@ -161,12 +161,36 @@ export class HeroReveal {
     // NILO: cola que se menea durante el giro, párpados solo para el guiño (un único ojo) y la cabeza se ladea al guiñar
     if ((this.cfg.spin || this.cfg.wink) && m && m.bones) {
       const c = this.cfg, Bn = m.bones, tail = Object.keys(Bn).filter((n) => /^tail_\d+$/.test(n)).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5))).map((n) => Bn[n]);
-      if (c.wink && Bn.head) this.blink = makeBlink(this.id, Bn.head, { autoWink: false });
+      if (c.wink && Bn.head) this.blink = makeBlink(this.id, Bn.head, { autoWink: false, autoBlink: false });
+      const L = (n) => Bn[n];
       this.offExtra = addExtra(m, (B, dt, t, fx) => {
         const k = this.lastK;
-        if (c.spin && k > c.spin[0] - 0.2 && k < c.spin[1] + 0.9) {
-          const u = cl((k - (c.spin[0] - 0.2)) / (c.spin[1] - c.spin[0] + 1.1)), a = Math.sin(Math.PI * u);        // sube y baja con el giro
-          tail.forEach((b, i) => fx.rot(b, 0, 1, 0, 0.5 * a * Math.sin(k * 12 - i * 0.7) * (0.4 + 0.6 * (i + 1) / tail.length)));
+        if (c.spin) {
+          const pr = c.prep, S0 = c.spin[0], S1 = c.spin[1];
+          const a = k < S0 ? sm(cl((k - pr) / (S0 - pr))) : 0;                        // preparación (0 → 1)
+          const u = cl((k - S0) / (S1 - S0)), sp = k >= S0 && k <= S1 ? Math.sin(Math.PI * u) : 0; // durante el giro (0 → 1 → 0)
+          const v = cl((k - S1) / 0.5), lnd = k > S1 ? Math.sin(Math.PI * v) * (1 - 0.4 * v) : 0;   // amortiguación al caer
+          const flex = a * 0.5 + sp * 0.35 + lnd * 0.45;                                // flexión de patas
+          for (const sd of ['L', 'R']) {
+            const sg = sd === 'L' ? 1 : -1, ph = Math.sin(u * Math.PI * 2) * sp;       // las patas se cruzan un poco al girar
+            fx.rot(L('thigh_' + sd), 1, 0, 0, flex * 0.7 + 0.28 * ph * sg);
+            fx.rot(L('shin_' + sd), 1, 0, 0, -flex * 1.1 - 0.2 * ph * sg);
+            fx.rot(L('foot_' + sd), 1, 0, 0, flex * 0.45);
+          }
+          // el cuerpo se inclina hacia un lado al tomar impulso y vuelve al enderezarse; la cabeza se adelanta al cuerpo y la cola lo sigue
+          const lean = 0.15 * a * (1 - cl(u / 0.5)) * (k < S1 ? 1 : 0);
+          fx.rot(L('spine'), 0, 0, 1, lean); fx.rot(L('chest'), 0, 0, 1, lean * 0.6);
+          fx.rot(L('spine'), 1, 0, 0, 0.05 * a + 0.06 * lnd);
+          fx.rot(L('head'), 0, 1, 0, 0.5 * sp * Math.cos(Math.PI * u));
+          fx.rot(L('head'), 0, 0, 1, -lean * 0.7);
+          const nT = tail.length;
+          tail.forEach((b, i) => {
+            const w = (i + 1) / nT;
+            const lag = k >= S0 - 0.05 && k <= S1 + 0.05 ? this.offAt(k - 0.05 * (i + 1)) - this.offAt(k) : 0; // la cola se queda atrás (inercia)
+            const settle = k > S1 ? 0.28 * Math.exp(-5 * (k - S1)) * Math.sin((k - S1) * 15 - i * 0.6) : 0;     // y oscila al detenerse
+            fx.rot(b, 0, 1, 0, -0.35 * a * w + 0.72 * lag + settle * w);
+            fx.rot(b, 1, 0, 0, 0.16 * Math.sin(k * 10 - i * 0.8) * (sp + 0.5 * a) * w);
+          });
         }
         if (this.blink && this.blink.wink && Bn.head) fx.rot(Bn.head, 0, 0, 1, this.blink.winkSide * 0.13 * this.blink.wink);
       });
@@ -226,7 +250,14 @@ export class HeroReveal {
       if (p.introFlare && this.tick('flare', dt, 0.045)) { const a = Math.random() * 6.283, r = 0.5 + Math.random() * 0.9; g.fx.sparkle(p.pos.x + Math.cos(a) * r, p.pos.y + 0.08, p.pos.z + Math.sin(a) * r, 0xf3ead2, 2.2); }
       if (u >= 1) this.once.has('land') || this.landing();
     }
-    if (c.spin) { const u = cl((k - c.spin[0]) / (c.spin[1] - c.spin[0])); p.introDy = H * 0.06 * Math.sin(Math.PI * u) * (u > 0 && u < 1 ? 1 : 0); } // saltito durante el giro
+    if (c.spin) { // altura del cuerpo: se agacha al coger impulso, salta al empezar el giro, recoge las patas y amortigua al caer
+      const pr = c.prep, S0 = c.spin[0], S1 = c.spin[1], u = cl((k - S0) / (S1 - S0)), v = (k - S1) / 0.5;
+      let dy = 0; // en múltiplos de su estatura
+      if (k < S0) dy = -0.055 * sm(cl((k - pr) / (S0 - pr)));
+      else if (k < S1) dy = -0.055 * (1 - cl(u / 0.22)) + 0.075 * Math.sin(Math.PI * cl((u - 0.05) / 0.95));
+      else if (v < 1) dy = -0.05 * Math.sin(Math.PI * v) * (1 - 0.4 * v);
+      p.introDy = dy * H;
+    }
     if (c.emerge) { const u = sm(cl((k - c.emerge.t0) / (c.emerge.t1 - c.emerge.t0))); p.introDy = -H * 1.2 * (1 - u); }
     // oscurecido temporal (siluetas): se enciende con un barrido de luz que sube por el cuerpo
     if (this.mats) {
@@ -252,6 +283,12 @@ export class HeroReveal {
     if (this.blink) { this.blink.update(dt); if (this.cfg.wink && k >= this.cfg.wink && !this.once.has('wink')) { this.once.add('wink'); this.blink.doWink(); } }
     this.effects(k, dt, H);
   }
+  offAt(k) { // desvío del giro del cuerpo en el instante k (solo las claves de face)
+    const keys = this.cfg.face; let off = keys[keys.length - 1][1];
+    if (k < keys[0][0]) return keys[0][1];
+    for (let i = 0; i < keys.length - 1; i++) if (k >= keys[i][0] && k < keys[i + 1][0]) { off = lerp(keys[i][1], keys[i + 1][1], sm((k - keys[i][0]) / (keys[i + 1][0] - keys[i][0]))); break; }
+    return off;
+  }
   tick(name, dt, every) { this.acc[name] = (this.acc[name] || 0) - dt; if (this.acc[name] <= 0) { this.acc[name] = every; return true; } return false; }
   landing() {
     const g = this.g, p = g.player; this.once.add('land');
@@ -271,6 +308,15 @@ export class HeroReveal {
         const a = Math.random() * 6.283, r = 0.35 + Math.random() * 0.7;
         fx.spray(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * 0.5, 1.4 + Math.random() * 1.0, Math.sin(a) * 0.5, 0.9);
         if (Math.random() < 0.5) fx.sparkle(x + Math.cos(a) * r, y + 0.3 + Math.random() * H * 0.8, z + Math.sin(a) * r, 0xa6e0ff, 1.6);
+      }
+    }
+    if (c.spin && m && m.bones && k >= c.spin[0] + 0.05 && k <= c.spin[1] + 0.1 && this.tick('trail', dt, 0.075)) { // estela de gotas pequeñas en la punta de la cola
+      const tb = m.bones.tail_end || m.bones.tail_5;
+      if (tb) {
+        tb.getWorldPosition(this._tp || (this._tp = new THREE.Vector3()));
+        const q = this._tp;
+        fx.spray(q.x, q.y, q.z, (Math.random() - 0.5) * 0.5, 0.5 + Math.random() * 0.6, (Math.random() - 0.5) * 0.5, 0.7);
+        if (Math.random() < 0.6) fx.sparkle(q.x, q.y, q.z, 0xa6e0ff, 1.2);
       }
     }
     if (c.happy) { // el gesto de alegría del héroe (el mismo de la victoria): giro completo, brazos arriba y cola moviéndose
