@@ -6,7 +6,7 @@ export const PRIZE_OF_WORLD = {
 };
 
 export const PRIZE_LABEL = {
-  brujula: { icon: '🧭', name: 'Brújula del guardián' }, cantimplora: { icon: '💧', name: 'Cantimplora de oasis' },
+  brujula: { icon: '🧭', name: 'Brújula mágica' }, cantimplora: { icon: '💧', name: 'Cantimplora de energía' },
   paracaidas: { icon: '🪂', name: 'Paracaídas' }, casco: { icon: '⛑️', name: 'Casco de minero' },
   gato: { icon: '🛠️', name: 'Gato hidráulico' }, traje: { icon: '🧯', name: 'Traje ignífugo' },
   salvavidas: { icon: '🛟', name: 'Salvavidas inflable' }, capsula: { icon: '💠', name: 'Cápsula de resurrección' },

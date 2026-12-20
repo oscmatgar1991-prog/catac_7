@@ -479,7 +479,7 @@ class QuakeHazard {
             player.vz = -dz / l * 9;
             chase.shake(0.4);
             audio.noiseBurst(0.3, 300, 0.4, 'lowpass');
-            ctx.game.hurtHero(HEALTH.debris, { from: { x: d.x, z: d.z }, label: '💥 ¡Escombro!', sub: 'Aléjate de los objetos que caen · usa un escudo' });
+            ctx.game.hurtHero(HEALTH.debris, { from: { x: d.x, z: d.z }, kind: 'caida', label: '💥 ¡Escombro!', sub: 'Aléjate de los objetos que caen · usa un escudo' });
           }
         }
         // rebota en el campo de fuerza de un vehículo aparcado y se deshace

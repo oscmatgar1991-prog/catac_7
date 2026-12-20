@@ -101,7 +101,7 @@ export class HurricaneHazard {
       if (dx * dx + dz * dz < 1.3 && Math.abs(dy) < 1.6 && this.hit <= 0 && (protectedNow(ctx) || ctx.game.shielded)) { this.hit = 0.6; ctx.game.shieldBlock(d.mesh.position); }
       if (dx * dx + dz * dz < 1.3 && Math.abs(dy) < 1.6 && this.hit <= 0 && !protectedNow(ctx)) {
         this.hit = 1.2;
-        ctx.game.hurtHero(HEALTH.flying, { from: d.mesh.position });
+        ctx.game.hurtHero(HEALTH.flying, { from: d.mesh.position, kind: 'caida' });
         const l = Math.hypot(d.vx, d.vz) || 1;
         player.vx = (d.vx / l) * 9; player.vz = (d.vz / l) * 9;
         chase.shake(0.4);

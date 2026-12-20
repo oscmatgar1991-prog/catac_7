@@ -11,21 +11,22 @@ import { Audio3D as audio } from './audio.js';
 import { ui } from './ui.js';
 import { terrainH } from './terrain.js';
 import { PRIZE_OF_WORLD } from './premios_data.js';
+import { ENERGY } from './energy.js';
 
 const svg = (inner, a, b) => `<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><defs><linearGradient id="g${a}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${inner}</svg>`;
 const G = (a) => `url(#g${a})`;
 
 export const PRIZES = [
   {
-    id: 'brujula', world: 'campfire', emoji: '🧭', name: 'Brújula del guardián', kind: 'manual', color: '#ffb347', stars: 'Camp Fire',
+    id: 'brujula', world: 'campfire', emoji: '🧭', name: 'Brújula mágica', kind: 'manual', color: '#ffb347', stars: 'Camp Fire',
     desc: 'Señala el huevo secreto del mundo: durante 25 s una flecha te indica hacia dónde ir y a cuántos metros está.',
     how: 'Manual · pulsa USAR en la mochila (recarga 40 s).',
     icon: svg(`<circle cx="24" cy="24" r="19" fill="#1c2430" stroke="${G('#ffb347')}" stroke-width="3.5"/><circle cx="24" cy="24" r="14" fill="none" stroke="#ffffff33" stroke-width="1"/><path d="M24 8 L29 24 L24 40 L19 24 Z" fill="#6c7a8c"/><path d="M24 8 L29 24 L19 24 Z" fill="#ff5a4a"/><circle cx="24" cy="24" r="2.4" fill="#fff"/>`, '#ffb347', '#ff7a2a'),
   },
   {
-    id: 'cantimplora', world: 'ice', emoji: '💧', name: 'Cantimplora de oasis', kind: 'manual', color: '#4fc3ff', stars: 'Glacier',
-    desc: 'Agua de oasis que nunca se enfría: cura el 35 % de la vida, quita el frío extremo y el calor durante unos segundos.',
-    how: 'Manual · pulsa USAR en la mochila (1 vez por mundo).',
+    id: 'cantimplora', world: 'ice', emoji: '💧', name: 'Cantimplora de energía', kind: 'manual', color: '#4fc3ff', stars: 'Glacier',
+    desc: 'Cantimplora tecnológica: recarga el 100 % de tu barra de energía de golpe. No cura la vida.',
+    how: 'Manual · pulsa USAR en la mochila (1 carga por mundo · no se gasta si la energía ya está al máximo).',
     icon: svg(`<rect x="15" y="6" width="18" height="7" rx="2.5" fill="#8a5a2c"/><path d="M17 13 h14 l5 7 v18 a6 6 0 0 1 -6 6 H18 a6 6 0 0 1 -6 -6 V20 z" fill="${G('#4fc3ff')}" stroke="#d9f3ff" stroke-width="1.6"/><path d="M24 22 c4 5 6 8 6 11 a6 6 0 0 1 -12 0 c0 -3 2 -6 6 -11 z" fill="#fff" opacity=".85"/>`, '#4fc3ff', '#1f7ae0'),
   },
   {
@@ -36,8 +37,8 @@ export const PRIZES = [
   },
   {
     id: 'casco', world: 'hurricane', emoji: '⛑️', name: 'Casco de minero', kind: 'pasivo', color: '#ffc23a', stars: 'Hurricane',
-    desc: 'Absorbe el primer golpe del mundo sin perder vida (escombros, rocas, olas, rayos).',
-    how: 'Pasivo · se activa solo; se recarga al entrar en cada mundo.',
+    desc: 'Casco reforzado: reduce un 70 % el daño de escombros, rocas y objetos que caen. Tiene resistencia limitada.',
+    how: 'Pasivo · se activa solo; si se agota deja de proteger y se repara tras 40 s (resistencia completa en cada mundo).',
     icon: svg(`<path d="M7 30 a17 17 0 0 1 34 0 z" fill="${G('#ffc23a')}" stroke="#fff0b0" stroke-width="1.6"/><rect x="4" y="29" width="40" height="6" rx="3" fill="#e0901a"/><rect x="21" y="9" width="6" height="14" rx="2" fill="#fff5c4" opacity=".8"/><circle cx="24" cy="14" r="4" fill="#fffbe0"/><path d="M24 14 l9 -8 M24 14 l-9 -8" stroke="#fffbe055" stroke-width="2.4" stroke-linecap="round"/>`, '#ffc23a', '#e8761a'),
   },
   {
@@ -73,6 +74,7 @@ const FIRE_RE = /🔥|🌋|lava|llama|fuego|quem|ceniz/i;
 const NOT_FIRE_RE = /grieta/i; // la grieta del terremoto no es fuego
 const CD = { brujula: 40, salvavidas: 15 };
 const DUR = { brujula: 25, traje: 9, salvavidas: 12 };
+const CASCO = { max: 100, cut: 0.7, wear: 2.5, repair: 40, repaired: 60 };   // protege el 70 %; cada golpe gasta 2,5× el daño que habría hecho
 
 export class Premios {
   constructor(g) {
@@ -91,6 +93,7 @@ export class Premios {
     this.cd = { brujula: 0, salvavidas: 0 };             // recarga
     this.air = 0;
     this.chuteOn = false;
+    this.casco = { hp: CASCO.max, broken: 0 };   // resistencia del casco minero (se recarga en cada mundo)
     this.hud(false);
     if (this.canopy) this.canopy.visible = false;
     clearTimeout(this._tipT);
@@ -108,6 +111,7 @@ export class Premios {
   /* ---------- estado que se enseña en el panel ---------- */
   stateOf(id) {
     if (!this.has(id)) return { k: 'locked', txt: 'Bloqueado' };
+    if (id === 'casco') return this.casco.broken > 0 ? { k: 'wait', txt: `Reparando · ${Math.ceil(this.casco.broken)} s` } : { k: 'ready', txt: `Resistencia ${Math.round(this.casco.hp)} %` };
     if (this.t[id] > 0) return { k: 'active', txt: `En uso · ${Math.ceil(this.t[id])} s` };
     if (this.cd[id] > 0) return { k: 'wait', txt: `Recarga · ${Math.ceil(this.cd[id])} s` };
     if (this.used[id]) return { k: 'used', txt: 'Utilizado en este mundo' };
@@ -128,18 +132,21 @@ export class Premios {
     if (id === 'brujula') {
       if (!this.target()) return { ok: false, msg: 'No queda nada que señalar en este mundo' };
       this.t.brujula = DUR.brujula; this.cd.brujula = CD.brujula + DUR.brujula;
-      ui.banner('good', '🧭 Brújula del guardián', 'La flecha señala el huevo secreto');
+      if (g.equipo) g.equipo.activate('brujula');
+      ui.banner('good', '🧭 Brújula mágica', 'Un holograma señala el huevo secreto');
       audio.found();
       return { ok: true };
     }
     if (id === 'cantimplora') {
-      const r = g.hpRef;
-      if (r && r.hp > 0) { r.hp = Math.min(r.max, r.hp + r.max * 0.35); g.hpDirty = true; g.saveHp(true); }
-      g.chillWardT = Math.max(g.chillWardT || 0, 6);
-      if (g.hazards && g.hazards.cool) g.hazards.cool(0.6);
-      for (let i = 0; i < 26; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 1.2, p.pos.y + Math.random() * p.H, p.pos.z + (Math.random() - 0.5) * 1.2, 0x7ad8ff, 2.6);
+      // NUEVA FUNCIÓN: recupera el 100 % de la barra de energía (ya no cura vida). Una carga por mundo y nunca con la energía llena.
+      const en = g.energy;
+      if (!en || en.v >= ENERGY.max - 0.01) return { ok: false, msg: 'Tu energía ya está al máximo' };
       this.used.cantimplora = true;
-      ui.banner('good', '💧 Cantimplora de oasis', '+35 % de vida · sin frío ni calor extremo unos segundos');
+      if (g.equipo) g.equipo.activate('cantimplora');
+      const before = en.v;
+      en.gain(ENERGY.max);                                  // sube hasta el máximo establecido (energy.js lo recorta)
+      for (let i = 0; i < 26; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 1.2, p.pos.y + Math.random() * p.H, p.pos.z + (Math.random() - 0.5) * 1.2, 0x35f0e0, 2.6);
+      ui.banner('good', '💧 Cantimplora de energía', `Energía al 100 % (+${Math.round(ENERGY.max - before)})`);
       audio.splash();
       return { ok: true };
     }
@@ -212,15 +219,21 @@ export class Premios {
     const g = this.g;
     if (this.t.traje > 0 && (fire || (FIRE_RE.test(label) && !NOT_FIRE_RE.test(label)))) return true;
     if (this.t.salvavidas > 0 && !dot && label.includes('🌊')) return true;
-    if (!dot && this.has('casco') && !this.used.casco) {
-      this.used.casco = true;
-      const p = g.player;
-      for (let i = 0; i < 20; i++) g.fx.sparkle(p.pos.x, p.pos.y + p.H, p.pos.z, 0xffd24a, 3);
-      ui.banner('good', '⛑️ ¡El casco absorbe el golpe!', 'Sin daño · se recarga en el próximo mundo');
-      audio.tone(520, 0.1, 'triangle', 0.1);
-      return true;
-    }
     return false;
+  }
+  /* casco minero: reduce el daño de objetos que caen (escombros, rocas, fragmentos) y se desgasta con cada golpe. Devuelve el daño final */
+  cascoBroken() { return this.casco.broken > 0; }
+  mitigate(n, { dot = false, kind = '' } = {}) {
+    if (dot || kind !== 'caida' || !this.has('casco') || this.casco.broken > 0) return n;
+    const g = this.g, p = g.player, c = this.casco;
+    const saved = n * CASCO.cut;
+    c.hp = Math.max(0, c.hp - n * CASCO.wear);
+    for (let i = 0; i < 16; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 0.5, p.pos.y + p.H, p.pos.z + (Math.random() - 0.5) * 0.5, 0xffd24a, 3);
+    if (g.equipo) g.equipo.activate('casco');
+    audio.tone(520, 0.1, 'triangle', 0.1);
+    if (c.hp <= 0) { c.broken = CASCO.repair; ui.banner('find', '⛑️ ¡El casco se ha roto!', `Sin protección ${CASCO.repair} s mientras se repara`); }
+    else ui.banner('good', '⛑️ El casco amortigua el golpe', `−${Math.round(saved)} de daño evitado · resistencia ${Math.round(c.hp)} %`);
+    return Math.max(1, n - saved);
   }
   /* cápsula: devuelve true si ha revivido (el llamador cancela la derrota) */
   tryRevive(reviveFn) {
@@ -240,6 +253,8 @@ export class Premios {
     const g = this.g, p = g.player;
     for (const k of Object.keys(this.t)) if (this.t[k] > 0) this.t[k] = Math.max(0, this.t[k] - dt);
     for (const k of Object.keys(this.cd)) if (this.cd[k] > 0) this.cd[k] = Math.max(0, this.cd[k] - dt);
+    if (this.casco.broken > 0 && g.state === 'playing') { this.casco.broken = Math.max(0, this.casco.broken - dt); if (this.casco.broken <= 0) { this.casco.hp = CASCO.repaired; ui.banner('good', '⛑️ Casco reparado', `Resistencia ${CASCO.repaired} %`); } }
+    this.gauges();
     if (g.state !== 'playing') { this.hud(false); if (this.canopy) this.canopy.visible = false; return; }
 
     // 🪂 paracaídas: caída larga y desde muy alto → se abre y frena
@@ -287,6 +302,21 @@ export class Premios {
     }
     this.canopy.visible = on;
     if (on) { this.canopy.position.set(p.pos.x, p.pos.y + p.H + 2.4, p.pos.z); this.canopy.rotation.y += 0.01; }
+  }
+
+  /* indicadores discretos de los premios con uso limitado (esquina inferior izquierda; solo aparecen cuando importan) */
+  gauges() {
+    const list = [];
+    if (this.has('casco') && (this.casco.broken > 0 || this.casco.hp < CASCO.max)) list.push({ id: 'casco', icon: '⛑️', f: this.casco.broken > 0 ? 1 - this.casco.broken / CASCO.repair : this.casco.hp / CASCO.max, c: this.casco.broken > 0 ? '#9aa0aa' : '#ffc23a', txt: this.casco.broken > 0 ? 'reparando' : `${Math.round(this.casco.hp)} %` });
+    if (this.has('cantimplora') && !this.used.cantimplora && this.g.state === 'playing') list.push({ id: 'cantimplora', icon: '💧', f: 1, c: '#35f0e0', txt: '1 carga' });
+    const host = document.getElementById('hud');
+    let el = this._gauges;
+    if (!el) { if (!list.length || !host) return; el = this._gauges = document.createElement('div'); el.className = 'prem-gauges'; host.appendChild(el); }
+    el.style.display = list.length && this.g.state === 'playing' ? 'flex' : 'none';
+    const key = list.map((x) => x.id + Math.round(x.f * 50) + x.txt).join('|');
+    if (key === this._gk) return;
+    this._gk = key;
+    el.innerHTML = list.map((x) => `<div class="pg" style="--c:${x.c}"><span class="pg-i">${x.icon}</span><span class="pg-b"><i style="width:${Math.round(x.f * 100)}%"></i></span><span class="pg-t">${x.txt}</span></div>`).join('');
   }
 
   hud(on, ang = 0, d = 0, label = '🥚 Huevo secreto') {

@@ -26,6 +26,7 @@ import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, POTION_BY_LEVEL, MINIONS, DESTRU
 import { Bag, healAmount } from './health.js';
 import { Pickups } from './pickups.js';
 import { Premios, prizeOf } from './premios.js';
+import { Equipo } from './equipo.js';
 import { WeaponSystem } from './weapons/system.js';
 import { RescuePortal } from './portal.js';
 import { RescueBubbles } from './rescue.js';
@@ -140,6 +141,7 @@ export class Game {
     this.team = new Team();          // equipo del combate de jefe (vida por héroe, cambio en combate)
     this.bag = new Bag();            // mochila de recuperación (bebidas y botiquines)
     this.prem = new Premios(this); // premios de los mundos (mochila · pestaña Premios)
+    this.equipo = new Equipo(this); // aspecto físico de los premios sobre el héroe (equipo.js)
     this.pickups = new Pickups(this); // bebidas y botiquines repartidos por el mapa
     this.vehicles = new Vehicles(this); // coche Dakar (Dust Storm) y lancha (Tsunami): vehicles.js
     this.life = { id: null, hp: HEALTH.max, max: HEALTH.max, ko: false }; // vida del héroe en exploración
@@ -1525,11 +1527,12 @@ export class Game {
 
   // Daño de los peligros del escenario (réplicas, escombros, fuego, lava...). dot = daño continuo por segundo ya multiplicado por dt.
   // Devuelve true si el héroe ha recibido daño.
-  hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false } = {}) {
+  hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false, kind = '' } = {}) {
     if (this.state !== 'playing' || this.ended || n <= 0) return false;
     if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
     if (!dot && this.playerHitT > 0) return false;
-    if (this.prem.intercept(n, { dot, label, fire })) return false; // premios: traje ignífugo, salvavidas, casco de minero
+    if (this.prem.intercept(n, { dot, label, fire })) return false; // premios: traje ignífugo, salvavidas
+    n = this.prem.mitigate(n, { dot, kind });                       // casco minero: reduce el daño de objetos que caen
     if (this.team.on && this.boss) {
       if (this.team.graceT > 0 || this.bossIntroT > 0) return false;
       const idx = this.team.active, who = this.hero.name;
@@ -2122,6 +2125,7 @@ export class Game {
     }
     this.blockT = Math.max(0, (this.blockT || 0) - real);
     this.prem.update(dtg);
+    this.equipo.update(dtg);
     if (this.state === 'playing') this.pickups.update(dtg, player, (p) => this.onPickup(p), (p) => this.onPickupFull(p));
     this.hpSaveT = (this.hpSaveT || 0) + real;
     if (this.hpSaveT > 1.5) { this.hpSaveT = 0; this.saveHp(); }

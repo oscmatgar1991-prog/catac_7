@@ -1647,3 +1647,11 @@ html.touch .prem-hud { bottom: auto; top: 172px; font-size: 12px; padding: 4px 1
 @keyframes nope { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 .ws-restart { top: max(58px, calc(env(safe-area-inset-top) + 40px)); font-size: 12px; opacity: .85; }
 @media (max-width: 760px) { .ws-restart { top: 44px; } }
+
+/* indicadores discretos de los premios con uso limitado */
+.prem-gauges { position: absolute; left: 14px; bottom: 150px; display: none; flex-direction: column; gap: 5px; pointer-events: none; z-index: 5; }
+.prem-gauges .pg { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 6px; border-radius: 999px; background: rgba(8,12,20,.62); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); backdrop-filter: blur(3px); }
+.prem-gauges .pg-i { font-size: 13px; }
+.prem-gauges .pg-b { width: 62px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+.prem-gauges .pg-b i { display: block; height: 100%; background: var(--c); box-shadow: 0 0 6px var(--c); transition: width .2s; }
+.prem-gauges .pg-t { font: 600 10px/1 var(--f-label, system-ui); letter-spacing: .08em; color: #dfe7f3; text-transform: uppercase; min-width: 44px; }

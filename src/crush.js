@@ -138,7 +138,7 @@ export class CrushHazard {
         o.x += ux * (o.rad + player.R + 0.3); o.z += uz * (o.rad + player.R + 0.3);
         o.gy = terrainH(o.x, o.z);
         o.mesh.position.set(o.x, o.gy + o.size * 0.55, o.z);
-      } else if (g.hurtHero(HEALTH.crush, { from: { x: o.x, z: o.z }, label: this.theme.label, sub: 'Mira las sombras del suelo y apártate · el escudo te protege' })) {
+      } else if (g.hurtHero(HEALTH.crush, { from: { x: o.x, z: o.z }, kind: 'caida', label: this.theme.label, sub: 'Mira las sombras del suelo y apártate · el escudo te protege' })) {
         player.crushT = 0.75; // el héroe se aplasta y se recupera
         // lo saca de debajo del objeto
         const ux = (P.x - o.x) / (d || 1), uz = (P.z - o.z) / (d || 1);
