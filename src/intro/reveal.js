@@ -1,0 +1,276 @@
+import * as THREE from 'three';
+
+/* ======================================================================
+   PRESENTACIÓN DE CADA HÉROE (tras el sobrevuelo del mapa) — «Character Reveal» + «Hero Shot»
+   Sustituye el antiguo «de espaldas → giro → plano frontal» por una entrada propia de cada héroe:
+     · Voya  → órbita con revelado por luz (silueta oscura que se enciende) y pose heroica en contrapicado
+     · Dona  → sale de las sombras: sus ojos (tapetum lucidum) se encienden, cámara lenta a la mirada
+     · Ámbar → desciende del cielo y aterriza (la cámara baja con ella)
+     · Bada  → planos rápidos con cortes (orejas, botas, cuerpo) y retrato final
+     · Kyra  → las cuatro colas se abren en abanico entre nieve
+     · Kairo → brasas y llamarada, órbita baja
+     · Nilo  → emerge del suelo entre salpicaduras de agua
+     · Jaglion → el suelo tiembla, lanza roca y polvo, contrapicado fuerte
+   No toca modelos, huesos, poderes ni animaciones: solo cámara, luces/oscurecido temporal de los materiales,
+   efectos de partículas y la posición/giro del héroe mientras el control está bloqueado (state 'intro').
+   Se puede saltar tocando una tecla de movimiento (como el sobrevuelo).
+   Cámara: az 0 = de frente al héroe (lado del portal), π = de espaldas; dist y alturas en múltiplos de su estatura.
+   ====================================================================== */
+const sm = (u) => u * u * (3 - 2 * u);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const BACK = 0.9;        // tramo final: la cámara vuelve a la de juego y el héroe se gira hacia el recorrido
+const POSE_YAW = { voya: -0.6 }; // Voya posa de medio lado en reposo: en los planos frontales se compensa (solo aquí)
+
+// shot: d (s) · from/to [az, dist, y, lookY] · cut: corte seco · track: la cámara acompaña la altura del héroe
+const CFG = {
+  voya: {
+    dark: { until: 0.9, rise: 2.6 }, face: [[0, Math.PI], [1.2, Math.PI], [3.4, 0]], title: 3.2,
+    shots: [
+      { d: 1.9, from: [2.7, 2.2, 0.15, 0.55], to: [2.2, 1.9, 0.2, 0.6] },
+      { d: 2.0, from: [2.2, 1.9, 0.2, 0.6], to: [0.7, 1.5, 0.5, 0.65] },
+      { d: 1.5, from: [0.5, 1.1, 0.8, 0.85], to: [0.3, 0.85, 0.88, 0.88] },
+      { d: 1.6, from: [0.1, 1.8, 0.15, 0.7], to: [0, 1.45, 0.2, 0.72] },
+    ],
+  },
+  lira: {
+    dark: { until: 1.4, rise: 2.4 }, face: [[0, Math.PI], [1.8, Math.PI], [3.6, 0]], title: 3.6, eyes: [3.2, 6.4],
+    shots: [
+      { d: 2.2, from: [3.0, 2.4, 0.1, 0.5], to: [2.6, 2.1, 0.12, 0.55] },
+      { d: 1.8, from: [1.0, 1.6, 0.5, 0.75], to: [0.4, 1.2, 0.75, 0.82] },
+      { d: 1.6, from: [0.15, 0.9, 0.82, 0.85], to: [0.05, 0.7, 0.84, 0.86] },
+      { d: 1.5, from: [0, 2.0, 0.3, 0.65], to: [0, 1.6, 0.3, 0.7] },
+    ],
+  },
+  ambar: {
+    drop: { t0: 0.2, t1: 2.6, h: 7 }, face: [[0, 0]], title: 2.8,
+    shots: [
+      { d: 2.6, from: [0.5, 3.2, 0.9, 0.55], to: [0.2, 2.3, 0.45, 0.6], track: true },
+      { d: 1.6, from: [0.3, 1.6, 0.35, 0.6], to: [-0.3, 1.4, 0.5, 0.7] },
+      { d: 1.8, from: [0.1, 1.8, 0.1, 0.7], to: [0, 1.5, 0.15, 0.75] },
+    ],
+  },
+  halley: {
+    face: [[0, Math.PI], [0.02, Math.PI], [0.04, 0]], title: 3.4, sparks: [0, 1.1, 2.1, 3.4],
+    shots: [
+      { d: 1.1, from: [1.3, 0.85, 0.88, 0.88], to: [1.0, 0.75, 0.9, 0.9], cut: true },
+      { d: 1.0, from: [-0.9, 1.1, 0.25, 0.35], to: [-0.6, 1.0, 0.3, 0.4], cut: true },
+      { d: 1.3, from: [0.5, 1.5, 0.55, 0.6], to: [0.3, 1.3, 0.6, 0.62], cut: true },
+      { d: 1.6, from: [0, 1.9, 0.5, 0.7], to: [0, 1.5, 0.55, 0.72], cut: true },
+    ],
+  },
+  kyra: {
+    tails: { t0: 0.8, t1: 3.2, off: 6.4 }, snow: [0.5, 5.8], face: [[0, Math.PI], [1.0, Math.PI], [2.8, 0]], title: 3.4,
+    shots: [
+      { d: 1.8, from: [2.9, 2.6, 0.2, 0.6], to: [2.3, 2.2, 0.25, 0.65] },
+      { d: 2.2, from: [2.0, 2.2, 0.3, 0.65], to: [0.6, 2.0, 0.45, 0.7] },
+      { d: 1.4, from: [0.2, 1.4, 0.7, 0.8], to: [0, 1.1, 0.8, 0.85] },
+      { d: 1.7, from: [0, 2.4, 0.3, 0.7], to: [0, 1.9, 0.35, 0.72] },
+    ],
+  },
+  kairo: {
+    flames: [0.9, 2.3], embers: [0.9, 5.4], face: [[0, Math.PI], [1.4, Math.PI], [2.4, 0]], title: 3.0,
+    shots: [
+      { d: 1.4, from: [2.9, 2.0, 0.1, 0.5], to: [2.8, 1.8, 0.12, 0.55] },
+      { d: 2.0, from: [2.5, 1.7, 0.12, 0.6], to: [0.6, 1.5, 0.2, 0.65] },
+      { d: 1.6, from: [0.3, 1.3, 0.4, 0.75], to: [0, 1.1, 0.5, 0.8] },
+      { d: 1.3, from: [0, 1.9, 0.12, 0.7], to: [0, 1.6, 0.15, 0.72] },
+    ],
+  },
+  nilo: {
+    emerge: { t0: 0.6, t1: 1.9 }, splash: [0.7, 1.9], face: [[0, 0]], title: 2.6,
+    shots: [
+      { d: 1.6, from: [0.9, 2.4, 0.15, 0.2], to: [0.5, 2.2, 0.3, 0.4] },
+      { d: 1.6, from: [0.5, 1.8, 0.35, 0.6], to: [0, 1.5, 0.5, 0.65] },
+      { d: 1.5, from: [-0.4, 1.2, 0.8, 0.82], to: [0, 1.0, 0.85, 0.85] },
+      { d: 1.3, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
+    ],
+  },
+  jago: {
+    quake: [0.3, 3.2], rocks: [0.6, 2.8], face: [[0, Math.PI], [1.8, Math.PI], [3.0, 0]], title: 3.2,
+    shots: [
+      { d: 1.8, from: [2.8, 2.2, 0.15, 0.5], to: [2.4, 2.0, 0.17, 0.55] },
+      { d: 2.0, from: [2.2, 2.0, 0.2, 0.6], to: [0.5, 1.6, 0.24, 0.7] },
+      { d: 1.6, from: [0.3, 1.5, 0.22, 0.8], to: [0, 1.2, 0.24, 0.85] },
+      { d: 1.4, from: [0, 1.9, 0.22, 0.7], to: [0, 1.6, 0.25, 0.72] },
+    ],
+  },
+};
+const ELEM = { fire: 'Fuego', ice: 'Hielo', water: 'Agua', earth: 'Tierra', air: 'Aire', sand: 'Arena', rock: 'Roca', ether: 'Éter', hielo: 'Hielo', fuego: 'Fuego', agua: 'Agua', tierra: 'Tierra', aire: 'Aire', arena: 'Arena', roca: 'Roca', eter: 'Éter', éter: 'Éter' };
+
+export const hasReveal = (id) => !!CFG[id];
+
+export class HeroReveal {
+  constructor(game, id) {
+    this.g = game; this.id = id; this.cfg = CFG[id];
+    this.shotsT = this.cfg.shots.reduce((a, s) => a + s.d, 0);
+    this.dur = this.shotsT + BACK;
+    this.mats = null; this.saved = null; this.title = null; this.acc = {}; this.once = new Set();
+    this.skipCam = null; this.lastK = 0; this.prevTailFuse = undefined; this.started = false;
+  }
+
+  /* ---------- preparación y limpieza ---------- */
+  begin() {
+    if (this.started) return; this.started = true;
+    const m = this.g.player.model;
+    if (this.cfg.dark && m) {
+      this.mats = [];
+      m.root.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        for (const mt of [].concat(o.material)) if (mt && mt.color && !this.mats.some((q) => q.mt === mt)) this.mats.push({ mt, col: mt.color.clone(), ei: mt.emissiveIntensity });
+      });
+    }
+    if (this.cfg.tails && m) { this.prevTailFuse = m.tailFuse; m.tailFuse = { rise: { pink: 0, blue: 0, orange: 0, red: 0 }, conv: 0, spin: 0, dance: 0, core: null, clock: 0, helix: 0 }; }
+    // las nubes del portal del aire (decorado pegado al héroe) tapaban los planos frontales: se ocultan solo durante la presentación
+    this.hid = [];
+    const P = this.g.player.pos;
+    this.g.scene.traverse((o) => {
+      if (!o.isMesh || !o.visible) return;
+      let q = o, inAir = false; for (let i = 0; i < 6 && q; i++, q = q.parent) if (q.name === 'portal-aire') { inAir = true; break; }
+      if (!inAir) return;
+      const mt = [].concat(o.material)[0];
+      if (mt && mt.isMeshToonMaterial && mt.color.getHexString() === 'f2f6fa') { o.getWorldPosition(this._v || (this._v = new THREE.Vector3())); if (Math.hypot(this._v.x - P.x, this._v.z - P.z) < 3.5) { o.visible = false; this.hid.push(o); } }
+    });
+    this.buildTitle();
+  }
+  finish() {
+    if (this.hid) { for (const o of this.hid) o.visible = true; this.hid = null; }
+    const g = this.g, p = g.player, m = p.model;
+    if (this.mats) { for (const q of this.mats) { q.mt.color.copy(q.col); if (q.ei !== undefined) q.mt.emissiveIntensity = q.ei; } this.mats = null; }
+    if (this.cfg.tails && m && this.started) m.tailFuse = this.prevTailFuse;
+    p.introDy = 0; p.introAir = false;
+    if (this.title) { this.title.remove(); this.title = null; }
+    this.started = false;
+  }
+  buildTitle() {
+    const h = this.g.hero || {}, el = document.createElement('div');
+    el.id = 'reveal-title';
+    el.style.cssText = 'position:fixed;left:6%;bottom:17%;text-align:left;pointer-events:none;z-index:30;opacity:0;transition:opacity .7s ease;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.65);font-family:inherit;';
+    const elem = ELEM[String(h.element || '').toLowerCase()] || h.element || '';
+    el.innerHTML = `<div style="font-size:clamp(34px,6.5vw,84px);font-weight:900;letter-spacing:.12em;text-transform:uppercase;line-height:1">${h.name || ''}</div>`
+      + `<div style="margin-top:.5em;font-size:clamp(13px,1.8vw,22px);letter-spacing:.35em;text-transform:uppercase;opacity:.9">${h.species || ''}${elem ? ' · ' + elem : ''}</div>`;
+    document.body.appendChild(el); this.title = el;
+  }
+
+  /* ---------- hero: giro, altura, oscurecido, efectos ---------- */
+  update(k, dt) {
+    this.begin();
+    const g = this.g, p = g.player, c = this.cfg, H = p.H || 1.8, route = g.introRoute;
+    this.lastK = k;
+    // giro del cuerpo: claves [t, desvío] (0 = de frente a la cámara, π = de espaldas) y, al final, vuelve a mirar al recorrido
+    const keys = c.face.slice();
+    const last = keys[keys.length - 1];
+    let off = last[1];
+    for (let i = 0; i < keys.length - 1; i++) if (k >= keys[i][0] && k < keys[i + 1][0]) { off = lerp(keys[i][1], keys[i + 1][1], sm((k - keys[i][0]) / (keys[i + 1][0] - keys[i][0]))); break; }
+    if (k < keys[0][0]) off = keys[0][1];
+    p.introWalk = 0; g.introLead = 0;
+    const bk = k - (this.dur - BACK);
+    if (bk > 0) { const u = sm(cl(bk / BACK)); off = lerp(last[1], Math.PI, u); p.introWalk = u > 0.08 && u < 0.9 ? 0.34 : 0; }
+    const front = 1 - cl(Math.abs(off) / Math.PI);
+    p.facing = route + Math.PI + off + (POSE_YAW[this.id] || 0) * front;
+    // título
+    if (this.title) this.title.style.opacity = k > c.title && k < this.dur - 1.1 ? '1' : '0';
+    // descenso (Ámbar) y emerger (Nilo)
+    p.introDy = 0; p.introAir = false;
+    if (c.drop) { const u = cl((k - c.drop.t0) / (c.drop.t1 - c.drop.t0)); p.introDy = H * c.drop.h * Math.pow(1 - u, 2.2); p.introAir = u < 1; if (u >= 1) this.once.has('land') || this.landing(); }
+    if (c.emerge) { const u = sm(cl((k - c.emerge.t0) / (c.emerge.t1 - c.emerge.t0))); p.introDy = -H * 1.2 * (1 - u); }
+    // oscurecido temporal (siluetas): se enciende con un barrido de luz que sube por el cuerpo
+    if (this.mats) {
+      const d = c.dark, v = d ? lerp(0.05, 1, sm(cl((k - d.until) / d.rise))) : 1;
+      for (const q of this.mats) { q.mt.color.copy(q.col).multiplyScalar(v); if (q.ei !== undefined) q.mt.emissiveIntensity = q.ei * v; }
+      if (d && k > d.until && k < d.until + d.rise) {
+        this.acc.scan = (this.acc.scan || 0) - dt;
+        if (this.acc.scan <= 0) {
+          this.acc.scan = 0.12; const u = (k - d.until) / d.rise;
+          g.vfx.ring(p.pos.x, p.pos.y + H * u, p.pos.z, { r0: 0.35, r1: 0.9 * (H / 1.8) + 0.4, dur: 0.5, color: 0xcfe8ff, opacity: 0.55 });
+          g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 0.6, p.pos.y + H * u, p.pos.z + (Math.random() - 0.5) * 0.6, 0xcfe8ff, 1.2);
+        }
+      }
+    }
+    this.effects(k, dt, H);
+  }
+  tick(name, dt, every) { this.acc[name] = (this.acc[name] || 0) - dt; if (this.acc[name] <= 0) { this.acc[name] = every; return true; } return false; }
+  landing() {
+    const g = this.g, p = g.player; this.once.add('land');
+    g.vfx.ring(p.pos.x, p.pos.y + 0.05, p.pos.z, { r0: 0.4, r1: 4.2, dur: 0.7, color: 0xffffff, opacity: 0.7 });
+    for (let i = 0; i < 3; i++) g.fx.rock(p.pos.x, p.pos.y + 0.05, p.pos.z);
+    for (let i = 0; i < 14; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 1.2, p.pos.y + 0.1, p.pos.z + (Math.random() - 0.5) * 1.2, 0xfff0c0, 2.5);
+    g.chase.shake(0.12);
+  }
+  effects(k, dt, H) {
+    const g = this.g, p = g.player, c = this.cfg, m = p.model, fx = g.fx, x = p.pos.x, y = p.pos.y, z = p.pos.z;
+    const win = (w) => w && k >= w[0] && k <= w[1];
+    // KYRA: abanico de colas (una a una) y nieve
+    if (c.tails && m && m.tailFuse) {
+      const T = c.tails, F = m.tailFuse, order = ['blue', 'pink', 'red', 'orange'];
+      order.forEach((n, i) => {
+        const up = sm(cl((k - T.t0 - i * 0.25) / (T.t1 - T.t0)));
+        const down = sm(cl((k - T.off) / 1.4));
+        F.rise[n] = 0.55 * up * (1 - down);
+      });
+      F.clock = k;
+    }
+    if (win(c.snow) && this.tick('snow', dt, 0.03)) {
+      const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 1.3;
+      fx.sparkle(x + Math.cos(a) * r, y + Math.random() * H * 1.2, z + Math.sin(a) * r, Math.random() < 0.5 ? 0xffffff : 0xbfe6ff, 0.5);
+    }
+    // KAIRO: llamarada y brasas
+    if (c.flames) for (const t of c.flames) if (k >= t && !this.once.has('f' + t)) { this.once.add('f' + t); fx.flameRing(x, y + 0.1, z, 30); g.vfx.ring(x, y + 0.06, z, { r0: 0.3, r1: 3.6, dur: 0.6, color: 0xff7a20, opacity: 0.8 }); g.chase.shake(0.1); }
+    if (win(c.embers) && this.tick('emb', dt, 0.02)) {
+      const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.9;
+      fx.fire.emit(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, 0, 1 + Math.random() * 1.5, 0, 0.8 + Math.random() * 0.7, 0.3, 0.04, 0xffd060, 0xff3a00, 1, 0, 0, 1);
+    }
+    // NILO: salpicaduras al emerger
+    if (c.splash) for (const t of c.splash) if (k >= t && !this.once.has('s' + t)) { this.once.add('s' + t); fx.waterRing(x, y + 0.1, z, 34); g.vfx.ring(x, y + 0.06, z, { r0: 0.3, r1: 3.2, dur: 0.6, color: 0x7ad0ff, opacity: 0.75 }); }
+    if (c.splash && k > c.splash[0] && k < c.splash[1] + 1.2 && this.tick('drops', dt, 0.06)) fx.sparkle(x + (Math.random() - 0.5) * 1.4, y + Math.random() * H, z + (Math.random() - 0.5) * 1.4, 0x9ae0ff, 1.5);
+    // JAGLION: temblor, roca y polvo
+    if (win(c.quake) && this.tick('shake', dt, 0.12)) g.chase.shake(0.05 + 0.05 * Math.sin(k * 3));
+    if (win(c.rocks) && this.tick('rock', dt, 0.22)) { const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 1.4; fx.rock(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r); }
+    if (c.rocks && k >= c.rocks[0] + 1.0 && !this.once.has('r1')) { this.once.add('r1'); g.vfx.ring(x, y + 0.06, z, { r0: 0.3, r1: 4.2, dur: 0.7, color: 0xb08a58, opacity: 0.7 }); g.chase.shake(0.18); }
+    // BADA: destello en cada corte de cámara
+    if (c.sparks) c.sparks.forEach((t, i) => { if (k >= t && !this.once.has('p' + i)) { this.once.add('p' + i); for (let j = 0; j < 6; j++) fx.sparkle(x + (Math.random() - 0.5) * 0.8, y + Math.random() * H, z + (Math.random() - 0.5) * 0.8, 0xffd070, 2); } });
+    // DONA: los ojos se encienden
+    if (c.eyes && win(c.eyes) && m && m.bones && m.bones.head && this.tick('eyes', dt, 0.04)) {
+      const hb = new THREE.Vector3(); m.bones.head.getWorldPosition(hb);
+      const f = p.facing, fwx = Math.sin(f), fwz = Math.cos(f), sx = fwz, sz = -fwx, s = H / 1.8;
+      const I = sm(cl((k - c.eyes[0]) / 0.8)) * (1 - sm(cl((k - (c.eyes[1] - 0.8)) / 0.8)));
+      for (const sg of [-1, 1]) g.vfx.orb(new THREE.Vector3(hb.x + fwx * 0.1 * s + sx * sg * 0.045 * s, hb.y + 0.04 * s, hb.z + fwz * 0.1 * s + sz * sg * 0.045 * s), { r: 0.011 * s + 0.012 * s * I, color: 0x8affc8, opacity: 0.55 * I, life: 0.1 });
+    }
+  }
+
+  /* ---------- cámara ---------- */
+  pose(shot, u, out, look, H) {
+    const g = this.g, p = g.player, fx = Math.sin(g.introRoute), fz = Math.cos(g.introRoute), e = sm(u);
+    const az = lerp(shot.from[0], shot.to[0], e), dist = lerp(shot.from[1], shot.to[1], e) * H, y = lerp(shot.from[2], shot.to[2], e) * H, ly = lerp(shot.from[3], shot.to[3], e) * H;
+    const ax = -fx, azv = -fz, sx = fz, sz = -fx, ca = Math.cos(az), sa = Math.sin(az), dy = shot.track ? (p.introDy || 0) : 0;
+    out.set(p.pos.x + (ax * ca + sx * sa) * dist, p.pos.y + y + dy, p.pos.z + (azv * ca + sz * sa) * dist);
+    look.set(p.pos.x, p.pos.y + ly + dy, p.pos.z);
+  }
+  camera(k, pos, look, chase) {
+    const H = this.g.player.H || 1.8, shots = this.cfg.shots;
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), LA = new THREE.Vector3(), LB = new THREE.Vector3();
+    if (k >= this.shotsT) { // vuelta a la cámara de juego
+      const e = sm(cl((k - this.shotsT) / BACK));
+      if (this.skipCam) { pos.lerpVectors(this.skipCam.pos, chase.pos, e); look.lerpVectors(this.skipCam.look, chase.look, e); return; }
+      const s = shots[shots.length - 1]; this.pose(s, 1, A, LA, H);
+      pos.lerpVectors(A, chase.pos, e); look.lerpVectors(LA, chase.look, e); return;
+    }
+    let t0 = 0, i = 0;
+    while (i < shots.length - 1 && k >= t0 + shots[i].d) { t0 += shots[i].d; i++; }
+    const s = shots[i], u = cl((k - t0) / s.d);
+    this.pose(s, u, pos, look, H);
+    const bl = s.cut ? 0 : 0.5;
+    if (bl > 0 && k - t0 < bl) { // enlace suave con el plano anterior (o con la cámara de seguimiento en el primero)
+      const w = sm((k - t0) / bl);
+      if (i === 0) { pos.lerpVectors(chase.pos, pos, w); look.lerpVectors(chase.look, look, w); }
+      else { this.pose(shots[i - 1], 1, A, LA, H); pos.lerpVectors(A, pos, w); look.lerpVectors(LA, look, w); }
+    }
+    this.lastPos = pos.clone(); this.lastLook = look.clone();
+  }
+  // saltar: salta al tramo final enlazando desde la cámara actual
+  skip() {
+    if (this.skipCam || !this.lastPos) return false;
+    this.skipCam = { pos: this.lastPos.clone(), look: this.lastLook.clone() };
+    return true;
+  }
+}

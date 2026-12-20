@@ -156,7 +156,7 @@ export class Player {
       if (ch) m.boneTools.rot(ch, 1, 0, 0, bend * 0.35);
       if (nk) m.boneTools.rot(nk, 1, 0, 0, bend * 0.15);
     }
-    m.root.position.y += k.dy;
+    m.root.position.y += k.dy + (this.introDy || 0); // introDy: altura temporal de la presentación (descenso de Ámbar, emerger de Nilo)
     const xz = 1 / Math.sqrt(Math.max(0.2, k.sy)); // conserva el volumen al aplastar o estirar
     let sy = k.sy;
     // APLASTADO: se achata de golpe y recupera su forma con un pequeño rebote
@@ -553,12 +553,12 @@ export class Player {
       const runRef = st.speed;
       m.update(dt, {
         speed: this.swimming ? clamp(hs / st.swim, 0, 1.2) : Math.max((hs / runRef) * (this.animMul || 1), this.introWalk || 0),
-        grounded: this.grounded,
+        grounded: this.grounded && !this.introAir,
         floorAt: this.hero && this.hero.id === 'kyra' ? this._floorAt || (this._floorAt = (x, z, y) => this.floorY(x, z, y)) : undefined, // suelo real (con props) para que las colas de Kyra no se hundan
         swimming: this.swimming,
         wading: this.wading, depth: this.depth,
         vy: this.vy,
-        gliding: this.gliding || (this.glideT > 0 && !this.grounded && this.hero.id === 'ambar'),
+        gliding: this.gliding || this.introAir || (this.glideT > 0 && !this.grounded && this.hero.id === 'ambar'),
         flying: !!fly, flyLean: fly ? fly.lean * Math.min(1, hs / Math.max(1, fly.speed)) : 0,
         dashing: this.dashT > 0,
         surfing: this.surfing,
