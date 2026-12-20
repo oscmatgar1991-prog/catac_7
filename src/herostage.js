@@ -529,7 +529,8 @@ export class HeroStage {
     // cabeza (miradas y ladeos suaves), respiración (pecho) y brazos casi quietos
     const body = { head: B.head, neck: B.neck, chest: B.chest, spine: B.spine, armL: B.upper_arm_L, armR: B.upper_arm_R };
     const all = [...tail, ...ears.L, ...ears.R, ...wings.L, ...wings.R, ...Object.values(body).filter(Boolean)];
-    this.blink = makeBlink(m.def && m.def.id, B.head); // parpadeo (solo héroes con ojos medidos)
+    let skin = null; m.root.traverse((o) => { if (!skin && o.isSkinnedMesh) skin = o; });
+    this.blink = makeBlink(m.def && m.def.id, B.head, skin && skin.material); // parpadeo (solo héroes con ojos medidos)
     this.life0 = { body, look: { y: 0, x: 0, z: 0, ty: 0, tx: 0, tz: 0, t: 1.5 + Math.random() * 2 }, tail, ears, wings, q0: all.map((b) => b.quaternion.clone()), all, t: Math.random() * 10,
       flick: 0, flickT: 2 + Math.random() * 3, flickDir: 1, twitch: { L: 0, R: 0 }, twitchT: 1.5 + Math.random() * 2.5 };
   }
