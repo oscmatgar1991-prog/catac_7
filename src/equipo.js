@@ -5,11 +5,16 @@
    aplica la rotación que la animación añade sobre ella.
    Las animaciones de activación (brújula holográfica, cantimplora, destellos del casco…) viven aquí; la lógica del premio, en premios.js. */
 import * as THREE from 'three';
+import { addExtra } from './skills/animesp.js';
 import { buildDron } from './dron.js';
 import { buildBrazos } from './brazos.js';
 import { buildTrajePieza, buildChaleco, buildCapsulaDev } from './ropa.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const FLASK_T = 2.6;   // duración de la animación de beber (s)
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+// aparición con ligero rebote (easeOutBack) y retirada suave
+const pop = (u) => { const c = 1.4, x = u - 1; return u <= 0 ? 0 : u >= 1 ? 1 : 1 + (c + 1) * x * x * x + c * x * x; };
 const mat = (color, { metal = 0.1, rough = 0.6, emissive = 0x000000, ei = 0, opacity = 1, add = false } = {}) => {
   const m = new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough, emissive, emissiveIntensity: ei, transparent: opacity < 1 || add, opacity });
   if (add) { m.blending = THREE.AdditiveBlending; m.depthWrite = false; }
@@ -150,6 +155,29 @@ function buildCasco() {
   return g;
 }
 
+/* cinemática inversa de dos huesos (hombro-codo-mano) en espacio mundo: lleva la mano al punto `T` con el codo hacia `pole`; w mezcla con la animación */
+const _A = new THREE.Vector3(), _B = new THREE.Vector3(), _C = new THREE.Vector3(), _dq = new THREE.Quaternion(), _bq = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _id = new THREE.Quaternion();
+function aimBone(bone, child, target, w) {
+  bone.updateWorldMatrix(true, false); child.updateWorldMatrix(true, false);
+  bone.getWorldPosition(_A); child.getWorldPosition(_B);
+  const cur = _B.sub(_A).normalize(), des = _C.copy(target).sub(_A).normalize();
+  _dq.setFromUnitVectors(cur, des); _dq.slerp(_id.identity(), 1 - w);
+  bone.getWorldQuaternion(_bq); _bq.premultiply(_dq);
+  if (bone.parent) { bone.parent.getWorldQuaternion(_pq); _pq.invert(); _bq.premultiply(_pq); }
+  bone.quaternion.copy(_bq); bone.updateMatrixWorld(true);
+}
+function twoBoneIK(upper, fore, hand, T, w, pole) {
+  upper.updateWorldMatrix(true, false);
+  const S = upper.getWorldPosition(new THREE.Vector3()), E = fore.getWorldPosition(new THREE.Vector3()), W = hand.getWorldPosition(new THREE.Vector3());
+  const L1 = S.distanceTo(E), L2 = E.distanceTo(W);
+  const to = T.clone().sub(S), d = Math.min(to.length(), (L1 + L2) * 0.995), dir = to.normalize();
+  const cosA = Math.min(1, Math.max(-1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))), a = Math.acos(cosA);
+  const pp = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const Et = S.clone().addScaledVector(dir, Math.cos(a) * L1).addScaledVector(pp, Math.sin(a) * L1);
+  aimBone(upper, fore, Et, w);
+  aimBone(fore, hand, S.clone().addScaledVector(dir, d), w);
+}
+
 /* ---------- ancla de un objeto a un hueso del héroe ---------- */
 class Anchor {
   constructor(obj, bone, off, rot = null, scale = 1) {
@@ -173,13 +201,25 @@ export class Equipo {
     this.pulse = {};        // id → fuerza de la animación de uso (0..1)
     this.flaskAnim = 0;     // animación de beber/transferir (s)
     this.sparkT = 0;
+    this.vis = {};          // id → 0..1: aparición/retirada animada del accesorio
+    this.burst = null; this.burstOut = null;
   }
   // se llama desde premios.js al activar algo
   activate(id) {
     if (id === 'brujula') this.pulse.brujula = 1.6;
-    if (id === 'cantimplora') this.flaskAnim = 1.7;
+    if (id === 'cantimplora') { this.flaskAnim = FLASK_T; this.startDrinkArm(); }
     if (id === 'casco') this.pulse.casco = 0.6;
   }
+  // el premio se saca/guarda: aparece con destello al usarlo y se retira al terminar (retire solo marca; el fundido lo hace update)
+  // misión nueva o reiniciada: todo el equipo vuelve a estar guardado
+  clear() {
+    this.vis = {}; this.flaskAnim = 0; this.pulse = {}; this._infl = 0; this._capO = 0; this.burst = this.burstOut = null;
+    this.stopDrinkArm();
+    for (const k in this.items) this.items[k].obj.visible = false;
+    this.holo.visible = false;
+  }
+  deploy(id) { this.burst = id; }
+  retire(id) { this.burstOut = id; }
   ensure(id, builder, bone, off, rot, scale) {
     if (this.items[id]) return this.items[id];
     const obj = builder(); obj.visible = false; this.group.add(obj);
@@ -200,7 +240,7 @@ export class Equipo {
     const H = m.height || p.H || 1.8, k = H / 1.8;
     m.root.updateMatrixWorld(true);
     m.body.getWorldQuaternion(_h);
-    const show = (id, builder, bone, off, rot, scale, own) => {
+    const show = (id, builder, bone, off, rot, scale, own, grow = 1) => {
       const it = this.ensure(id, builder, bone, off, rot, scale);
       const bn = m.bones[bone] || m.bones.spine || m.bones.chest;
       const vis = !!own && !!bn && m.root.visible !== false;
@@ -212,71 +252,78 @@ export class Equipo {
       const o = _o.copy(a.off).multiplyScalar(k).applyQuaternion(_h).applyQuaternion(_d);
       it.obj.position.copy(_p).add(o);
       it.obj.quaternion.copy(_d).multiply(_h).multiply(a.rot);
-      it.obj.scale.setScalar(a.scale * k);
+      it.obj.scale.setScalar(Math.max(0.0001, a.scale * k * grow));
       it.obj.visible = vis;                  // la posición se calcula siempre (el dron la usa para volver a su sitio aunque esté oculto)
       return vis ? it : null;
     };
-    const has = (id) => prem.has(id);
+    const fade = (id, on) => { const n = clamp01((this.vis[id] || 0) + (on ? 1 : -1) * dt * 3.4); this.vis[id] = n; return n; };
+    const sparks = (id, obj) => { if (this.burst === id || this.burstOut === id) { this.burst = this.burstOut = null; const q = obj.getWorldPosition(new THREE.Vector3()); for (let n = 0; n < 18; n++) g.fx.sparkle(q.x + (Math.random() - 0.5) * 0.5, q.y + (Math.random() - 0.5) * 0.5, q.z + (Math.random() - 0.5) * 0.5, 0x9fe6ff, 2.2); } };
+    const on = (id) => prem.t[id] > 0;            // el premio está en uso (solo entonces existe en el personaje)
 
-    // 🧭 brújula: cintura (lado izquierdo)
-    const b = show('brujula', buildBrujula, 'spine', V(0.23, -0.06, 0.02), [0, Math.PI / 2, 0], 1, has('brujula'));
+    // 🧭 brújula: en el cinturón solo mientras se usa
+    const gb = fade('brujula', on('brujula'));
+    const b = show('brujula', buildBrujula, 'spine', V(0.23, -0.06, 0.02), [0, Math.PI / 2, 0], 1, gb > 0, pop(gb));
     if (b) {
       this.pulse.brujula = Math.max(0, (this.pulse.brujula || 0) - dt);
-      const on = prem.t.brujula > 0;
-      b.obj.userData.tick(this.t, on ? 1 : Math.min(1, this.pulse.brujula || 0));
-      this.updateHolo(on, b.obj, k, dt);
+      b.obj.userData.tick(this.t, on('brujula') ? 1 : Math.min(1, this.pulse.brujula || 0));
+      this.updateHolo(on('brujula'), b.obj, k, dt);
+      sparks('brujula', b.obj);
     } else this.holo.visible = false;
 
-    // 💧 cantimplora de energía: cadera derecha
-    const c = show('cantimplora', buildCantimplora, 'spine', V(-0.24, -0.1, -0.06), [0, -Math.PI / 2, 0], 1, has('cantimplora') && this.flaskAnim <= 0);
+    // 💧 cantimplora: solo existe durante la animación de beber
+    show('cantimplora', buildCantimplora, 'spine', V(-0.24, -0.1, -0.06), [0, -Math.PI / 2, 0], 1, false);
     const fl = this.items.cantimplora;
     if (this.flaskAnim > 0) this.flaskUse(dt, k, _h);
-    if (c) c.obj.userData.tick(this.t, 0);
-    else if (fl && this.flaskAnim > 0) fl.obj.userData.tick(this.t, 1);
+    else if (fl) { fl.obj.visible = false; this.stopDrinkArm(); }
+    if (fl && fl.obj.visible) fl.obj.userData.tick(this.t, 1);
 
-    // 🛸 dron: plegado en la parte baja de la espalda (mientras vuela, la pieza voladora es la de dron.js)
-    const dd = show('paracaidas', buildDron, 'spine', V(0, -0.12, -0.2), [Math.PI / 2, 0, 0], 0.95, has('paracaidas') && !(g.dron && g.dron.active));
-    if (dd) dd.obj.userData.spin(0, 0);
+    // 🛸 dron: solo se usa su punto de anclaje en la espalda (de ahí despega y ahí se acopla); el modelo vuela por su cuenta (dron.js)
+    show('paracaidas', () => new THREE.Group(), 'spine', V(0, -0.12, -0.2), null, 1, false);
 
-    // 🦾 brazos hidráulicos: módulo dorsal con los dos brazos plegados (brazos.js los despliega)
-    show('gato', buildBrazos, 'chest', V(0, 0.02, -0.2), null, 1, has('gato'));
+    // 🦾 brazos hidráulicos: el módulo sale de la espalda al usarlos y se guarda al terminar
+    const ga = fade('gato', on('gato'));
+    const ba = show('gato', buildBrazos, 'chest', V(0, 0.02, -0.2), null, 1, ga > 0, pop(ga));
+    if (ba) sparks('gato', ba.obj);
 
-    // 🧯 traje ignífugo: piezas de grafito con detalles rojos sobre el cuerpo del héroe (solo con el traje activo)
-    const tOn = has('traje') && prem.t.traje > 0, hot = (prem._trajeHit || 0) > 0;
+    // 🧯 traje ignífugo: las piezas se materializan sobre el héroe mientras dura
+    const gt = fade('traje', on('traje')), tOn = gt > 0, hot = (prem._trajeHit || 0) > 0;
     const piece = (id, kind, bone, off, sc) => { if (!m.bones[bone]) { const it = this.items[id]; if (it) it.obj.visible = false; return; }
-      const it = show(id, () => buildTrajePieza(kind), bone, off, null, sc, tOn);
-      if (it) it.obj.traverse((o) => { if (o.isMesh && o.material.emissive && o.material.userData.red !== false) o.material.emissiveIntensity = o.material.emissiveIntensity > 0.45 ? (hot ? 2.4 : 0.5) : o.material.emissiveIntensity; }); };
+      const it = show(id, () => buildTrajePieza(kind), bone, off, null, sc, tOn, pop(gt));
+      if (it) it.obj.traverse((o) => { if (o.isMesh && o.material.emissive && o.material.emissiveIntensity > 0.45) o.material.emissiveIntensity = hot ? 2.4 : 0.5; }); };
     piece('tz_pecho', 'pecho', 'chest', V(0, 0.0, 0.03), 1);
-    for (const s of ['L', 'R']) {
-      const x = s === 'L' ? 1 : -1;
-      piece('tz_hombro' + s, 'hombro', 'clavicle_' + s, V(x * 0.12, 0.03, 0), 1);
-      piece('tz_brazal' + s, 'brazal', 'forearm_' + s, V(0, -0.12, 0), 1);
-      piece('tz_guante' + s, 'guante', 'hand_' + s, V(0, -0.05, 0), 1);
-      piece('tz_greba' + s, 'greba', 'shin_' + s, V(0, -0.12, 0), 1);
-      piece('tz_bota' + s, 'bota', 'foot_' + s, V(0, -0.04, 0.04), 1);
+    for (const sd of ['L', 'R']) {
+      const x = sd === 'L' ? 1 : -1;
+      piece('tz_hombro' + sd, 'hombro', 'clavicle_' + sd, V(x * 0.12, 0.03, 0), 1);
+      piece('tz_brazal' + sd, 'brazal', 'forearm_' + sd, V(0, -0.12, 0), 1);
+      piece('tz_guante' + sd, 'guante', 'hand_' + sd, V(0, -0.05, 0), 1);
+      piece('tz_greba' + sd, 'greba', 'shin_' + sd, V(0, -0.12, 0), 1);
+      piece('tz_bota' + sd, 'bota', 'foot_' + sd, V(0, -0.04, 0.04), 1);
     }
+    if (this.items.tz_pecho) sparks('traje', this.items.tz_pecho.obj);
 
-    // 🛟 chaleco salvavidas: puesto en el torso; se infla al activarse y parpadea con luces de emergencia
-    const sv = show('salvavidas', buildChaleco, 'chest', V(0, -0.03, 0), null, 1, has('salvavidas') && (!tOn || prem.t.salvavidas > 0));
-    if (sv) { const on = prem.t.salvavidas > 0; this._infl = THREE.MathUtils.clamp((this._infl || 0) + (on ? 1 : -1) * dt * 2.5, 0, 1); sv.obj.userData.tick(this.t, this._infl, on); }
+    // 🛟 chaleco salvavidas: se coloca y se infla mientras dura
+    const gs = fade('salvavidas', on('salvavidas'));
+    const sv = show('salvavidas', buildChaleco, 'chest', V(0, -0.03, 0), null, 1, gs > 0, pop(gs));
+    if (sv) { this._infl = THREE.MathUtils.clamp((this._infl || 0) + (on('salvavidas') ? 1 : -1) * dt * 1.6, 0, 1); sv.obj.userData.tick(this.t, this._infl, on('salvavidas')); sparks('salvavidas', sv.obj); }
 
-    // 💠 cápsula de resurrección: dispositivo portátil en la espalda baja; su holograma aparece al desplegarla (E en Apocalia)
-    const cp = show('capsula', buildCapsulaDev, 'spine', V(-0.17, -0.2, -0.16), null, 1, has('capsula'));
-    if (cp) { const o = prem.cap && prem.cap.open > 0 ? 1 : 0; this._capO = THREE.MathUtils.clamp((this._capO || 0) + (o ? 1 : -1) * dt * 3, 0, 1); cp.obj.userData.tick(this.t, this._capO); }
+    // 💠 cápsula: dispositivo portátil en la espalda baja mientras está desplegada; su holograma sale al reanimar
+    const gc = fade('capsula', on('capsula'));
+    const cp = show('capsula', buildCapsulaDev, 'spine', V(-0.17, -0.2, -0.16), null, 1, gc > 0, pop(gc));
+    if (cp) { const o = (prem.cap && prem.cap.open > 0) || (this.pulse.capsula || 0) > 0 ? 1 : 0; this._capO = THREE.MathUtils.clamp((this._capO || 0) + (o ? 1 : -1) * dt * 3, 0, 1); cp.obj.userData.tick(this.t, this._capO); sparks('capsula', cp.obj); }
 
-    // ⛑ casco: sobre la cabeza
+    // ⛑ casco: aparece sobre la cabeza mientras se usa
     const head = m.bones.head, hend = m.bones.head_end;
     let hl = 0.32;
     if (head && hend) { const a = head.getWorldPosition(new THREE.Vector3()), e = hend.getWorldPosition(new THREE.Vector3()); hl = Math.max(0.12, a.distanceTo(e)) / (k || 1) ; }
+    this._hl = hl;
     const sc = THREE.MathUtils.clamp(hl / 0.32 * 1.3, 1.0, 1.8);
-    const h = show('casco', buildCasco, 'head', V(0, hl * 0.62, -0.005), null, sc, has('casco') && !prem.cascoBroken());
+    const gh = fade('casco', on('casco'));
+    const h = show('casco', buildCasco, 'head', V(0, hl * 0.62, -0.005), null, sc, gh > 0, pop(gh));
     if (h) {
       this.pulse.casco = Math.max(0, (this.pulse.casco || 0) - dt);
       h.obj.userData.tick(this.t, 0, { flash: this.pulse.casco, beam: this.lampOn() });
+      sparks('casco', h.obj);
     }
-    // casco roto: se muestra apagado y torcido hasta repararse
-    const hb = this.items.casco;
-    if (hb && has('casco') && prem.cascoBroken()) { hb.obj.visible = true; hb.obj.userData.tick(this.t, 0, { flash: 0, beam: false }); hb.obj.traverse((o) => { if (o.material && o.material.emissive) o.material.emissiveIntensity = 0.05; }); }
   }
   // el foco del casco se enciende solo en zonas oscuras o con niebla/tormenta densa
   lampOn() { const w = this.g.world; return !!(w && w.look && w.look.dark); }
@@ -304,33 +351,56 @@ export class Equipo {
     }
   }
 
-  // animación de la cantimplora: se suelta de la cadera, sube al pecho y vierte un torrente de energía sobre el héroe
+  // animación de beber: el brazo derecho sube con cinemática inversa hasta la boca (se adapta a cada esqueleto), la cantimplora pasa de la
+  // cadera a la mano, se inclina para beber y vuelve; la energía sube a mitad de la animación (premios.js) con una transferencia de chispas
+  startDrinkArm() {
+    const m = this.model; if (!m || this._drinkOff) return;
+    this._drink = { w: 0, mouth: new THREE.Vector3() };
+    const D = this._drink;
+    this._drinkOff = addExtra(m, (B) => {
+      if (!(D.w > 0.001) || !B.upper_arm_R || !B.forearm_R || !B.hand_R) return;
+      m.root.updateMatrixWorld(true);
+      twoBoneIK(B.upper_arm_R, B.forearm_R, B.hand_R, D.handT, D.w, D.pole);
+    });
+  }
+  stopDrinkArm() { if (this._drinkOff) { this._drinkOff(); this._drinkOff = null; this._drink = null; } }
   flaskUse(dt, k, heroQ) {
     const it = this.items.cantimplora, m = this.model; if (!it || !m) return;
+    if (!this._drink) this.startDrinkArm();
+    const D = this._drink; if (!D) return;
     this.flaskAnim = Math.max(0, this.flaskAnim - dt);
-    const u = 1 - this.flaskAnim / 1.7;                          // 0..1
-    const up = Math.min(1, u / 0.25), down = Math.min(1, Math.max(0, (u - 0.8) / 0.2)), e = Math.sin(Math.min(1, up) * Math.PI / 2) * (1 - down);
-    const chest = m.bones.chest || m.bones.spine;
-    chest.getWorldPosition(_p);
-    const hip = it.anchor.off;
-    const front = V(0.04, 0.02, 0.32).multiplyScalar(k).applyQuaternion(heroQ);
-    const rest = V(hip.x, hip.y - 0.0, hip.z).multiplyScalar(k).applyQuaternion(heroQ);
-    const spine = (m.bones.spine || chest).getWorldPosition(new THREE.Vector3());
-    const target = _p.clone().add(front);
-    const base = spine.clone().add(rest);
+    const u = 1 - this.flaskAnim / FLASK_T;                       // 0..1
+    const raise = clamp01(u / 0.25), lower = clamp01((u - 0.78) / 0.22);
+    const w = Math.sin(raise * Math.PI / 2) * (1 - lower * lower);  // peso del brazo: sube, bebe, baja
+    const tilt = clamp01((u - 0.3) / 0.15) * (1 - clamp01((u - 0.72) / 0.08));
+    // referencias del héroe: adelante, arriba y boca
+    const F = V(0, 0, 1).applyQuaternion(heroQ), U = V(0, 1, 0).applyQuaternion(heroQ), Rt = V(-1, 0, 0).applyQuaternion(heroQ);
+    const head = (m.bones.head || m.bones.neck || m.bones.chest), hp = head.getWorldPosition(new THREE.Vector3());
+    const hlw = (this._hl || 0.32) * k;
+    const mouth = hp.clone().addScaledVector(F, hlw * 0.78).addScaledVector(U, -hlw * 0.12);
+    // la cantimplora se sujeta por el cuerpo; al beber se inclina con la boca hacia el héroe
+    const th = -(Math.PI / 2 + 0.25 + 0.5 * tilt);                 // eje de la boquilla: hacia atrás y abajo (hacia la cara) y se inclina más al beber
+    const topDir = V(0, Math.cos(th), Math.sin(th)).applyQuaternion(heroQ);
+    const topLen = 0.134 * k * 1.35;
+    D.handT = mouth.clone().addScaledVector(topDir, -topLen * 0.9).addScaledVector(Rt, 0.01 * k);
+    D.pole = V(0, 0, 0).addScaledVector(U, -1).addScaledVector(Rt, 0.55).normalize();
+    D.w = w;
+    // posición de la cantimplora: del cinturón a la mano; con la mano arriba, boca pegada a los labios
+    const hand = m.bones.hand_R ? m.bones.hand_R.getWorldPosition(new THREE.Vector3()) : D.handT;
+    const hipP = (m.bones.spine || head).getWorldPosition(new THREE.Vector3()).add(it.anchor.off.clone().multiplyScalar(k).applyQuaternion(heroQ));
+    const hold = hand.clone().addScaledVector(F, 0.012 * k);
+    const catching = Math.min(1, w / 0.45);
+    it.obj.position.copy(hipP).lerp(hold, catching * catching * (3 - 2 * catching));
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(th * catching + (-Math.PI / 2 * 0) , 0, 0));
+    it.obj.quaternion.copy(heroQ).multiply(q);
+    it.obj.scale.setScalar(k * 1.35);
     it.obj.visible = true;
-    it.obj.position.copy(base).lerp(target, e);
-    it.obj.quaternion.copy(heroQ).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.9 * e, -Math.PI / 2 * (1 - e) + 0.4 * e, 0.5 * e * Math.sin(this.t * 14) * 0.1)));
-    it.obj.scale.setScalar(k);
-    // transferencia de energía: chispas del depósito hacia el pecho del héroe
+    // transferencia de energía: del depósito al pecho mientras bebe
     this.sparkT -= dt;
-    if (u > 0.2 && u < 0.85 && this.sparkT <= 0) {
+    if (tilt > 0.5 && this.sparkT <= 0) {
       this.sparkT = 0.03;
-      const fx = this.g.fx, a = it.obj.position, b = chest.getWorldPosition(new THREE.Vector3());
-      for (let i = 0; i < 3; i++) {
-        const f = Math.random(); fx.sparkle(a.x + (b.x - a.x) * f + (Math.random() - 0.5) * 0.08, a.y + (b.y - a.y) * f + (Math.random() - 0.5) * 0.08, a.z + (b.z - a.z) * f + (Math.random() - 0.5) * 0.08, i % 2 ? 0x35f0e0 : 0xbafff8, 1.4);
-      }
+      const fx = this.g.fx, a = it.obj.position, b = (m.bones.chest || head).getWorldPosition(new THREE.Vector3());
+      for (let i = 0; i < 3; i++) { const f = Math.random(); fx.sparkle(a.x + (b.x - a.x) * f + (Math.random() - 0.5) * 0.08, a.y + (b.y - a.y) * f + (Math.random() - 0.5) * 0.08, a.z + (b.z - a.z) * f + (Math.random() - 0.5) * 0.08, i % 2 ? 0x35f0e0 : 0xbafff8, 1.4); }
     }
-    if (this.flaskAnim <= 0) { /* vuelve a la cadera en el siguiente fotograma */ }
   }
 }

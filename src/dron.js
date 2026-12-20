@@ -13,7 +13,8 @@ import { terrainH } from './terrain.js';
 import { ui } from './ui.js';
 import { Audio3D as audio } from './audio.js';
 
-const BAT = { fly: 1.0, therm: 0.5, led: 0.7, dock: 2.0, low: 15, range: 70, speed: 9, ceil: 48 };
+// El tiempo de vuelo lo marca el premio (TIMES.paracaidas en premios.js): la «batería» es el tiempo que queda. Térmica y LED gastan tiempo extra.
+const BAT = { therm: 0.5, led: 0.7, low: 15, range: 70, speed: 9, ceil: 48 };
 const MODES = ['CÁMARA', 'VISIÓN TÉRMICA', 'FOCO LED', 'REGRESAR'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -142,18 +143,18 @@ export class Dron {
   launch() {
     const g = this.g, p = g.player;
     if (this.state !== 'idle') return { ok: false, msg: 'El dron ya está en vuelo' };
-    if (this.batt < 12) return { ok: false, msg: `Batería baja (${Math.round(this.batt)} %): espera a que se recargue acoplado` };
     if (g.vehicles && g.vehicles.driving) return { ok: false, msg: 'No puedes usarlo mientras conduces' };
     if (p.swimming || p.fly) return { ok: false, msg: 'Ahora no se puede desplegar' };
     const it = g.equipo && g.equipo.items.paracaidas;
-    if (it && it.obj.visible) it.obj.getWorldPosition(this.pos); else this.pos.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
+    if (it) it.obj.getWorldPosition(this.pos); else this.pos.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
     this.home = this.pos.clone();
+    this.auto = true; this.wp = this.planTour(); this.wi = 0; this.batt = 100;
     this.state = 'deploy'; this.stT = 0; this.mode = 0; this.vel.set(0, 0, 0);
     this.yaw = p.facing; this.pitch = -0.12;
     this.obj.visible = true; this.obj.userData.setFold(1);
     this.obj.position.copy(this.pos);
     this.showOverlay();
-    ui.banner('good', '🛸 Dron de exploración', 'Se despliega y despega · E cambia de modo');
+    ui.banner('good', '🛸 Dron de exploración', 'Despega y recorre el mapa solo · cualquier control te da el mando · E cambia de modo');
     audio.whoosh && audio.whoosh();
     return { ok: true, closeBag: true };
   }
@@ -165,7 +166,8 @@ export class Dron {
   }
   dock() {
     this.state = 'idle'; this.obj.visible = false; this.mode = 0; this.hideOverlay(); this.setSprites(0);
-    ui.banner('good', '🛸 Dron acoplado', `Batería ${Math.round(this.batt)} % · se recarga acoplado`);
+    ui.banner('good', '🛸 Dron acoplado', 'Vuelve a la espalda · empieza su recarga');
+    if (this.g.prem) this.g.prem.endUse('paracaidas');
     audio.tone && audio.tone(660, 0.1, 'triangle', 0.08);
   }
   // E mientras vuela: CÁMARA → TÉRMICA → LED → REGRESAR
@@ -198,11 +200,11 @@ export class Dron {
     this.ov.classList.toggle('therm', this.therm);
     this.q('.dv-mode').textContent = MODES[this.mode];
     const b = this.q('.dv-bat'); b.classList.toggle('low', this.batt < BAT.low);
-    this.q('.dv-bt').textContent = `BATERÍA ${Math.round(this.batt)} %`;
+    this.q('.dv-bt').textContent = `TIEMPO DE VUELO ${Math.ceil(this.g.prem ? this.g.prem.t.paracaidas : 0)} s`;
     this.q('.bar i').style.width = Math.max(0, this.batt) + '%';
     const p = this.g.player.pos, d = Math.hypot(this.pos.x - p.x, this.pos.z - p.z), alt = this.pos.y - terrainH(this.pos.x, this.pos.z);
     this.q('.dv-info').innerHTML = `ALT ${alt.toFixed(0)} m<br>DIST ${d.toFixed(0)} / ${BAT.range} m${this.mode === 1 ? `<br>FIRMAS ${this.sigCount || 0}` : ''}`;
-    this.q('.dv-hint').textContent = IS_TOUCHLIKE() ? 'Palanca: volar · Saltar: subir · Interactuar: modo' : 'WASD volar · Espacio subir · Mayús bajar · E modo';
+    this.q('.dv-hint').textContent = this.auto ? 'Recorrido automático · mueve la palanca / WASD para tomar el mando · E modo' : IS_TOUCHLIKE() ? 'Palanca: volar · Saltar: subir · Interactuar: modo' : 'WASD volar · Espacio subir · Mayús bajar · E modo';
   }
 
   /* ---------- por fotograma ---------- */
@@ -210,19 +212,17 @@ export class Dron {
     const g = this.g, p = g.player;
     this.t += dt;
     const O = this.obj.userData;
-    if (this.state === 'idle') {
-      // acoplado: la batería se recarga
-      this.batt = Math.min(100, this.batt + BAT.dock * dt);
-      return;
-    }
+    if (this.state === 'idle') return;
     if (g.state !== 'playing') { this.reset(); return; }
     this.stT += dt;
     // batería
-    const drain = BAT.fly + (this.therm ? BAT.therm : 0) + (this.mode === 2 && this.state === 'fly' ? BAT.led : 0);
-    if (this.state !== 'return') this.batt = Math.max(0, this.batt - drain * dt);
-    if (this.batt < BAT.low && !this._lowWarn && this.state === 'fly') { this._lowWarn = true; ui.banner('find', '🔋 Batería baja', 'El dron regresará solo al agotarse'); }
+    const P = g.prem, TT = 40;
+    const extra = (this.therm ? BAT.therm : 0) + (this.mode === 2 && this.state === 'fly' ? BAT.led : 0);
+    if (P && this.state !== 'return') P.t.paracaidas = Math.max(0, P.t.paracaidas - extra * dt);   // térmica y LED consumen tiempo de vuelo extra
+    this.batt = P ? Math.max(0, 100 * P.t.paracaidas / TT) : this.batt;
+    if (this.batt < BAT.low && !this._lowWarn && this.state === 'fly') { this._lowWarn = true; ui.banner('find', '🔋 Poco tiempo de vuelo', 'El dron regresará solo al agotarse'); }
     if (this.batt >= BAT.low + 10) this._lowWarn = false;
-    if (this.batt <= 0 && this.state === 'fly') this.recall('Batería agotada');
+    if (this.batt <= 0 && this.state === 'fly') this.recall('Tiempo de vuelo agotado');
 
     const hover = new THREE.Vector3(p.pos.x, p.pos.y + p.H + 2.2, p.pos.z);
     if (this.state === 'deploy') {
@@ -262,16 +262,22 @@ export class Dron {
 
   control(dt, move, look) {
     const g = this.g, p = g.player;
-    this.yaw -= look.dx * 1.0;
-    this.pitch = clamp(this.pitch - look.dy * 1.0, -1.1, 0.55);
-    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
-    const fwd = move.y, str = move.x;
-    const want = new THREE.Vector3(
-      (sy * fwd - cy * str) * BAT.speed,
-      0,
-      (cy * fwd + sy * str) * BAT.speed);
-    // la cámara inclinada hacia abajo/arriba también mueve el dron en vertical
-    want.y = Math.sin(this.pitch) * fwd * BAT.speed * 0.7 + ((move.jump ? 1 : 0) - (move.down ? 1 : 0)) * 6;
+    // cualquier control del jugador toma el mando; si no toca nada, el dron sigue su recorrido autónomo
+    if (this.auto && (Math.hypot(move.x, move.y) > 0.25 || move.jump || move.down || Math.abs(look.dx) + Math.abs(look.dy) > 0.004)) {
+      this.auto = false; ui.banner('good', '🛸 Control manual', 'Tienes el mando del dron');
+    }
+    let want = new THREE.Vector3();
+    if (this.auto) {
+      want = this.autoPilot(dt);
+    } else {
+      this.yaw -= look.dx * 1.0;
+      this.pitch = clamp(this.pitch - look.dy * 1.0, -1.1, 0.55);
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+      const fwd = move.y, str = move.x;
+      want.set((sy * fwd - cy * str) * BAT.speed, 0, (cy * fwd + sy * str) * BAT.speed);
+      // la cámara inclinada hacia abajo/arriba también mueve el dron en vertical
+      want.y = Math.sin(this.pitch) * fwd * BAT.speed * 0.7 + ((move.jump ? 1 : 0) - (move.down ? 1 : 0)) * 6;
+    }
     this.vel.x = THREE.MathUtils.damp(this.vel.x, want.x, 4, dt);
     this.vel.y = THREE.MathUtils.damp(this.vel.y, want.y, 4, dt);
     this.vel.z = THREE.MathUtils.damp(this.vel.z, want.z, 4, dt);
@@ -295,6 +301,33 @@ export class Dron {
     this.pos.copy(n);
     // el héroe no se mueve mientras pilotas (queda quieto, protegido por el aviso de daño)
     p.vx = p.vz = 0;
+  }
+
+  /* RECORRIDO AUTÓNOMO: una ronda de puntos alrededor del héroe a distintas distancias y alturas (zonas altas para ver el panorama, bajas para
+     inspeccionar). Entre punto y punto el dron vira suave, sube y baja con el terreno y mira hacia donde va. */
+  planTour() {
+    const p = this.g.player.pos, base = this.g.player.facing, wp = [];
+    const R = [26, 44, 58, 34, 52, 24, 40], H = [9, 20, 30, 12, 26, 8, 18];
+    for (let i = 0; i < R.length; i++) {
+      const a = base + i * (Math.PI * 2 / R.length) * 1.0 + (i % 2 ? 0.25 : -0.15);
+      wp.push({ x: p.x + Math.sin(a) * R[i], z: p.z + Math.cos(a) * R[i], h: H[i] });
+    }
+    return wp;
+  }
+  autoPilot(dt) {
+    const wp = this.wp[this.wi];
+    if (!wp) { this.recall('Recorrido terminado'); return new THREE.Vector3(); }
+    const gh = terrainH(wp.x, wp.z), ty = gh + wp.h;
+    const dx = wp.x - this.pos.x, dz = wp.z - this.pos.z, dy = ty - this.pos.y, dh = Math.hypot(dx, dz);
+    if (dh < 4 && Math.abs(dy) < 3) { this.wi++; return new THREE.Vector3(this.vel.x, 0, this.vel.z); }
+    const sp = BAT.speed * (dh < 12 ? 0.55 + dh / 27 : 1);
+    const want = new THREE.Vector3(dx / dh * sp, clamp(dy * 0.8, -5, 5), dz / dh * sp);
+    // vira suave hacia el rumbo y mira un poco hacia el suelo que sobrevuela
+    const hd = Math.atan2(dx, dz); let da = hd - this.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+    this.yaw += da * Math.min(1, dt * 1.8);
+    const tp = clamp(-Math.atan2(this.pos.y - gh, 14) * 0.9 + Math.sin(this.t * 0.6) * 0.06, -0.5, 0.1);
+    this.pitch = THREE.MathUtils.damp(this.pitch, tp, 2, dt);
+    return want;
   }
 
   /* cámara: la vista del dron (se aplica después de la cámara de seguimiento) */

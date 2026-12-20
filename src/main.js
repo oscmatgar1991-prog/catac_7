@@ -780,7 +780,9 @@ function bindUi() {
   $('btn-back').onclick = () => { audio.click(); enterMissions(); };
   $('btn-start').onclick = () => beginMission();
   $('btn-resume').onclick = resumeGame;
-  $('btn-restart').onclick = () => { ui.showScreen(null); mode = 'playing'; game.start(curHero, currentLevel); input.requestLock(); };
+  // REINICIAR MISIÓN (menú de pausa). Tenía el mismo id que «Volver a empezar» del título: el navegador devolvía siempre el botón del título,
+  // así que este botón nunca recibía su acción y el del título reiniciaba la misión en vez de preguntar. Ahora cada uno tiene su id.
+  $('btn-restart-mission').onclick = () => { audio.click(); ui.showScreen(null); mode = 'playing'; game.start(curHero, currentLevel); input.requestLock(); };
   $('btn-change').onclick = () => enterSelect();
   $('btn-menu').onclick = () => enterTitle();
   $('btn-again').onclick = () => { ui.showScreen(null); mode = 'playing'; game.start(curHero, currentLevel); input.requestLock(); };

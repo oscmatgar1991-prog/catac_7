@@ -108,8 +108,12 @@ export class Brazos {
     this.ext = 0; this.grip = 0; this.tool = 'garra';
     this.job = null; this.queue = [];
     this.t = 0; this.st = 0;
+    this.debris = [];
+    this.mark = null;
   }
-  reset() { this.state = 'idle'; this.p = BRAZOS.press; this.heat = 0; this.lock = 0; this.ext = 0; this.grip = 0; this.job = null; this.queue = []; }
+  reset() {
+    for (const d of this.debris) { if (d.g.parent) d.g.parent.remove(d.g); } this.debris = [];
+    if (this.mark) this.mark.visible = false; this.state = 'idle'; this.p = BRAZOS.press; this.heat = 0; this.lock = 0; this.ext = 0; this.grip = 0; this.job = null; this.queue = []; }
   get busy() { return this.state !== 'idle'; }
 
   /* obstáculo vivo más cercano dentro del alcance */
@@ -159,6 +163,19 @@ export class Brazos {
     this.heat = Math.max(0, this.heat - BRAZOS.cool * dt);
     if (this.lock > 0) { this.lock = Math.max(0, this.lock - dt); if (this.lock <= 0) { this.heat = 20; ui.banner('good', '🦾 Brazos enfriados', 'Listos de nuevo'); } }
     else if (this.heat >= 100) { this.lock = BRAZOS.lock; ui.banner('find', '🔥 ¡Brazos sobrecalentados!', `Bloqueados ${BRAZOS.lock} s para enfriar`); }
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i]; d.ttl -= dt;
+      if (d.ttl < 1.5) d.g.scale.setScalar(Math.max(0.001, d.ttl / 1.5));
+      if (d.ttl <= 0) { if (d.g.parent) d.g.parent.remove(d.g); this.debris.splice(i, 1); }
+    }
+    // objetos compatibles: con los brazos listos, un anillo marca el obstáculo que se puede levantar o cortar
+    const near = g.prem.t.gato > 0 && g.state === 'playing' && !this.busy ? this.nearestObstacle() : null;
+    if (!this.mark) {
+      this.mark = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.05, 40), new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+      this.mark.rotation.x = -Math.PI / 2; this.mark.visible = false; g.scene.add(this.mark);
+    }
+    this.mark.visible = !!near;
+    if (near) { const gp = near.g.position; this.mark.position.set(near.x, terrainH(near.x, near.z) + 0.1, near.z); this.mark.scale.setScalar(Math.max(1.1, (near.r || near.w || 1.2) * 0.9) * (1 + 0.06 * Math.sin(this.t * 6))); this.mark.material.opacity = 0.55 + 0.25 * Math.sin(this.t * 6); }
     const it = g.equipo && g.equipo.items.gato;
     if (!it) return;
     const model = it.obj;
@@ -179,7 +196,9 @@ export class Brazos {
       const o = J.o, t = J.t;
       if (J.kind === 'lift') this.workLift(J, t); else this.workCut(J, t);
       if (J.done) {
+        const grp = o.g, keep = J.kind === 'lift' ? grp.position.clone() : null;
         g.world.breakObstacle(o);
+        if (keep) { grp.position.copy(keep); g.scene.add(grp); this.debris.push({ g: grp, ttl: 14 }); } // el bloque apartado queda en el suelo un rato y se desvanece
         for (let i = 0; i < 14; i++) g.fx.sparkle(o.x + (Math.random() - 0.5) * 2, p.pos.y + 0.4 + Math.random(), o.z + (Math.random() - 0.5) * 2, 0xc4cfdc, 2.4);
         g.chase.shake(0.12);
         if (this.victim && !this.queue.length) ui.banner('good', '🦾 ¡Liberado!', 'Los brazos hidráulicos retiran los escombros');
@@ -204,17 +223,37 @@ export class Brazos {
     const o = J.o, g = this.g, p = g.player.pos;
     const dx = J.from.x - p.x, dz = J.from.z - p.z, d = Math.hypot(dx, dz) || 1, ox = dx / d, oz = dz / d;
     const ss = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
-    // 0–.5 agarra · .5–1.0 eleva y acerca el bloque a los brazos · 1.0–1.7 lo gira y lo aparta 3 m en lateral · 1.7–2.1 suelta
-    const grab = clamp(t / 0.45, 0, 1), a = ss((t - 0.5) / 0.5), b = ss((t - 1.0) / 0.7), rel = clamp((t - 1.7) / 0.4, 0, 1);
+    // 0–.5 se acerca y agarra · .5–1.0 eleva y acerca el bloque · 1.0–1.7 lo transporta 3 m a un lado (se balancea con el movimiento del héroe)
+    // · 1.7 suelta: cae con gravedad, rebota una vez y se asienta (2.7 s en total)
+    const grab = clamp(t / 0.45, 0, 1), a = ss((t - 0.5) / 0.5), b = ss((t - 1.0) / 0.7);
     const carry = Math.min(d, 1.9), cx = p.x + ox * carry, cz = p.z + oz * carry, nx = -oz, nz = ox;
-    let x = J.from.x + (cx - J.from.x) * a, z = J.from.z + (cz - J.from.z) * a, y = J.from.y + 1.25 * a;
-    x += nx * 3.2 * b; z += nz * 3.2 * b; y -= 0.4 * b * (1 - 0);
-    o.g.position.set(x, y, z);
-    o.g.rotation.z = Math.sin(a * Math.PI) * 0.12;
-    this.grip = rel > 0 ? 1 - rel : grab;
+    if (t < 1.7) {
+      const x = J.from.x + (cx - J.from.x) * a + nx * 3.2 * b, z = J.from.z + (cz - J.from.z) * a + nz * 3.2 * b;
+      const y = J.from.y + 1.25 * a - 0.2 * b;
+      // péndulo: el peso se balancea contra el movimiento del héroe y al cambiar de dirección
+      const vx = g.player.vx || 0, vz = g.player.vz || 0;
+      J.sw = J.sw || { x: 0, z: 0 };
+      J.sw.x += ((-vz * 0.06) - J.sw.x) * Math.min(1, (this.dt || 0.016) * 4); J.sw.z += ((vx * 0.06) - J.sw.z) * Math.min(1, (this.dt || 0.016) * 4);
+      o.g.position.set(x, y, z);
+      o.g.rotation.x = J.sw.x + Math.sin(t * 5) * 0.015 * a; o.g.rotation.z = Math.sin(a * Math.PI) * 0.12 + J.sw.z;
+      J.rel = { x, y, z, vy: 0, bounced: false, rx: o.g.rotation.x, rz: o.g.rotation.z };
+      this.grip = grab;
+      if (t > 0.5 && t < 0.56) audio.tone(140, 0.2, 'sawtooth', 0.08);
+    } else {
+      const R = J.rel, dt = this.dt || 0.016;
+      R.vy -= 14 * dt; R.y += R.vy * dt;
+      const floor = terrainH(R.x, R.z) + (J.from.y - terrainH(J.from.x, J.from.z));
+      if (R.y <= floor) {
+        R.y = floor;
+        if (!R.bounced) { R.bounced = true; R.vy = Math.abs(R.vy) * 0.28; g.chase.shake(0.18); for (let i = 0; i < 12; i++) { g.fx.dustPuff(R.x, floor + 0.3, R.z, 0.9); g.fx.rock(R.x, floor + 0.4, R.z); } audio.tone(90, 0.25, 'sawtooth', 0.1); }
+        else R.vy = 0;
+      }
+      R.rx += (0.08 * Math.sin(J.from.x) - R.rx) * Math.min(1, dt * 3); R.rz += (0.1 * Math.cos(J.from.z) - R.rz) * Math.min(1, dt * 3);
+      o.g.position.set(R.x, R.y, R.z); o.g.rotation.x = R.rx; o.g.rotation.z = R.rz;
+      this.grip = Math.max(0, 1 - (t - 1.7) / 0.4);
+      if (t > 2.7) J.done = true;
+    }
     this.aim(o.g.position, 0);
-    if (t > 0.5 && t < 0.56) audio.tone(140, 0.2, 'sawtooth', 0.08);
-    if (t > 2.1) J.done = true;
   }
   workCut(J, t) {
     const o = J.o, g = this.g;
