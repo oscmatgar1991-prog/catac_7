@@ -78,10 +78,11 @@ const CFG = {
     ],
   },
   nilo: {
-    emerge: { t0: 0.6, t1: 1.9 }, face: [[0, 0]], title: 2.6,
+    // aparece de pie entre gotas pequeñas, hace un giro juguetón (gesto de alegría del propio héroe: giro, cola y brazos), mira a cámara y posa tipo póster
+    hideFirst: true, happy: [0.9, 2.3], drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
     shots: [
-      { d: 1.6, from: [0.9, 2.4, 0.15, 0.2], to: [0.5, 2.2, 0.3, 0.4] },
-      { d: 1.6, from: [0.5, 1.8, 0.35, 0.6], to: [0, 1.5, 0.5, 0.65] },
+      { d: 1.8, from: [0.6, 3.0, 0.25, 0.5], to: [0.3, 2.8, 0.3, 0.5] },
+      { d: 1.6, from: [0.3, 2.6, 0.4, 0.55], to: [0, 2.0, 0.5, 0.62] },
       { d: 1.5, from: [-0.4, 1.2, 0.8, 0.82], to: [0, 1.0, 0.85, 0.85] },
       { d: 1.3, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
     ],
@@ -159,6 +160,7 @@ export class HeroReveal {
   clearCam() { if (this.camHid) { for (const o of this.camHid) o.visible = true; this.camHid.length = 0; } }
   finish() {
     this.clearCam();
+    if (this.happyOn) { this.happyOn = false; this.g.player.celebrate = false; this.g.player.celebrateTimer = 0; }
     this.showHero();
     if (this.hid) { for (const o of this.hid) o.visible = true; this.hid = null; }
     const g = this.g, p = g.player, m = p.model;
@@ -240,6 +242,22 @@ export class HeroReveal {
   effects(k, dt, H) {
     const g = this.g, p = g.player, c = this.cfg, m = p.model, fx = g.fx, x = p.pos.x, y = p.pos.y, z = p.pos.z;
     const win = (w) => w && k >= w[0] && k <= w[1];
+    // NILO: gotas pequeñas a su alrededor, aparición con un destello de gotas y gesto de alegría (giro + cola) con el poder de agua
+    if (c.drops) {
+      const gota = (n, v, kk) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = 0.3 + Math.random() * 0.5; fx.spray(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * v, 1.2 + Math.random() * 1.2, Math.sin(a) * v, kk); } };
+      if (k >= 0.02 && !this.once.has('nb')) { this.once.add('nb'); gota(14, 1.0, 1.0); }
+      if (c.happy && k >= c.happy[0] && !this.once.has('ns')) { this.once.add('ns'); gota(10, 1.2, 1.0); }
+      if (win(c.drops) && this.tick('drops', dt, 0.09)) {
+        const a = Math.random() * 6.283, r = 0.35 + Math.random() * 0.7;
+        fx.spray(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * 0.5, 1.4 + Math.random() * 1.0, Math.sin(a) * 0.5, 0.9);
+        if (Math.random() < 0.5) fx.sparkle(x + Math.cos(a) * r, y + 0.3 + Math.random() * H * 0.8, z + Math.sin(a) * r, 0xa6e0ff, 1.6);
+      }
+    }
+    if (c.happy) { // el gesto de alegría del héroe (el mismo de la victoria): giro completo, brazos arriba y cola moviéndose
+      const on = win(c.happy);
+      if (on) { p.celebrate = true; p.celebrateTimer = 0.3; this.happyOn = true; }
+      else if (this.happyOn) { this.happyOn = false; p.celebrate = false; p.celebrateTimer = 0; }
+    }
     // KYRA: abanico de colas (una a una) y nieve
     if (c.tails && m && m.tailFuse) {
       const T = c.tails, F = m.tailFuse, order = ['blue', 'pink', 'red', 'orange'];
