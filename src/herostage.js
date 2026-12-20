@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { IS_TOUCH } from './platform.js';
 import { HERO_THEME, heroTheme } from './herothemes.js';
 import { makeBlink } from './blink.js';
+import { makeProfile, TAIL_K } from './idleprofiles.js';
 
 /* ======================================================================
    ESCENARIO DE PRESENTACIÓN DE HÉROES (pantalla de selección)
@@ -528,7 +529,8 @@ export class HeroStage {
     const wings = tail.length || ears.L.length ? { L: [], R: [] } : { L: [B.wing_L_3, B.wing_L_4].filter(Boolean), R: [B.wing_R_3, B.wing_R_4].filter(Boolean) };
     // cabeza (miradas y ladeos suaves), respiración (pecho) y brazos casi quietos
     const body = { head: B.head, neck: B.neck, chest: B.chest, spine: B.spine, armL: B.upper_arm_L, armR: B.upper_arm_R };
-    const all = [...tail, ...ears.L, ...ears.R, ...wings.L, ...wings.R, ...Object.values(body).filter(Boolean)];
+    this.prof = makeProfile(m.def && m.def.id, B); // perfil de espera propio de cada héroe (idleprofiles.js)
+    const all = [...new Set([...tail, ...ears.L, ...ears.R, ...wings.L, ...wings.R, ...Object.values(body).filter(Boolean), ...(this.prof ? this.prof.extra : [])])];
     this.blink = makeBlink(m.def && m.def.id, B.head); // parpadeo (solo héroes con ojos medidos)
     this.life0 = { body, look: { y: 0, x: 0, z: 0, ty: 0, tx: 0, tz: 0, t: 1.5 + Math.random() * 2 }, tail, ears, wings, q0: all.map((b) => b.quaternion.clone()), all, t: Math.random() * 10,
       flick: 0, flickT: 2 + Math.random() * 3, flickDir: 1, twitch: { L: 0, R: 0 }, twitchT: 1.5 + Math.random() * 2.5 };
@@ -545,10 +547,11 @@ export class HeroStage {
     if (L.flickT <= 0) { L.flickT = 3 + Math.random() * 4.5; L.flick = 1; L.flickDir = Math.random() < 0.5 ? -1 : 1; }
     L.flick = Math.max(0, L.flick - dt * 0.9);
     const n = L.tail.length;
+    const tk = (this.prof && TAIL_K[this.prof.id]) || 1; // Voya y Dona: balanceo base de la cola más contenido
     L.tail.forEach((b, i) => {
       const k = (i + 1) / Math.max(1, n), lag = i * 0.55;
-      const sway = 0.06 * Math.sin(t * 0.9 - lag) * (0.5 + 0.5 * k);
-      const fl = L.flick > 0 ? 0.2 * L.flickDir * Math.sin((1 - L.flick) * Math.PI * 2.2 - lag) * L.flick * (0.4 + 0.6 * k) : 0;
+      const sway = 0.06 * tk * Math.sin(t * 0.9 - lag) * (0.5 + 0.5 * k);
+      const fl = L.flick > 0 ? 0.2 * tk * L.flickDir * Math.sin((1 - L.flick) * Math.PI * 2.2 - lag) * L.flick * (0.4 + 0.6 * k) : 0;
       rotAdd(b, _Y, sway + fl);
       rotAdd(b, _X, 0.02 * Math.sin(t * 0.6 - lag));
     });
@@ -585,12 +588,16 @@ export class HeroStage {
     const breath = Math.sin(t * 1.7);
     if (bd.neck) { rotAdd(bd.neck, _Y, lk.y * 0.35); rotAdd(bd.neck, _X, lk.x * 0.3); }
     if (bd.head) { rotAdd(bd.head, _Y, lk.y * 0.65); rotAdd(bd.head, _X, lk.x * 0.7 + 0.008 * breath); rotAdd(bd.head, _Z, lk.z); }
+    // GUIÑO: mientras dura, la cabeza se inclina un poco hacia el lado del ojo guiñado
+    if (this.blink && this.blink.wink && bd.head) rotAdd(bd.head, _Z, this.blink.winkSide * 0.13 * this.blink.wink);
     // RESPIRACIÓN: el pecho sube y baja muy poco
     if (bd.chest) rotAdd(bd.chest, _X, -0.012 * breath);
     if (bd.spine) rotAdd(bd.spine, _X, -0.005 * breath);
     // BRAZOS: prácticamente quietos (solo acompañan la respiración); manos y pies no se mueven
     if (bd.armL) rotAdd(bd.armL, _Z, 0.006 * breath);
     if (bd.armR) rotAdd(bd.armR, _Z, -0.006 * breath);
+    // PERFIL PROPIO DEL HÉROE (idleprofiles.js): movimiento de personalidad + gesto firma cada 8–12 s
+    if (this.prof) this.prof.update(dt, t);
     // ÁMBAR: las puntas de las alas apenas se mecen
     for (const side of ['L', 'R']) {
       const sg = side === 'L' ? 1 : -1;
@@ -607,7 +614,7 @@ export class HeroStage {
     this.dropWeapon();
     if (this.blink) { this.blink.dispose(); this.blink = null; }
     if (m && this.life0) this.life0.all.forEach((b, i) => b.quaternion.copy(this.life0.q0[i]));
-    this.life0 = null;
+    this.life0 = null; this.prof = null;
     if (m) { if (m.root.parent === this.scene) this.scene.remove(m.root); m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0); }
     this.hero = null;
   }

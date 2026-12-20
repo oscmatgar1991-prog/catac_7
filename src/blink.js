@@ -11,7 +11,7 @@ import * as THREE from 'three';
    ====================================================================== */
 const EYES = {
   nilo: {
-    color: 0x9a7566, lash: 0x2e1c14, rx: 0.037, ry: 0.035,
+    color: 0x9a7566, lash: 0x2e1c14, rx: 0.037, ry: 0.035, wink: true,
     eyes: [
       { p: [-0.0719, 0.0425, 0.0753], n: [-0.133, 0.145, 0.981] },
       { p: [0.0752, 0.0448, 0.0702], n: [0.408, 0.258, 0.876] },
@@ -52,22 +52,41 @@ export function makeBlink(id, headBone) {
     return { g, lid, lash };
   });
   const rz = 0.0085 * sc;
-  const set = (k) => {
-    for (const L of lids) {
-      L.g.visible = k > 0.02;
+  // set(k) cierra los dos ojos; set(k, i) cierra solo el ojo i (guiño); el otro queda abierto
+  const set = (k, only) => {
+    for (let i = 0; i < lids.length; i++) {
+      const L = lids[i];
+      const k_ = only === undefined || only === i ? k : 0;
+      L.g.visible = k_ > 0.02;
       if (!L.g.visible) continue;
-      L.lid.scale.set(D.rx, D.ry * k, rz);
-      L.lid.position.y = D.ry * (1 - k);                       // el borde superior queda fijo y el inferior baja
-      L.lash.scale.set(D.rx * 0.92, (0.0026 + 0.001 * k) * sc, rz * 1.08);
-      L.lash.position.y = D.ry - 2 * D.ry * k + 0.0008;        // pestaña en el borde inferior del párpado
-      L.lash.visible = k > 0.12;
+      L.lid.scale.set(D.rx, D.ry * k_, rz);
+      L.lid.position.y = D.ry * (1 - k_);                       // el borde superior queda fijo y el inferior baja
+      L.lash.scale.set(D.rx * 0.92, (0.0026 + 0.001 * k_) * sc, rz * 1.08);
+      L.lash.position.y = D.ry - 2 * D.ry * k_ + 0.0008;        // pestaña en el borde inferior del párpado
+      L.lash.visible = k_ > 0.12;
     }
   };
   // temporización: cierra en 0,07 s, mantiene 0,04 s y abre en 0,1 s; cada 2,5–6 s (a veces un doble parpadeo)
   const st = { t: 0, wait: 1.5 + Math.random() * 2, again: 0 };
   const DUR = 0.21;
+  // guiño: un solo ojo, cierra en 0,12 s, aguanta 0,55 s y abre en 0,25 s; cada 12–16 s (o al pedirlo). Mientras dura
+  // se expone w (0..1) para que el menú incline un poco la cabeza hacia ese lado
+  const wk = { t: -1, eye: 0, wait: 6 + Math.random() * 6, w: 0 };
+  const WD = 0.12 + 0.55 + 0.25;
+  const smooth = (x) => x * x * (3 - 2 * x);
   return {
+    get wink() { return wk.w; },
+    get winkSide() { return wk.eye === 0 ? -1 : 1; },
+    doWink() { if (D.wink && wk.t < 0) { wk.t = 0; wk.eye = Math.random() < 0.5 ? 0 : 1; } },
     update(dt) {
+      if (D.wink && wk.t < 0) { wk.wait -= dt; if (wk.wait <= 0 && st.t === 0) { wk.t = 0; wk.eye = Math.random() < 0.5 ? 0 : 1; } }
+      if (wk.t >= 0) {
+        wk.t += dt; const u = wk.t;
+        wk.w = u < 0.12 ? smooth(u / 0.12) : u < 0.67 ? 1 : Math.max(0, smooth(1 - (u - 0.67) / 0.25));
+        set(wk.w, wk.eye);
+        if (u >= WD) { wk.t = -1; wk.w = 0; wk.wait = 12 + Math.random() * 4; set(0); }
+        return; // durante el guiño no hay parpadeo
+      }
       if (st.t === 0) { st.wait -= dt; if (st.wait > 0) return; st.t = 0.0001; }
       st.t += dt;
       const u = st.t;
