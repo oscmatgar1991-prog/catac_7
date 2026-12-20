@@ -558,7 +558,7 @@ export class Player {
         swimming: this.swimming,
         wading: this.wading, depth: this.depth,
         vy: this.vy,
-        gliding: this.gliding || this.introAir || (this.glideT > 0 && !this.grounded && this.hero.id === 'ambar'),
+        gliding: this.gliding || (this.introAir && !this.introFlare) || (this.glideT > 0 && !this.grounded && this.hero.id === 'ambar'),
         flying: !!fly, flyLean: fly ? fly.lean * Math.min(1, hs / Math.max(1, fly.speed)) : 0,
         dashing: this.dashT > 0,
         surfing: this.surfing,

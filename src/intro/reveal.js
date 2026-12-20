@@ -43,7 +43,7 @@ const CFG = {
     ],
   },
   ambar: {
-    drop: { t0: 0, t1: 2.8, h: 7 }, hideFirst: true, face: [[0, 0]], title: 3.0,
+    drop: { t0: 0, t1: 3.1, h: 7, flare: 0.7 }, hideFirst: true, face: [[0, 0]], title: 3.3,
     shots: [
       { d: 3.2, from: [0.5, 3.2, 0.9, 0.55], to: [0.2, 2.3, 0.45, 0.6], track: true, cut: true },
       { d: 1.6, from: [0.3, 1.6, 0.35, 0.6], to: [-0.3, 1.4, 0.5, 0.7] },
@@ -141,16 +141,32 @@ export class HeroReveal {
       const mt = [].concat(o.material)[0];
       if (mt && mt.isMeshToonMaterial && mt.color.getHexString() === 'f2f6fa') { o.getWorldPosition(this._v || (this._v = new THREE.Vector3())); if (Math.hypot(this._v.x - P.x, this._v.z - P.z) < 3.5) { o.visible = false; this.hid.push(o); } }
     });
+    // piezas del portal que la cámara atraviesa (Ámbar: la cámara sube al aire): se ocultan solo mientras la rodean
+    this.camHid = [];
+    if (this.cfg.drop) {
+      this.portal = [];
+      const P0 = this.g.player.pos, root = this.g.player.model && this.g.player.model.root, sz = new THREE.Vector3();
+      this.g.scene.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        for (let q = o; q; q = q.parent) if (q === root) return; // nunca el héroe
+        o.updateWorldMatrix(true, false); o.geometry.computeBoundingBox();
+        const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+        b.getSize(sz); if (Math.max(sz.x, sz.z) > 12 || Math.hypot((b.min.x + b.max.x) / 2 - P0.x, (b.min.z + b.max.z) / 2 - P0.z) > 14) return; // ni suelo/terreno ni lo lejano
+        this.portal.push({ o, b: b.expandByScalar(3.2) });
+      });
+    }
     this.buildTitle();
   }
+  clearCam() { if (this.camHid) { for (const o of this.camHid) o.visible = true; this.camHid.length = 0; } }
   finish() {
+    this.clearCam();
     this.showHero();
     if (this.water) { this.water.dispose(); this.water = null; }
     if (this.hid) { for (const o of this.hid) o.visible = true; this.hid = null; }
     const g = this.g, p = g.player, m = p.model;
     if (this.mats) { for (const q of this.mats) { q.mt.color.copy(q.col); if (q.ei !== undefined) q.mt.emissiveIntensity = q.ei; } this.mats = null; }
     if (this.cfg.tails && m && this.started) m.tailFuse = this.prevTailFuse;
-    p.introDy = 0; p.introAir = false;
+    p.introDy = 0; p.introAir = false; p.introFlare = false;
     if (this.title) { this.title.remove(); this.title = null; }
     this.started = false;
   }
@@ -183,8 +199,15 @@ export class HeroReveal {
     // título
     if (this.title) this.title.style.opacity = k > c.title && k < this.dur - 1.1 ? '1' : '0';
     // descenso (Ámbar) y emerger (Nilo)
-    p.introDy = 0; p.introAir = false;
-    if (c.drop) { const u = cl((k - c.drop.t0) / (c.drop.t1 - c.drop.t0)); p.introDy = H * c.drop.h * Math.pow(1 - u, 2.2); p.introAir = u < 1; if (u >= 1) this.once.has('land') || this.landing(); }
+    p.introDy = 0; p.introAir = false; p.introFlare = false;
+    if (c.drop) {
+      // picado en dos tiempos: cae rápido y, en el tramo final, frena (alas batiendo, casi suspendida) y se posa sin golpe
+      const u = cl((k - c.drop.t0) / (c.drop.t1 - c.drop.t0)), uf = 1 - c.drop.flare / (c.drop.t1 - c.drop.t0), hov = 0.45 * H;
+      p.introDy = u < uf ? hov + (H * c.drop.h - hov) * Math.pow(1 - u / uf, 1.7) : hov * (1 - sm((u - uf) / (1 - uf)));
+      p.introAir = u < 1; p.introFlare = u >= uf && u < 1;
+      if (p.introFlare && this.tick('flare', dt, 0.045)) { const a = Math.random() * 6.283, r = 0.5 + Math.random() * 0.9; g.fx.sparkle(p.pos.x + Math.cos(a) * r, p.pos.y + 0.08, p.pos.z + Math.sin(a) * r, 0xf3ead2, 2.2); }
+      if (u >= 1) this.once.has('land') || this.landing();
+    }
     if (c.emerge) { const u = sm(cl((k - c.emerge.t0) / (c.emerge.t1 - c.emerge.t0))); p.introDy = -H * 1.2 * (1 - u); }
     // oscurecido temporal (siluetas): se enciende con un barrido de luz que sube por el cuerpo
     if (this.mats) {
@@ -197,6 +220,14 @@ export class HeroReveal {
           g.vfx.ring(p.pos.x, p.pos.y + H * u, p.pos.z, { r0: 0.35, r1: 0.9 * (H / 1.8) + 0.4, dur: 0.5, color: 0xcfe8ff, opacity: 0.55 });
           g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 0.6, p.pos.y + H * u, p.pos.z + (Math.random() - 0.5) * 0.6, 0xcfe8ff, 1.2);
         }
+      }
+    }
+    if (this.portal) {
+      const cp = this.g.camera.position;
+      for (const q of this.portal) {
+        const near = q.b.containsPoint(cp);
+        if (near && q.o.visible) { q.o.visible = false; this.camHid.push(q.o); }
+        else if (!near && !q.o.visible && this.camHid.includes(q.o)) { q.o.visible = true; this.camHid.splice(this.camHid.indexOf(q.o), 1); }
       }
     }
     if (this.water) this.updateWater(k);
@@ -238,10 +269,9 @@ export class HeroReveal {
   tick(name, dt, every) { this.acc[name] = (this.acc[name] || 0) - dt; if (this.acc[name] <= 0) { this.acc[name] = every; return true; } return false; }
   landing() {
     const g = this.g, p = g.player; this.once.add('land');
-    g.vfx.ring(p.pos.x, p.pos.y + 0.05, p.pos.z, { r0: 0.4, r1: 4.2, dur: 0.7, color: 0xffffff, opacity: 0.7 });
-    for (let i = 0; i < 3; i++) g.fx.rock(p.pos.x, p.pos.y + 0.05, p.pos.z);
+    g.vfx.ring(p.pos.x, p.pos.y + 0.05, p.pos.z, { r0: 0.4, r1: 2.4, dur: 0.8, color: 0xf3ead2, opacity: 0.4 });
     for (let i = 0; i < 14; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 1.2, p.pos.y + 0.1, p.pos.z + (Math.random() - 0.5) * 1.2, 0xfff0c0, 2.5);
-    g.chase.shake(0.12);
+    g.chase.shake(0.035);
   }
   effects(k, dt, H) {
     const g = this.g, p = g.player, c = this.cfg, m = p.model, fx = g.fx, x = p.pos.x, y = p.pos.y, z = p.pos.z;
