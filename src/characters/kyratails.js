@@ -183,6 +183,7 @@ export function upgradeKyraTails(hero) {
   const body = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), acc: new THREE.Vector3(), yaw: 0, yawRate: 0, init: false, air: false, flashT: 0, mixT: 0, scale: 1 };
   const q = new THREE.Quaternion(), e = new THREE.Euler(), tmp = new THREE.Vector3(), lv = new THREE.Vector3();
   const gv = new THREE.Vector3(), gd = new THREE.Vector3(), bv = new THREE.Vector3(), ev = new THREE.Vector3();
+  const qb = new THREE.Quaternion(), cax = new THREE.Vector3(), crv = new THREE.Vector3(), csv = new THREE.Vector3(), cxv = new THREE.Vector3();
   let parent = null;
 
   function attach() {
@@ -384,6 +385,45 @@ export function upgradeKyraTails(hero) {
         T.lastTip.copy(T.tip); T.end.getWorldPosition(T.tip);
         T.tipSp += (T.tip.distanceTo(T.lastTip) / Math.max(dt, 1e-3) - T.tipSp) * (1 - Math.exp(-10 * dt));
         if (T.tipSp > 40) T.tipSp = 0;
+      }
+      /* COLISIONES BLANDAS de las colas (cada una con su propio muelle, sin tocar el hueso a la fuerza): el pelo no se hunde en el
+         suelo (aterrizajes, patinaje, giros) ni las colas se atraviesan entre sí. Se mide con las posiciones de este fotograma y la
+         corrección entra en los ángulos del siguiente (los muelles la suavizan). La fusión de los poderes tiene su propio control. */
+      if (!F) {
+        const sc = body.scale, margin = 0.11 * sc, sep = 0.15 * sc;
+        for (const T of tails) {
+          const n = T.chain.length;
+          for (let i = 1; i <= n; i++) {                                   // i = n es la punta (hueso _end)
+            const bp = i < n ? T.bonesW[i] : T.tip, d = margin - (bp.y - ((s.floorAt ? s.floorAt(bp.x, bp.z, bp.y + 0.4) : terrainH(bp.x, bp.z)) + 0.02));
+            if (d > 0) {
+              const dl = Math.min(d * 3, 0.25), k = Math.min(i, n - 1);
+              for (let j = Math.max(1, k - 3); j <= k; j++) { const st = T.st[j]; st.a += dl * (j === k ? 0.6 : 0.4); if (st.va < 0) st.va *= 0.3; }
+              // y el mismo fotograma: se alza ya la cola lo que falta, para que nunca se vea hundida
+              const b = T.chain[k]; fx.rot(b, T.lift.x, T.lift.y, T.lift.z, Math.min(d * 2.2, 0.35)); b.updateWorldMatrix(false, true);
+              if (i < n) b.getWorldPosition(T.bonesW[k]); T.end.getWorldPosition(T.tip);
+            }
+          }
+        }
+        hero.body.getWorldQuaternion(qb);
+        for (let ia = 0; ia < tails.length; ia++) for (let ib = ia + 1; ib < tails.length; ib++) {
+          const A = tails[ia], Bt = tails[ib];
+          for (let i = 2; i < A.chain.length; i++) for (let j = 2; j < Bt.chain.length; j++) {
+            const pa = A.bonesW[i], pb = Bt.bonesW[j], dd = pa.distanceTo(pb);
+            if (dd >= sep) continue;
+            const push = Math.min((sep - dd) * 3, 0.2);
+            csv.copy(pa).sub(pb);
+            for (const [X, pX, idx, sg] of [[A, pa, i, 1], [Bt, pb, j, -1]]) {
+              for (const kind of ['lift', 'side']) {
+                cax.copy(X[kind]).applyQuaternion(qb);
+                crv.copy(pX).sub(X.bonesW[0]);
+                cxv.crossVectors(cax, crv);
+                const dir = Math.sign(cxv.dot(csv) * sg) * 0.5 * push;       // gira la cola hacia el lado que la separa de la otra
+                const st = X.st[idx - 1] || X.st[idx];
+                if (kind === 'lift') st.a += dir; else st.b += dir;
+              }
+            }
+          }
+        }
       }
       const visible = root.visible && (!tailMesh || tailMesh.visible);
       motes.visible = visible;

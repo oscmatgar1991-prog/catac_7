@@ -138,7 +138,7 @@ export const HERO_SKILLS = {
     // AURORA POLAR: cortinas de aurora en el cielo y una zona de energía polar que congela
     aurora: {
       id: 'aurora', name: 'Aurora Polar', icon: '🌌', cd: 20,
-      doubleTap: { window: 0.9, double: 'fusion', variant: true }, // DOBLE CLIC: fusión de las cuatro colas
+      // ESPECIAL: solo 1 clic (Aurora Polar); la fusión de las cuatro colas está en el botón PODER
       prep: 0.5, exec: 3.2, recover: 0.5,    // la aurora responde antes (prep 0,7 → 0,5 s)
       radius: 8, tick: 0.5,         // zona y frecuencia de los pulsos
       slowF: 0.35, damage: 2.5, freezeEvery: 2.0, freezeT: 1.1, // ralentiza, daña y congela cada cierto tiempo
@@ -409,7 +409,6 @@ HERO_SKILLS.voya.trenzas = {
 };
 
 HERO_SKILLS.voya.rift.doubleTap = { window: 0.9, double: 'trenzas', variant: true, ownCd: true };
-HERO_SKILLS.kyra.aurora.doubleTap.ownCd = true;
 
 // TIEMPOS DE LOS BOTONES (temporizadores independientes; nunca pausan el juego ni bloquean el movimiento).
 // act = segundos que dura activa · rec = recarga que empieza al terminar. ARMA y ESPECIAL conservan su propia recarga.

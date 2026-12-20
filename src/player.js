@@ -554,6 +554,7 @@ export class Player {
       m.update(dt, {
         speed: this.swimming ? clamp(hs / st.swim, 0, 1.2) : Math.max((hs / runRef) * (this.animMul || 1), this.introWalk || 0),
         grounded: this.grounded,
+        floorAt: this.hero && this.hero.id === 'kyra' ? this._floorAt || (this._floorAt = (x, z, y) => this.floorY(x, z, y)) : undefined, // suelo real (con props) para que las colas de Kyra no se hundan
         swimming: this.swimming,
         wading: this.wading, depth: this.depth,
         vy: this.vy,
