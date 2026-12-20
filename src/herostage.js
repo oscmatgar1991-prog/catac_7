@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { IS_TOUCH } from './platform.js';
 import { HERO_THEME, heroTheme } from './herothemes.js';
+import { makeBlink } from './blink.js';
 
 /* ======================================================================
    ESCENARIO DE PRESENTACIÓN DE HÉROES (pantalla de selección)
@@ -492,6 +493,7 @@ export class HeroStage {
     if (theme) this.setTheme(theme);
     if (this.hero && this.hero !== model && this.hero.root.parent === this.scene) this.scene.remove(this.hero.root);
     this.dropWeapon();
+    if (this.blink) { this.blink.dispose(); this.blink = null; } // los párpados del menú solo existen en el menú
     this.hero = model;
     if (!model) return;
     this.scene.add(model.root);
@@ -527,6 +529,7 @@ export class HeroStage {
     // cabeza (miradas y ladeos suaves), respiración (pecho) y brazos casi quietos
     const body = { head: B.head, neck: B.neck, chest: B.chest, spine: B.spine, armL: B.upper_arm_L, armR: B.upper_arm_R };
     const all = [...tail, ...ears.L, ...ears.R, ...wings.L, ...wings.R, ...Object.values(body).filter(Boolean)];
+    this.blink = makeBlink(m.def && m.def.id, B.head); // parpadeo (solo héroes con ojos medidos)
     this.life0 = { body, look: { y: 0, x: 0, z: 0, ty: 0, tx: 0, tz: 0, t: 1.5 + Math.random() * 2 }, tail, ears, wings, q0: all.map((b) => b.quaternion.clone()), all, t: Math.random() * 10,
       flick: 0, flickT: 2 + Math.random() * 3, flickDir: 1, twitch: { L: 0, R: 0 }, twitchT: 1.5 + Math.random() * 2.5 };
   }
@@ -535,6 +538,7 @@ export class HeroStage {
     if (!L) return;
     L.t += dt;
     const t = L.t;
+    if (this.blink) this.blink.update(dt);
     L.all.forEach((b, i) => b.quaternion.copy(L.q0[i]));
     // COLA: balanceo lento y suave (la onda baja por la cola) y, de vez en cuando, un pequeño coletazo
     L.flickT -= dt;
@@ -601,6 +605,7 @@ export class HeroStage {
   release() {
     const m = this.hero;
     this.dropWeapon();
+    if (this.blink) { this.blink.dispose(); this.blink = null; }
     if (m && this.life0) this.life0.all.forEach((b, i) => b.quaternion.copy(this.life0.q0[i]));
     this.life0 = null;
     if (m) { if (m.root.parent === this.scene) this.scene.remove(m.root); m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0); }
