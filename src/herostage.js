@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { IS_TOUCH } from './platform.js';
 import { HERO_THEME, heroTheme } from './herothemes.js';
-import { mountMenuWeapon } from './weapons/menu.js';
 
 /* ======================================================================
    ESCENARIO DE PRESENTACIÓN DE HÉROES (pantalla de selección)
@@ -503,7 +502,7 @@ export class HeroStage {
     if (!theme) this.setColor(colorHex);
     this.restPose(model);
     model.root.updateMatrixWorld(true);
-    try { this.weapon = mountMenuWeapon(model); } catch (e) { console.warn('arma del menú', e); this.weapon = null; } // adorno independiente: no toca el esqueleto
+    this.handsFree(model); // en el menú los héroes tienen las manos libres (el arma sigue siendo suya, guardada, y vuelve a salir en la partida)
     if (entrance) {
       this.enterK = 0; // entrada: sube de la plataforma (sin animar el cuerpo)
       this.pulseK = 1;
@@ -596,6 +595,8 @@ export class HeroStage {
   }
 
   // al salir de la pantalla: el modelo vuelve al juego tal como estaba
+  // manos libres: oculta los soportes de mano del arma (soporte_*) que la partida pudo dejar visibles; las fundas de la espalda (funda_*) no se tocan
+  handsFree(m) { m.root.traverse((o) => { if (o.name && o.name.startsWith('soporte_')) o.visible = false; }); }
   dropWeapon() { if (this.weapon) { this.weapon.dispose(); this.weapon = null; } }
   release() {
     const m = this.hero;
