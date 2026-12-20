@@ -80,9 +80,9 @@ const CFG = {
     ],
   },
   nilo: {
-    // aparece de pie entre gotas pequeñas; giro juguetón de 1,4 s con la cola meneándose y un saltito (termina de frente a la cámara);
+    // aparece de pie entre gotas pequeñas; gira como Jaglion (de espaldas a de frente a la cámara);
     // plano entero → primer plano de la cara (pica UN ojo) → retrato de póster
-    hideFirst: true, spin: [0.9, 2.3], prep: 0.5, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0], [0.9, 0], [2.3, Math.PI * 2]], title: 3.2,
+    hideFirst: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, Math.PI], [1.8, Math.PI], [3.0, 0]], title: 3.2, // el giro es el de Jaglion (de espaldas → de frente a la cámara)
     shots: [
       { d: 3.0, from: [0.5, 2.4, 0.28, 0.5], to: [0.2, 2.1, 0.32, 0.5] },
       { d: 1.6, from: [-0.15, 1.7, 0.75, 0.8], to: [0, 0.95, 0.85, 0.85] },
