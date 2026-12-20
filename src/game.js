@@ -878,7 +878,7 @@ export class Game {
     chase.aim = player.cam.aim;
     chase.snap(player.pos, sy);
     if (this.reveal) { try { this.reveal.finish(); } catch (e) { /* nada */ } }
-    this.reveal = this.hero && hasReveal(this.hero.id) ? new HeroReveal(this, this.hero.id) : null; // presentación propia de cada héroe (intro/reveal.js)
+    this.reveal = this.hero && hasReveal(this.hero.id) ? new HeroReveal(this, this.hero.id) : null; if (this.reveal) this.reveal.prepare(); // presentación propia de cada héroe (intro/reveal.js)
     this.state = 'intro';
     this.flyHud = true; // presentación cinematográfica: sin marcadores hasta entregar el control
     if (this.flyHud) ui.hud(false); // sobrevuelo cinematográfico: sin marcadores en pantalla
@@ -2019,7 +2019,7 @@ export class Game {
       let k = this.introT - D; // tiempo desde que la cámara llegó a la espalda del héroe
       const smooth = (u) => u * u * (3 - 2 * u);
       player.introWalk = 0;
-      if (k < 0) this.introPhase = this.introT < T.pan ? 'INTRO_MAPA' : 'ENFOQUE_HEROE';
+      if (k < 0) { this.introPhase = this.introT < T.pan ? 'INTRO_MAPA' : 'ENFOQUE_HEROE'; if (this.reveal) this.reveal.prepare(); }
       else if (this.reveal && k < this.reveal.dur) { // PRESENTACIÓN PROPIA DEL HÉROE (reveal + hero shot); se salta moviéndose
         this.introPhase = 'REVELADO';
         // saltar: solo con una pulsación NUEVA (si ya llevabas una tecla de movimiento pulsada desde el mapa, no cuenta)
