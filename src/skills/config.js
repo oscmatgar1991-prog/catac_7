@@ -107,7 +107,7 @@ export const HERO_SKILLS = {
   // ZORRA ÁRTICA — COLAS DE LAS CUATRO ESTACIONES (una por uso, en orden) + RUEDA DE LAS ESTACIONES (especial)
   kyra: {
     skill: {
-      id: 'seasons', name: 'Primavera', icon: '🌷', cd: 6.5,
+      id: 'seasons', name: 'Escudo de Primavera', icon: '🌷', cd: 6.5,
       prep: 0.3, exec: 0.45, recover: 0.3,
       order: ['spring'],            // solo primavera (las cuatro estaciones siguen dentro de la Rueda ☸️)
       // Primavera es el 2.º ESCUDO de Kyra (doble clic en el botón ESCUDO). El Tobogán Arcoíris pasó al botón VELOCIDAD (SPEED_DOUBLE)
@@ -119,7 +119,7 @@ export const HERO_SKILLS = {
         winter: { label: '❄️ Invierno', color: 0x8ad8ff, range: 9.5, coneDeg: 38, slowF: 0.45, slowT: 3.2, damage: 4, force: 2 },
       },
     },
-    // TOBOGÁN ARCOÍRIS (botón Primavera, doble pulsación): duración y temporizador del botón VELOCIDAD (skills/rainbowslide.js)
+    // TOBOGÁN ARCOÍRIS (botón VELOCIDAD, 2 clics): duración y temporizador del botón VELOCIDAD (skills/rainbowslide.js)
     slide: {
       id: 'rainbowslide', name: 'Tobogán Arcoíris', icon: '🌈',
       boost: 1.65, ramp: 0.8,       // mismo impulso que la velocidad normal de Kyra (×1,65, acelera en 0,8 s)
@@ -128,7 +128,7 @@ export const HERO_SKILLS = {
       rec: 5,                       // recarga tras terminar (la misma que la del botón VELOCIDAD)
     },
     special: {
-      id: 'wheel', name: 'Vórtice de Hojas', icon: '☸️', cd: 22,
+      id: 'wheel', name: 'Cuatro Estaciones', icon: '☸️', cd: 22,
       prep: 0.35, exec: 2.6, recover: 0.4,
       radius: 6.8, tick: 0.35,      // radio y cada cuánto aplica los cuatro efectos
       range: 10,                    // CARGA → DIRECCIÓN → LANZAMIENTO: distancia a la que llega la rueda lanzada
@@ -387,7 +387,7 @@ HERO_SKILLS.halley.vueloarena = {
 };
 
 // KYRA · ESCUDO (1 clic): vórtice de hojas otoñales que la protege (2 clics: Escudo de Primavera)
-HERO_SKILLS.kyra.leafward = { id: 'leafward', name: 'Vórtice Otoñal', icon: '🍂', cd: 12, ownShield: true, radius: 2.1, rise: 0.5, leave: 1.2 };
+HERO_SKILLS.kyra.leafward = { id: 'leafward', name: 'Vórtice de Hojas', icon: '🍂', cd: 12, ownShield: true, radius: 2.1, rise: 0.5, leave: 1.2 };
 
 // KYRA · doble clic en Especial: CONVERGENCIA DE LAS CUATRO ESTACIONES (las cuatro colas se fusionan y estallan)
 HERO_SKILLS.kyra.fusion = {
@@ -443,7 +443,7 @@ export const BUTTON_TIMES = {
 export const POWER_BUFF = 1.25;
 // DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
 // 2 rápidas = habilidad extra. Dona: cola muelle · Voya: puños telescópicos (claves de HERO_SKILLS).
-export const SPEED_DOUBLE = { lira: { window: 0.9, double: 'spring' }, voya: { window: 0.9, double: 'fists' } };
+export const SPEED_DOUBLE = { lira: { window: 0.9, double: 'spring' }, voya: { window: 0.9, double: 'fists' }, kyra: { window: 0.9, double: 'slide' } };
 // HABILIDADES AGRUPADAS: dos habilidades de la misma categoría comparten botón (1 clic = la 1.ª · 2 clics = la 2.ª)
 export const PAIR_WINDOW = 0.5; // s que se espera la segunda pulsación
 
@@ -455,7 +455,7 @@ export const HERO_BUTTONS = {
   kairo: [['lava', 'poder'], ['geyser', 'escudo'], ['hammer', 'arma'], ['skill', 'especial']],
   halley: [['skill', 'poder'], ['mirage', 'escudo'], ['spear', 'arma'], ['ears', 'especial']],
   nilo: [['tsunami', 'poder'], ['maelstrom', 'escudo'], ['boomerang', 'arma'], ['skill', 'especial']],
-  kyra: [['slide', 'poder'], ['solstice', 'poder'], ['leafward', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']],
+  kyra: [['special', 'poder'], ['solstice', 'poder'], ['leafward', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']], // VELOCIDAD: patinar (1 clic) · Tobogán Arcoíris (2 clics, SPEED_DOUBLE)
   lira: [['blood', 'poder'], ['umbra', 'escudo'], ['penumbra', 'escudo'], ['scythe', 'arma'], ['vision', 'especial']],
   ambar: [['storm', 'poder'], ['overload', 'escudo'], ['disc', 'arma'], ['fusion', 'especial']],
   voya: [['rift', 'poder'], ['regen', 'escudo'], ['staff', 'arma'], ['saturn', 'especial']], // el Anillo Astral y la Órbita de Saturno siguen definidos arriba
