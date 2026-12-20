@@ -9,7 +9,7 @@ import * as THREE from 'three';
      · Bada  → planos rápidos con cortes (orejas, botas, cuerpo) y retrato final
      · Kyra  → las cuatro colas se abren en abanico entre nieve
      · Kairo → brasas y llamarada, órbita baja
-     · Nilo  → emerge del suelo entre salpicaduras de agua
+     · Nilo  → emerge del suelo
      · Jaglion → el suelo tiembla, lanza roca y polvo, contrapicado fuerte
    No toca modelos, huesos, poderes ni animaciones: solo cámara, luces/oscurecido temporal de los materiales,
    efectos de partículas y la posición/giro del héroe mientras el control está bloqueado (state 'intro').
@@ -78,10 +78,10 @@ const CFG = {
     ],
   },
   nilo: {
-    water: { puddle: [0.2, 1.3], rise: [0.5, 1.6], melt: [1.9, 3.4] }, emerge: { t0: 1.3, t1: 3.0 }, splash: [0.5, 1.6, 3.2], face: [[0, 0]], title: 3.6,
+    emerge: { t0: 0.6, t1: 1.9 }, face: [[0, 0]], title: 2.6,
     shots: [
-      { d: 1.8, from: [0.9, 2.4, 0.2, 0.35], to: [0.5, 2.1, 0.3, 0.5] },
-      { d: 1.8, from: [0.5, 1.8, 0.35, 0.6], to: [0, 1.5, 0.5, 0.65] },
+      { d: 1.6, from: [0.9, 2.4, 0.15, 0.2], to: [0.5, 2.2, 0.3, 0.4] },
+      { d: 1.6, from: [0.5, 1.8, 0.35, 0.6], to: [0, 1.5, 0.5, 0.65] },
       { d: 1.5, from: [-0.4, 1.2, 0.8, 0.82], to: [0, 1.0, 0.85, 0.85] },
       { d: 1.3, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
     ],
@@ -121,7 +121,6 @@ export class HeroReveal {
   begin() {
     if (this.started) return; this.started = true;
     this.showHero();
-    if (this.cfg.water) this.buildWater();
     const m = this.g.player.model;
     if (this.cfg.dark && m) {
       this.mats = [];
@@ -161,7 +160,6 @@ export class HeroReveal {
   finish() {
     this.clearCam();
     this.showHero();
-    if (this.water) { this.water.dispose(); this.water = null; }
     if (this.hid) { for (const o of this.hid) o.visible = true; this.hid = null; }
     const g = this.g, p = g.player, m = p.model;
     if (this.mats) { for (const q of this.mats) { q.mt.color.copy(q.col); if (q.ei !== undefined) q.mt.emissiveIntensity = q.ei; } this.mats = null; }
@@ -230,41 +228,7 @@ export class HeroReveal {
         else if (!near && !q.o.visible && this.camHid.includes(q.o)) { q.o.visible = true; this.camHid.splice(this.camHid.indexOf(q.o), 1); }
       }
     }
-    if (this.water) this.updateWater(k);
     this.effects(k, dt, H);
-  }
-  /* ---------- NILO: masa de agua que se convierte en él ---------- */
-  buildWater() {
-    const g = this.g, p = g.player, s = (p.H || 1.8) / 1.8;
-    const geo = new THREE.SphereGeometry(1, 28, 20); geo.translate(0, 1, 0);
-    const base = geo.attributes.position.array.slice();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x5fd0ff, transparent: true, opacity: 0, roughness: 0.06, metalness: 0.1, emissive: 0x0b4a7a, emissiveIntensity: 0.35, depthWrite: false });
-    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false;
-    const pg = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
-    const pm = new THREE.MeshBasicMaterial({ color: 0x4ec0ff, transparent: true, opacity: 0, depthWrite: false });
-    const puddle = new THREE.Mesh(pg, pm); puddle.frustumCulled = false; puddle.renderOrder = 4; puddle.visible = false;
-    g.scene.add(mesh, puddle);
-    this.water = { mesh, puddle, base, s, dispose: () => { g.scene.remove(mesh, puddle); geo.dispose(); mat.dispose(); pg.dispose(); pm.dispose(); } };
-  }
-  updateWater(k) {
-    const W = this.water, c = this.cfg.water, g = this.g, p = g.player, H = p.H || 1.8, s = W.s;
-    const pu = sm(cl((k - c.puddle[0]) / (c.puddle[1] - c.puddle[0]))), ri = sm(cl((k - c.rise[0]) / (c.rise[1] - c.rise[0]))), me = sm(cl((k - c.melt[0]) / (c.melt[1] - c.melt[0])));
-    W.puddle.visible = pu > 0.001 && me < 0.999; W.mesh.visible = ri > 0.001 && me < 0.999;
-    W.puddle.position.set(p.pos.x, p.pos.y + 0.03, p.pos.z);
-    W.puddle.scale.setScalar(Math.max(0.01, 1.7 * s * pu * (1 - 0.35 * me)));
-    W.puddle.material.opacity = 0.6 * pu * (1 - me);
-    // la masa sube del charco, se estrecha hasta la silueta del héroe y se deshace en gotas dejándolo a la vista
-    const wob = 1 + 0.08 * Math.sin(k * 5);
-    W.mesh.position.set(p.pos.x, p.pos.y, p.pos.z);
-    W.mesh.scale.set((0.55 * s * (0.55 + 0.45 * ri) * (1 - 0.25 * me)) * wob, 0.58 * H * (0.1 + 0.9 * ri) * (1 + 0.04 * me), (0.55 * s * (0.55 + 0.45 * ri) * (1 - 0.25 * me)) / wob);
-    W.mesh.material.opacity = 0.78 * Math.min(1, ri * 2) * (1 - me * me);
-    const pos = W.mesh.geometry.attributes.position, a = pos.array, b = W.base;
-    for (let i = 0; i < a.length; i += 3) {
-      const x = b[i], y = b[i + 1], z = b[i + 2];
-      const d = 1 + 0.07 * Math.sin(4.2 * k + 5 * y + 3 * x) + 0.05 * Math.sin(5.6 * k + 6 * z - 2 * y);
-      a[i] = x * d; a[i + 1] = y * (1 + 0.04 * Math.sin(3.1 * k + 4 * x)); a[i + 2] = z * d;
-    }
-    pos.needsUpdate = true; W.mesh.geometry.computeVertexNormals();
   }
   tick(name, dt, every) { this.acc[name] = (this.acc[name] || 0) - dt; if (this.acc[name] <= 0) { this.acc[name] = every; return true; } return false; }
   landing() {
@@ -296,9 +260,6 @@ export class HeroReveal {
       const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.9;
       fx.fire.emit(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, 0, 1 + Math.random() * 1.5, 0, 0.8 + Math.random() * 0.7, 0.3, 0.04, 0xffd060, 0xff3a00, 1, 0, 0, 1);
     }
-    // NILO: salpicaduras al emerger
-    if (c.splash) for (const t of c.splash) if (k >= t && !this.once.has('s' + t)) { this.once.add('s' + t); fx.waterRing(x, y + 0.1, z, 34); g.vfx.ring(x, y + 0.06, z, { r0: 0.3, r1: 3.2, dur: 0.6, color: 0x7ad0ff, opacity: 0.75 }); }
-    if (c.water && k > c.water.rise[0] && k < c.water.melt[1] && this.tick('drops', dt, 0.05)) fx.sparkle(x + (Math.random() - 0.5) * 1.4, y + Math.random() * H, z + (Math.random() - 0.5) * 1.4, 0x9ae0ff, 1.5);
     // JAGLION: temblor, roca y polvo
     if (win(c.quake) && this.tick('shake', dt, 0.12)) g.chase.shake(0.05 + 0.05 * Math.sin(k * 3));
     if (win(c.rocks) && this.tick('rock', dt, 0.22)) { const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 1.4; fx.rock(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r); }
