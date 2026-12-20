@@ -455,7 +455,7 @@ export const HERO_BUTTONS = {
   kairo: [['lava', 'poder'], ['geyser', 'escudo'], ['hammer', 'arma'], ['skill', 'especial']],
   halley: [['skill', 'poder'], ['mirage', 'escudo'], ['spear', 'arma'], ['ears', 'especial']],
   nilo: [['tsunami', 'poder'], ['maelstrom', 'escudo'], ['boomerang', 'arma'], ['skill', 'especial']],
-  kyra: [['special', 'poder'], ['solstice', 'poder'], ['leafward', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']], // VELOCIDAD: patinar (1 clic) · Tobogán Arcoíris (2 clics, SPEED_DOUBLE)
+  kyra: [['fusion', 'poder'], ['solstice', 'poder'], ['leafward', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']], // VELOCIDAD: patinar (1 clic) · Tobogán Arcoíris (2 clics, SPEED_DOUBLE)
   lira: [['blood', 'poder'], ['umbra', 'escudo'], ['penumbra', 'escudo'], ['scythe', 'arma'], ['vision', 'especial']],
   ambar: [['storm', 'poder'], ['overload', 'escudo'], ['disc', 'arma'], ['fusion', 'especial']],
   voya: [['rift', 'poder'], ['regen', 'escudo'], ['staff', 'arma'], ['saturn', 'especial']], // el Anillo Astral y la Órbita de Saturno siguen definidos arriba
