@@ -80,12 +80,12 @@ const CFG = {
     ],
   },
   nilo: {
-    // aparece de pie entre gotas pequeñas; gira como Jaglion (de espaldas a de frente a la cámara);
-    // plano entero → primer plano de la cara (pica UN ojo) → retrato de póster
-    hideFirst: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, Math.PI], [1.8, Math.PI], [3.0, 0]], title: 3.2, // el giro es el de Jaglion (de espaldas → de frente a la cámara)
+    // aparece de pie entre gotas pequeñas; Nilo casi no gira el cuerpo: la cámara lo rodea de espaldas a de frente y él la va siguiendo
+    // con la mirada (cabeza por encima del hombro, luego a cámara); plano entero (órbita) → primer plano de la cara (pica UN ojo) → retrato de póster
+    hideFirst: true, orbit: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
     shots: [
-      { d: 3.0, from: [0.5, 2.4, 0.28, 0.5], to: [0.2, 2.1, 0.32, 0.5] },
-      { d: 1.6, from: [-0.15, 1.7, 0.75, 0.8], to: [0, 0.95, 0.85, 0.85] },
+      { d: 3.0, from: [Math.PI, 2.4, 0.28, 0.5], to: [0, 2.1, 0.32, 0.5] },
+      { d: 1.6, from: [0, 1.7, 0.75, 0.8], to: [0, 0.95, 0.85, 0.85] },
       { d: 1.5, from: [0, 1.8, 0.45, 0.65], to: [0, 1.5, 0.5, 0.68] },
     ],
   },
@@ -145,7 +145,7 @@ export class HeroReveal {
     });
     // piezas del portal que la cámara atraviesa (Ámbar: la cámara sube al aire): se ocultan solo mientras la rodean
     this.camHid = [];
-    if (this.cfg.drop) {
+    if (this.cfg.drop || this.cfg.orbit) {
       this.portal = [];
       const P0 = this.g.player.pos, root = this.g.player.model && this.g.player.model.root, sz = new THREE.Vector3();
       this.g.scene.traverse((o) => {
@@ -159,7 +159,7 @@ export class HeroReveal {
     }
     this.buildTitle();
     // NILO: cola que se menea durante el giro, párpados solo para el guiño (un único ojo) y la cabeza se ladea al guiñar
-    if ((this.cfg.spin || this.cfg.wink) && m && m.bones) {
+    if ((this.cfg.spin || this.cfg.wink || this.cfg.orbit) && m && m.bones) {
       const c = this.cfg, Bn = m.bones, tail = Object.keys(Bn).filter((n) => /^tail_\d+$/.test(n)).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5))).map((n) => Bn[n]);
       if (c.wink && Bn.head) this.blink = makeBlink(this.id, Bn.head, { autoWink: false, autoBlink: false });
       const L = (n) => Bn[n];
@@ -192,6 +192,11 @@ export class HeroReveal {
             fx.rot(b, 1, 0, 0, 0.16 * Math.sin(k * 10 - i * 0.8) * (sp + 0.5 * a) * w);
           });
         }
+        if (c.orbit) { // NILO sigue a la cámara con la mirada: detrás no la ve; al pasar por el lado gira la cabeza por encima del hombro y la sigue hasta quedar de frente
+          const az = this.azAt(k), tgt = -cl(az, 0, 1.15) * sm(cl((2.5 - az) / 0.7));
+          this.hy = (this.hy || 0) + (tgt - (this.hy || 0)) * (1 - Math.exp(-Math.min(dt, 0.05) * 6));
+          fx.rot(Bn.head, 0, 1, 0, this.hy * 0.5); fx.rot(Bn.neck, 0, 1, 0, this.hy * 0.2); fx.rot(Bn.chest, 0, 1, 0, this.hy * 0.2); fx.rot(Bn.spine, 0, 1, 0, this.hy * 0.1);
+        }
         if (this.blink && this.blink.wink && Bn.head) fx.rot(Bn.head, 0, 0, 1, this.blink.winkSide * 0.13 * this.blink.wink);
       });
     }
@@ -201,6 +206,7 @@ export class HeroReveal {
     this.clearCam();
     if (this.blink) { this.blink.dispose(); this.blink = null; }
     if (this.offExtra) { this.offExtra(); this.offExtra = null; }
+    this.hy = 0;
     if (this.happyOn) { this.happyOn = false; this.g.player.celebrate = false; this.g.player.celebrateTimer = 0; }
     this.showHero();
     if (this.hid) { for (const o of this.hid) o.visible = true; this.hid = null; }
@@ -282,6 +288,11 @@ export class HeroReveal {
     }
     if (this.blink) { this.blink.update(dt); if (this.cfg.wink && k >= this.cfg.wink && !this.once.has('wink')) { this.once.add('wink'); this.blink.doWink(); } }
     this.effects(k, dt, H);
+  }
+  azAt(k) { // acimut de la cámara en el instante k (para que la mirada de Nilo la siga)
+    const sh = this.cfg.shots; let t0 = 0, i = 0;
+    while (i < sh.length - 1 && k >= t0 + sh[i].d) { t0 += sh[i].d; i++; }
+    return lerp(sh[i].from[0], sh[i].to[0], sm(cl((k - t0) / sh[i].d)));
   }
   offAt(k) { // desvío del giro del cuerpo en el instante k (solo las claves de face)
     const keys = this.cfg.face; let off = keys[keys.length - 1][1];
