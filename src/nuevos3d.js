@@ -297,7 +297,7 @@ const PLANS = {
   // DUST STORM: la ESFINGE emblemática del desierto
   sandstorm: {
     need: ['esfinge'],
-    run({ put, T, sc, scene }) {
+    run({ put, T, sc, scene, K }) {
       const res = put('esfinge', 8, { rMin: 38, solidK: 0.82, topK: 0.9, sink: 0.2, slope: 0.4, facing: { x: T.x, z: T.z, add: 0 } });
       if (!res) return;
       // EL HUEVO SECRETO: en una cámara bajo la esfinge (interiores.js). La losa de entrada está delante de las patas y se
@@ -308,6 +308,8 @@ const PLANS = {
       const interior = new Esfinge(scene, { x: res.x + fx * (ext + 2.2), z: res.z + fz * (ext + 2.2), fx, fz,
         sellos: [sello(1, lado + 6), sello(1, -(lado + 6)), sello(-(ext + 6), 0)] });
       sc.interior = interior;
+      const antes = sc.despues; // las colisiones, cuando todo el decorado ya está repartido (así no cambia de sitio)
+      sc.despues = () => { if (antes) antes(); interior.colisiones(K); };
       sc.medals = [interior.medalla()];
     },
   },

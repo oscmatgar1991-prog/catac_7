@@ -362,6 +362,28 @@ export class Esfinge extends Interior {
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 6, i === 0 ? 3 : i === 1 ? 4 : 16), plano(0x6a4a26)); m.rotation.x = -Math.PI / 2; m.position.set((i - 1) * 0.75, 0.13, 0); losa.add(m); this.glifos.push(m); }
     const luz = brillo(0xffb21e, 3.4); luz.position.y = 0.7; g.add(luz); this.luzLosa = luz;
   }
+  // COLISIONES (aparte de las mallas): cajas giradas igual que ellas, con las mismas medidas. La base llega hasta debajo
+  // del terreno para que no quede hueco, y se sube andando aunque la duna baje por un lado
+  colisiones(K) {
+    const caja = (cx, cz, fx, fz, a, b, y0, y1, recorrido = 0) => { // a = medio ancho, b = medio fondo
+      const r = Math.hypot(a, b);
+      const s = K.solid(cx - r - recorrido, cx + r + recorrido, y0, y1, cz - r - recorrido, cz + r + recorrido, 'static');
+      s.rect = { cx, cz, fx, fz, a, b };
+      return s;
+    };
+    const { ex, ez, fx, fz, ey } = this;
+    const en = (u, v) => [ex + fz * u + fx * v, ez - fx * u + fz * v]; // (u, v) en la losa: ancho y frente
+    const pieza = (u, v, a, b, top, rec) => { const s = caja(...en(u, v), fx, fz, a, b, ey - 2, ey + top, rec); s.step = 1.0; return s; };
+    pieza(0, 0, 1.695, 1.725, 0.09);                                              // fondo del marco (sobre los peldaños)
+    for (const [u, v, a, b] of [[0, -1.55, 1.7, 0.175], [0, 1.55, 1.7, 0.175], [-1.52, 0, 0.175, 1.375], [1.52, 0, 0.175, 1.375]]) pieza(u, v, a, b, 0.15);
+    this.tapa = pieza(0, 0, 1.35, 1.375, 0.25, 3);                                // la losa con los símbolos (se corre al abrir)
+    for (const s of this.sellos) {
+      const d = Math.hypot(ex - s.x, ez - s.z), sx = (ex - s.x) / d, sz = (ez - s.z) / d;
+      caja(s.x, s.z, sx, sz, 0.65, 0.5, s.y - 2, s.y + 0.195).step = 0.8;         // peana
+      caja(s.x, s.z, sx, sz, 0.425, 0.25, s.y, s.y + 2.14).noMantle = true;       // estela
+      caja(s.x, s.z, sx, sz, 0.5, 0.325, s.y + 2.14, s.y + 2.36).noMantle = true; // remate
+    }
+  }
   construirSellos(scene, sellos) {
     this.sellos = sellos.map((s, i) => {
       const y = terrainH(s.x, s.z), g = new THREE.Group(); g.position.set(s.x, y - 0.15, s.z); g.rotation.y = Math.atan2(this.ex - s.x, this.ez - s.z); scene.add(g);
@@ -432,6 +454,7 @@ export class Esfinge extends Interior {
     const lista = this.encendidos() === this.sellos.length, abre = lista && this.libre(game);
     if (abre && !this.abierta) { audio.success(); ui.banner('good', '🏺 ¡La losa se ha abierto!', 'Entra por el hueco entre las patas de la Esfinge'); this.abierta = 1; this.arena = 2; }
     this.losa.position.z = damp(this.losa.position.z, this.abierta ? -3.0 : 0, 1.6, dt);
+    if (this.tapa) { this.tapa.rect.cx = this.ex + this.fx * this.losa.position.z; this.tapa.rect.cz = this.ez + this.fz * this.losa.position.z; }
     this.luzLosa.material.opacity = 0.2 + this.encendidos() * 0.2 + 0.1 * Math.sin(this.t * 3);
     if (this.arena > 0) { this.arena -= dt; if (Math.random() < dt * 30) game.fx.dustPuff(this.ex + (Math.random() - 0.5) * 3, this.ey + 0.1, this.ez + (Math.random() - 0.5) * 3, 0.9); }
     for (const s of this.sellos) s.luz.material.opacity = s.on ? 0.95 : 0.2 + 0.1 * Math.sin(this.t * 2 + s.x);

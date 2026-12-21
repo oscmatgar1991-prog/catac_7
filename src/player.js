@@ -11,6 +11,8 @@ const R_DEF = 0.42;
 const H_DEF = 1.8;
 const G = 24;
 const STEP = 0.5;
+// ¿está (x, z), con un margen m, dentro de la planta girada de un sólido con `rect` {cx, cz, fx, fz, a, b}?
+const enRect = (s, x, z, m) => { const r = s.rect, dx = x - r.cx, dz = z - r.cz; return Math.abs(dx * r.fz - dz * r.fx) < r.a + m && Math.abs(dx * r.fx + dz * r.fz) < r.b + m; };
 const MANTLE = 2.8;
 
 const ETHER_WIN = 0.9; // s para encadenar el siguiente salto de Éter de Voya tras reaparecer
@@ -624,7 +626,8 @@ export class Player {
     let y = terrainH(x, z);
     const near = this.world.solidsNear(x - this.R * 0.8, x + this.R * 0.8, z - this.R * 0.8, z + this.R * 0.8, this.tmp);
     for (const s of near) {
-      if (s.y1 <= feet + STEP + 0.02 && s.y1 > y) y = s.y1;
+      if (s.rect && !enRect(s, x, z, this.R * 0.8)) continue; // caja girada (losa y sellos de la Esfinge)
+      if (s.y1 <= feet + (s.step || STEP) + 0.02 && s.y1 > y) y = s.y1;
     }
     return y;
   }
@@ -655,11 +658,12 @@ export class Player {
     let stepTo = -Infinity;
     for (const s of near) {
       if (s.round) continue; // troncos redondos: se resuelven en slideTrunks()
+      if (s.rect && !enRect(s, nx, nz, this.R)) continue;
       if (s.y1 <= pos.y + 0.001 || s.y0 >= pos.y + this.H) continue;
       // si ya estamos metidos en él (una roca que cayó encima, un empujón), se puede SALIR: solo bloquea lo que nos hunda más
       if (this.inside(s, pos.x, pos.z) && Math.hypot(nx - (s.x0 + s.x1) / 2, nz - (s.z0 + s.z1) / 2) >= Math.hypot(pos.x - (s.x0 + s.x1) / 2, pos.z - (s.z0 + s.z1) / 2)) continue;
       const rise = s.y1 - pos.y;
-      if (rise <= STEP && this.vy <= 2) {
+      if (rise <= (s.step || STEP) && this.vy <= 2) {
         stepTo = Math.max(stepTo, s.y1);
         continue;
       }
@@ -668,7 +672,7 @@ export class Player {
     if (blocked) {
       const rise = blocked.y1 - pos.y;
       const wantsIn = Math.hypot(this.dirX, this.dirZ) > 0.1 || this.dashT > 0;
-      if (wantsIn && rise > STEP && rise <= (this.climbT > 0 ? 6.5 : MANTLE) && this.mantleCd <= 0 && blocked.tag !== 'tree' && this.rescueT <= 0) {
+      if (wantsIn && rise > STEP && rise <= (this.climbT > 0 ? 6.5 : MANTLE) && this.mantleCd <= 0 && blocked.tag !== 'tree' && !blocked.noMantle && this.rescueT <= 0) {
         const clearance = this.headClear(blocked, nx, nz);
         if (clearance) {
           this.vy = Math.max(this.vy, Math.sqrt(2 * G * (rise + 0.45)));
@@ -695,7 +699,7 @@ export class Player {
     }
   }
 
-  inside(s, x, z) { if (s.round) return Math.hypot(x - (s.x0 + s.x1) / 2, z - (s.z0 + s.z1) / 2) < this.R + s.round - 0.01; return x + this.R > s.x0 && x - this.R < s.x1 && z + this.R > s.z0 && z - this.R < s.z1; }
+  inside(s, x, z) { if (s.rect) return enRect(s, x, z, this.R); if (s.round) return Math.hypot(x - (s.x0 + s.x1) / 2, z - (s.z0 + s.z1) / 2) < this.R + s.round - 0.01; return x + this.R > s.x0 && x - this.R < s.x1 && z + this.R > s.z0 && z - this.R < s.z1; }
   // ¿se puede dar un paso hacia algún lado?
   canStep(x, y, z) {
     for (let i = 0; i < 8; i++) {
