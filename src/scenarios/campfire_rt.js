@@ -203,7 +203,10 @@ export class CampFireRuntime {
       this.items.push(item);
       if (c.noria && egg) { root.scale.setScalar(0.72); }
       if (c.kind === 'medal' && !c.noria && !c.interior && !c.castillo) { // faro y Esfinge ya traen su propio soporte
+        const W = this.g.world;
+        if (c.pedestal) W.dynSolids = W.dynSolids.filter((s) => !s.pedestal);
         const seatTop = this.throne(c);
+        if (c.pedestal) W.dynSolids.push({ ...c.pedestal, tag: 'static', noMantle: true, pedestal: true });
         // el anillo va justo debajo de la medalla, centrado sobre el asiento del trono; la medalla se eleva lo justo
         // para que su borde inferior (con el vaivén) quede por encima del anillo
         const ringH = this.ring(c, seatTop);
@@ -430,7 +433,7 @@ export class CampFireRuntime {
       }
       if (!playing || it.noria || (it.interior && !g.player.interior)) continue; // el de un interior solo se coge desde dentro
       const dx = p.x - it.x, dz = p.z - it.z, dy = p.y + 0.9 - it.y;
-      if (dx * dx + dz * dz < (it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < 1.7 && !(it.kind === 'medal' && g.guard && g.guard.blocked())) this.collect(it);
+      if (dx * dx + dz * dz < (it.alcance ? it.alcance * it.alcance : it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < (it.alto || 1.7) && !(it.kind === 'medal' && g.guard && g.guard.blocked())) this.collect(it);
     }
     B.commit();
     if (this.blobFx) this.blobFx.update(dt, t, p, g.camera);

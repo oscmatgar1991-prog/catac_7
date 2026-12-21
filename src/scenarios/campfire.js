@@ -184,7 +184,10 @@ export function build(K, { scene }) {
   santuario(K, scene, { ...CAVE, huevo: { x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24 } });
   // tesoro del fondo: un pequeño altar de piedra con la medalla
   K.box(CAVE.x0 + 1.8, CAVE.floor, 24, 1.6, 0.6, 1.6, 0x9a8e82, { tag: 'altar' });
-  coll.push({ x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24, kind: 'medal', secret: 'cascada' });
+  // el trono de roca del huevo es sólido (medidas del modelo colocado; se activa después de colocarlo, para que no
+  // lo tome como suelo). Como ya no se pisa el centro, el huevo se recoge al tocar el pedestal (alcance y alto propios)
+  coll.push({ x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24, kind: 'medal', secret: 'cascada', alcance: 2.6, alto: 2.6,
+    pedestal: { x0: -100.35, x1: -98.0, y0: CAVE.floor, y1: 2.5, z0: 22.0, z1: 24.65 } });
   for (const [x, z] of [[-91, 21], [-94, 27], [-97, 21]]) pine(x, CAVE.floor, z);
   // la cueva es solo para el huevo: la persona/animal que estaba dentro espera ahora en el claro de fuera, junto a la poza
   K.cand('clearing', -70, G(-70, 39), 39, { zone: 'claro de la cascada', type: 'ground' });
