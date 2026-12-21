@@ -23,3 +23,4 @@ Música del menú: sounds/music/menu.mp3. Música de la partida: public/audio/me
 - power/power.mp3 | «rpgPowerup.wav» de colorsCrimsonTears | CC0 | https://freesound.org/people/colorsCrimsonTears/sounds/577965/
 
 Pendientes de conseguir (opcional): sonidos de paso distintos por superficie (arena, agua, nieve) y una música de partida adicional por mundo.
+- reward/boss_victory.mp3 | Fanfarria de victoria del jefe de zona, original y sintetizada para CATAC 7 | propia

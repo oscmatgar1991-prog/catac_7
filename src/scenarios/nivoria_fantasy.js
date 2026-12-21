@@ -44,11 +44,14 @@ export function linkDist(x, z, ROAD, pathPoint) {
   return best;
 }
 
+// la zona de combate junto al huevo es más ancha (2,6 m por lado); el resto del desfiladero no cambia
+export const ancho = (x) => 2.6 * smoothstep(-44, -38, x) * smoothstep(2, -6, x);
 // Relieve propio: desfiladero ante el castillo, rellanos a los dos lados del puente y meseta del castillo.
 // Solo actúa en la cresta norte (z < -86): no toca la zona jugable del valle ni sus puntos de rescate.
 export function shapeTerrain(x, z, h) {
   const dx = Math.abs(x - GORGE.x), dz = Math.abs(z - GORGE.z);
-  h = lerp(h, GORGE.bottom, smoothstep(8, 4.6, dz) * smoothstep(GORGE.len, GORGE.len - 8, dx));
+  const w = ancho(x), largo = GORGE.len + (x < GORGE.x ? 4 : 0); // 4 m más de fondo detrás del huevo
+  h = lerp(h, GORGE.bottom, smoothstep(8 + w, 4.6 + w, dz) * smoothstep(largo, largo - 8, dx));
   { // salida del desfiladero: rampa suave (~8°) desde el fondo, al este del puente, hasta el valle del sureste
     const ax = GORGE.x + 30, az = GORGE.z, vx = 26, vz = 16, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
     const d = Math.hypot(x - ax - vx * u, z - az - vz * u), fl = GORGE.bottom + 3 * u;
@@ -480,7 +483,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
       cryst.add(unitIco, M4(x, bottom, z + face * 0.8, width * 0.55, 1.4, 2.2), 0xb8e0f6);
       K.solid(x - width * 0.45, x + width * 0.45, bottom - 1, bottom + 1.1, z + face * 0.8 - 1.7, z + face * 0.8 + 1.7, 'static');
     };
-    icefall(bx - 14, GORGE.z - 4.2, BRIDGE.y + 2, GORGE.bottom, 7, 1);
+    icefall(bx - 14, GORGE.z - 4.2 - ancho(bx - 14), BRIDGE.y + 2, GORGE.bottom, 7, 1);
     icefall(bx + 18, GORGE.z - 4.2, BRIDGE.y + 2, GORGE.bottom, 6, 1);
     icefall(CASTLE.x - 33, CASTLE.z + 4, CASTLE.y + 16, CASTLE.y - 2, 6, 1);
     icefall(CASTLE.x + 34, CASTLE.z + 4, CASTLE.y + 16, CASTLE.y - 2, 6, 1);
@@ -488,8 +491,26 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     for (let k = 0; k < 8; k++) { // junto a las paredes: el centro del túnel queda libre
       const px = bx + rr(-30, 26), pz = GORGE.z + (k % 2 ? 1 : -1) * rr(4.6, 5.4), s = rr(1, 2);
       if (Math.abs(px - bx) < 9 || Math.abs(px - (bx - 14)) < 5 || Math.abs(px - (bx + 18)) < 5) continue;
+      if (ancho(px) > 0.3) { for (let q = 0; q < 32; q++) R.next(); continue; } // en la zona ancha van los racimos empotrados
       const gy = terrainH(px, pz); crystalCluster(px, gy, pz, s, 4); K.solid(px - s * 0.45, px + s * 0.45, gy - 1, gy + s * 1.6, pz - s * 0.45, pz + s * 0.45, 'static');
     }
+  }
+
+  // CRISTALES EMPOTRADOS en las paredes de la zona de combate: alternados, inclinados hacia dentro y hundidos en la nieve,
+  // fuera del suelo de lucha (no estorban ni tienen colisión)
+  {
+    let n = 17; const az = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    [[-37, 1, 1.0], [-33, -1, 1.25], [-27.5, 1, 1.4], [-22, -1, 1.0], [-17, 1, 1.15], [-13, -1, 1.3]].forEach(([x, lado, t]) => {
+      const z = GORGE.z + lado * (6.1 + ancho(x)), y = terrainH(x, z) - 0.5;
+      for (let k = 0; k < 6; k++) {
+        const r = t * (k === 0 ? 0.34 : 0.14 + az() * 0.12), h = t * (k === 0 ? 2.7 : 0.8 + az() * 1.2);
+        const rx = -lado * (0.3 + az() * 0.35), rz = (az() - 0.5) * 0.9, ry = az() * 6.28;
+        const px = x + (k ? (az() - 0.5) * 1.7 : 0), pz = z + (k ? lado * az() * 0.5 : 0);
+        cryst.add(hexPrism, M4(px, y, pz, r, h, r, ry, rx, rz), [0x7fc8f0, 0x9ad6f6, 0x6ab0e6][k % 3]);
+        const up = new THREE.Vector3(0, h, 0).applyEuler(new THREE.Euler(rx, ry, rz));
+        cryst.add(hexTip, M4(px + up.x, y + up.y, pz + up.z, r, r * 2.4, r, ry, rx, rz), 0xd2eefc);
+      }
+    });
   }
 
   /* ---------------- ALDEAS ---------------- */

@@ -50,6 +50,17 @@ class Guardian extends Orc {
       this.pos.x = this.last.x; this.pos.z = this.last.z; y = floorY; this.vel.set(0, 0, 0);
       this.group.position.x = this.pos.x; this.group.position.z = this.pos.z;
     }
+    // formación abierta (Nieve): se separan entre sí y del héroe, sin salirse del suelo de la zona
+    if (this.sep) {
+      for (const o of this.combat.orcs) {
+        if (o === this || o.dead || !o.guard) continue;
+        const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = this.sep + o.sep;
+        if (d >= min || d < 1e-3) continue;
+        const k = Math.min(min - d, 4 * dt), nx = this.pos.x + (dx / d) * k, nz = this.pos.z + (dz / d) * k;
+        const ny = p.floorY(nx, nz, y + 1.2);
+        if (Math.abs(ny - y) < 0.4) { this.pos.x = nx; this.pos.z = nz; y = ny; this.group.position.x = nx; this.group.position.z = nz; }
+      }
+    }
     this.group.position.y += y - this.pos.y;
     this.pos.y = y;
     this.last.copy(this.pos);
@@ -57,14 +68,14 @@ class Guardian extends Orc {
 }
 
 // puntos con suelo a la altura del huevo, repartidos a su alrededor
-function spots(game, egg, n) {
+function spots(game, egg, n, hueco = 2) {
   const p = game.player, out = [];
   const fy = p.floorY(egg.x, egg.z, egg.y);
   for (const tol of [0.8, 1.4, DY]) {
     for (const r of [4, 5.5, 3, 7, 2]) for (let k = 0; k < 12 && out.length < n; k++) {
       const a = k * Math.PI * (7 / 12) + r, x = egg.x + Math.sin(a) * r, z = egg.z + Math.cos(a) * r;
       const y = p.floorY(x, z, fy + 1.5);
-      if (Math.abs(y - fy) > tol || out.some((o) => Math.hypot(o.x - x, o.z - z) < 2)) continue;
+      if (Math.abs(y - fy) > tol || out.some((o) => Math.hypot(o.x - x, o.z - z) < hueco)) continue;
       out.push(new THREE.Vector3(x, y, z));
     }
     if (out.length >= n) break;
@@ -89,14 +100,16 @@ export class EggGuard {
     }
     if (!egg) { this.cleared = true; return; }
     this.egg = egg;
-    const { fy, list } = spots(game, egg, 4);
+    const abierto = id === 'ice'; // zona de combate ancha: formación más separada
+    const { fy, list } = spots(game, egg, 4, abierto ? 4 : 2);
     const home = new THREE.Vector3(egg.x, fy, egg.z);
     const e = EJERCITO[id];
-    this.defs = list.map((s, i) => ({ spot: s, home, jefe: i === 0, glb: i && e.guard ? e.guard : modeloEnemigo(id, i === 0) }));
+    this.defs = list.map((s, i) => ({ spot: s, home, sep: abierto ? (i ? 1.2 : 1.7) : 0, slot: abierto ? (i * Math.PI) / 2 : null, jefe: i === 0, glb: i && e.guard ? e.guard : modeloEnemigo(id, i === 0) }));
     this.list = this.defs.map((d) => this.make(d));
   }
   make(d) {
     const g = new Guardian(this.game.combat, d.spot, d.home, d.jefe, d.glb);
+    g.sep = d.sep || 0; if (d.slot != null) g.slot = d.slot; // cada uno rodea por su lado
     g.facing = Math.atan2(d.spot.x - d.home.x, d.spot.z - d.home.z); // miran hacia fuera, de espaldas al huevo
     this.game.combat.orcs.push(g);
     return g;

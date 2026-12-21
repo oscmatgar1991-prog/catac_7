@@ -1,5 +1,6 @@
 import { paintedCar, propModel } from '../props.js';
 import { santuario } from '../santuario.js';
+import { cascada } from '../cascada.js';
 import { decorCampfire, freeSpot, slope } from './mundos_decor.js';
 import { modelBatch, modelHouse, modelBridge, placeModel, halfSize, pieceInfo } from './modelos3d.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, gauss, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
@@ -178,6 +179,7 @@ export function build(K, { scene }) {
   for (let i = 0; i < 9; i++) K.ico(rr(CAVE.x0, CAVE.x1), 15.2, rr(CAVE.z0 - 2, CAVE.z1 + 2), rr(1, 2.2), rr(0.5, 1.2), rr(1, 2.2), rock);
   // (los cristales y setas antiguos dieron paso al santuario; se hacen los mismos sorteos para no mover el resto del mapa)
   for (let i = 0; i < 12; i++) { rr(CAVE.x0 + 1, CAVE.x1 - 2); if (rng.chance(0.5)) rr(0.3, 1.2); else rr(0.3, 1.2); rr(0.2, 1.4); rr(0.6, 1.1); rng.chance(0.5); rr(0, 3); }
+  cascada(K, scene, { floor: CAVE.floor, waterY: WATER_Y });
   santuario(K, scene, { ...CAVE, huevo: { x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24 } });
   // tesoro del fondo: un pequeño altar de piedra con la medalla
   K.box(CAVE.x0 + 1.8, CAVE.floor, 24, 1.6, 0.6, 1.6, 0x9a8e82, { tag: 'altar' });
@@ -665,13 +667,15 @@ export function build(K, { scene }) {
       noSpawn: (x, z) => Math.hypot(x - SEQ.x, z - SEQ.z) < 4,
       // dentro del santuario la cámara se queda de este lado de la cascada
       camCaja(t, d) {
-        if (t.x < CAVE.x0 || t.x > CAVE.x1 - 0.5 || t.z < CAVE.z0 || t.z > CAVE.z1 || t.y > CAVE.ceil) return;
-        d.x = Math.min(d.x, Math.max(CAVE.x1 + 0.6, t.x + 3.5)); d.y = Math.min(d.y, CAVE.ceil - 0.5);
-        d.z = Math.min(CAVE.z1 - 0.7, Math.max(CAVE.z0 + 0.7, d.z));
+        if (t.x < CAVE.x0 || t.x > CAVE.x1 + 0.6 || t.z < CAVE.z0 || t.z > CAVE.z1 || t.y > CAVE.ceil) return;
+        const enBoca = t.x > CAVE.x1 - 4.5; // cerca de la entrada la cámara mira desde el arco, sin meterse en la roca
+        d.x = Math.min(d.x, enBoca ? CAVE.x1 + 0.8 : CAVE.x1 - 0.8); d.y = Math.min(d.y, enBoca ? 3.7 : CAVE.ceil - 0.5);
+        const media = d.x > CAVE.x1 - 0.6 ? 1.5 : (CAVE.z1 - CAVE.z0) / 2 - 0.7;
+        d.z = Math.min(24 + media, Math.max(24 - media, d.z));
       },
       campfire: {
         collectibles: coll, secrets, caves, logs,
-        waterfall: { x: -86.3, z0: 19.2, z1: 28.8, y0: WATER_Y - 0.2, y1: 15.0 },
+        waterfall: { propia: true, x: -86.3, z0: 19.2, z1: 28.8, y0: WATER_Y - 0.2, y1: 15.0 },
         stream: { x0: -128, x1: -87, z: 24, w: 4.2, y: 15.28 },
       },
     },

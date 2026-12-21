@@ -1823,7 +1823,7 @@ export class Game {
       this.combat.clearLingering();
       ui.alert('🏆 ¡JEFE DE ZONA DERROTADO!', 3200);
       ui.battleLog('🏆 ¡Jefe de Zona derrotado!', 'hero');
-      audio.success();
+      audio.bossWin();
       this.slowT = Math.max(this.slowT, 1.0);
       let fl = document.getElementById('bv-flash');
       if (!fl) { fl = document.createElement('div'); fl.id = 'bv-flash'; document.body.appendChild(fl); }
@@ -2761,7 +2761,8 @@ export class Game {
     ui.clearEdges();
     ui.tips.el.classList.remove('show');
     if (kind === 'void') { audio.duck(true); audio.sfx('vacio'); ui.voidFallStart(); return; }
-    if (success) audio.victory(); else audio.defeat();
+    // tras un jefe ya sonó su fanfarria: no se encima una segunda
+    if (success) { if (!this.bossDone) audio.victory(); } else audio.defeat();
     if (success) {
       const bonus = Math.round(Math.max(0, this.missionTime - this.t)) * 2;
       this.score += bonus;

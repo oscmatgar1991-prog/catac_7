@@ -332,11 +332,11 @@ export class CampFireRuntime {
     fall.rotation.y = Math.PI / 2;
     fall.position.set(wf.x, (wf.y0 + wf.y1) / 2, (wf.z0 + wf.z1) / 2);
     fall.renderOrder = 4;
-    this.group.add(fall);
+    if (!wf.propia) this.group.add(fall); // con cascada propia (cascada.js) solo se usan el arroyo y la bruma
     // segunda cortina algo separada para dar volumen
     const fall2 = fall.clone(); fall2.material = fall.material.clone(); fall2.material.uniforms = { uT: this.fallU.uT, uFlow: { value: -2.8 } };
     fall2.position.x += 0.5; fall2.scale.set(0.92, 1, 1);
-    this.group.add(fall2);
+    if (!wf.propia) this.group.add(fall2);
     this.streamU = { uT: this.fallU.uT, uFlow: { value: -0.9 } };
     const stream = new THREE.Mesh(new THREE.PlaneGeometry(st.w, st.x1 - st.x0), new THREE.ShaderMaterial({ uniforms: this.streamU, vertexShader: WATER_VS, fragmentShader: FALL_FS, transparent: true, depthWrite: false }));
     stream.rotation.set(-Math.PI / 2, 0, Math.PI / 2);

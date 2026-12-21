@@ -74,13 +74,6 @@ export function santuario(K, scene, { x0, x1, z0, z1, floor, ceil, huevo }) {
     if (Math.hypot(x - huevo.x, z - huevo.z) < 2) continue;
     picos.push(new THREE.ConeGeometry(0.09 + az() * 0.16, h, 6).rotateX(Math.PI).translate(x, ceil - 0.15 - h / 2, z).toNonIndexed());
   }
-  // BOCA: peñascos que rematan los cantos rectos de los muros y el dintel (detrás de la cascada)
-  for (const [x, y, z, r] of [[0.9, 0.5, -1, 1.15], [0.8, 2.2, -0.9, 0.95], [0.7, 3.8, -1.1, 1.1], [0.8, 0.6, W + 1, 1.15], [0.7, 2.3, W + 0.9, 0.95], [0.8, 4, W + 1.1, 1.1], [0.7, 6.3, -0.3, 1.0], [0.6, 6.6, 2.6, 0.85], [0.6, 6.7, 5.2, 0.8], [0.7, 6.6, 8, 0.9], [0.6, 6.5, 10.4, 0.85], [0.7, 6.3, W + 0.3, 1.0]]) {
-    const q = new THREE.IcosahedronGeometry(r, 1).toNonIndexed(), p = q.attributes.position, cols = [], col = new THREE.Color();
-    for (let i = 0; i < p.count; i++) { const k = 1 + 0.22 * ruido(p.getX(i) * 3, p.getY(i) * 3 + p.getZ(i)); p.setXYZ(i, p.getX(i) * k * 0.7, p.getY(i) * k, p.getZ(i) * k); col.setHSL(0.08, 0.14, 0.2 + 0.07 * ruido(i, r)); cols.push(col.r, col.g, col.b); }
-    q.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); q.computeVertexNormals(); q.translate(x1 + x - 0.3, floor + y, z0 + z);
-    const m = new THREE.Mesh(q, roca); m.castShadow = true; G.add(m);
-  }
   G.add(new THREE.Mesh(mergeGeometries(cristales), gema));
   G.add(new THREE.Mesh(mergeGeometries(picos), new THREE.MeshStandardMaterial({ color: 0x2a2d38, roughness: 0.8, flatShading: true })));
   for (const [x, z] of [[x0 + 1, z0 + 1], [x0 + 1, z1 - 1]]) { const l = brillo(0x3fe0d0, 2.6); l.position.set(x, floor + 0.9, z); l.material.opacity = 0.4; G.add(l); }

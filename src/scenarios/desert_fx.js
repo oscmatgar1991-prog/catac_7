@@ -111,14 +111,18 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
   }
   if (useCactus) CM.flush(scene); else finish(cactusParts, 'cactus');
 
+  // la «roca» (matas y montoncito) que había delante de la esfinge, junto a la losa: retirada a petición
+  const frenteEsfinge = (p) => Math.hypot(p.x - 62, p.z + 33.8) < 4;
   /* ---------------- matorrales, plantas secas y rodadoras ---------------- */
   const bushParts = [];
   const ico = new THREE.IcosahedronGeometry(1, 0), cone = new THREE.ConeGeometry(1, 1, 5); cone.translate(0, 0.5, 0);
   const shrub = [0x7a7a42, 0x8a8a4a, 0x6a6a3a, 0x9a8a52], dry = [0xb09060, 0xa08050, 0xc0a070];
   for (const p of K.scatter(mobile ? 90 : 170, { x0: -106, x1: 106, z0: -106, z1: 106 }, { minDist: 4, accept: (x, z) => clearOf(x, z, -2) })) {
+    const antes = bushParts.length;
     const g = terrainH(p.x, p.z), n = 2 + Math.floor(rng.next() * 4), tone = rng.next() < 0.6 ? shrub : dry;
     for (let i = 0; i < n; i++) { const s = rr(0.3, 0.75); bushParts.push(part(ico, tone[Math.floor(rng.next() * tone.length)], M(p.x + rr(-0.9, 0.9), g + s * 0.35, p.z + rr(-0.9, 0.9), s, s * 0.7, s, 0, rr(0, 6.28)))); }
     if (rng.next() < 0.3) for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28; bushParts.push(part(cone, 0x8a9a4a, M(p.x + Math.cos(a) * 0.2, g, p.z + Math.sin(a) * 0.2, 0.06, rr(0.5, 0.9), 0.06, Math.sin(a) * 0.4, 0, Math.cos(a) * 0.4))); } // planta de hojas finas
+    if (frenteEsfinge(p)) bushParts.length = antes;
   }
   finish(bushParts, 'matorral', { cast: false });
 
@@ -201,6 +205,7 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
   const moundParts = [], dome = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
   for (const p of K.scatter(mobile ? 40 : 80, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 6, accept: (x, z) => free(x, z) && pathDist(x, z, TRACK).d > 4 && Math.hypot(x - OASIS.x, z - OASIS.z) > 14 })) {
     const g = terrainH(p.x, p.z), s = rr(1.2, 2.6);
+    if (frenteEsfinge(p)) { rng.next(); rr(1.4, 2.1); rr(0.3, 0.45); rr(0, 6.28); continue; } // mismos sorteos: nada más cambia
     moundParts.push(part(dome, rng.next() < 0.5 ? 0xe0bc80 : 0xcfa66c, M(p.x, g - 0.06, p.z, s * rr(1.4, 2.1), s * rr(0.3, 0.45) * 0.14, s, 0, rr(0, 6.28))));
   }
   const mounds = new THREE.Mesh(mergeGeometries(moundParts, false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));

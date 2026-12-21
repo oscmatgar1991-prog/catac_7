@@ -105,6 +105,7 @@ const SAMPLES = {
   hit:         { url: 'combat/hit.mp3',        vol: 0.7,  max: 3, gap: 0.08 },
   explosion:   { url: 'combat/explosion.mp3',  vol: 0.7,  max: 2, gap: 0.25 },
   victory:     { url: 'reward/victory.mp3',    vol: 0.8,  max: 1, gap: 1 },
+  bossWin:     { url: 'reward/boss_victory.mp3', vol: 0.7, max: 1, gap: 8 },
   defeat:      { url: 'reward/defeat.mp3',     vol: 0.8,  max: 1, gap: 1 },
   coin:        { url: 'reward/coin.mp3',       vol: 0.6,  max: 3, gap: 0.05 },
   reward:      { url: 'reward/reward.mp3',     vol: 0.7,  max: 2, gap: 0.15 },
@@ -431,6 +432,12 @@ export const Audio3D = {
   land(speed = 8) { playSample('land', Math.min(1, 0.4 + speed / 18), 0.95 + Math.random() * 0.1); },
   step(n = 0) { playSample(n % 2 ? 'step1' : 'step2', 0.8 + Math.random() * 0.4, 0.9 + Math.random() * 0.2); },
   victory() { playSample('victory'); },
+  // JEFE DE ZONA derrotado: fanfarria propia (distinta de la del huevo); la melodía baja mientras suena
+  bossWin() {
+    playSample('bossWin');
+    if (!sampleBuf.bossWin) return;
+    this.duck(true); clearTimeout(this.bossT); this.bossT = setTimeout(() => this.duck(false), 6800);
+  },
   defeat() { playSample('defeat'); },
   coin() { playSample('coin', 1, 0.95 + Math.random() * 0.1); },
   reward() { playSample('reward'); },
