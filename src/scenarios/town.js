@@ -2,6 +2,7 @@ import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFla
 import { M4, unitBox } from '../kit.js';
 import { TIERRA_N, TIERRA_SIZE, TIERRA_B64 } from './tierra_relieve.js';
 import { modelBatch, withModelHouses, modelHouse, modelBridge } from './modelos3d.js';
+import { rescateVertical } from './rescate_altura.js';
 
 export const seed = 3303;
 
@@ -185,10 +186,16 @@ export function build(K, { scene }) {
   for (const p of K.scatter(46, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 9, accept: (x, z) => walkable(x, z, 3.5) && Math.hypot(x - PLAZA.x, z - PLAZA.z) > 24 && Math.hypot(x - SW.x, z - SW.z) > 20 })) K.tree('broad', p.x, p.z, rr(0.9, 1.3));
   placeSigns(K, [[5, 50], [6, 42], [-8, 6], [-6, -26], [-4, -58], [-6, -80]]);
 
+  // RESCATE VERTICAL: andamios y balcones adosados a edificios que ya existen (al final: no cambia nada de lo anterior)
+  const altura = rescateVertical(K, scene, { mobile: K.mobile,
+    libre: (x, z) => !fortress(x, z) && !inFissure(x, z) && Math.hypot(x - T.x, z - T.z) > 16 && Math.hypot(x - S.x, z - S.z) > 22
+      && !K.solids.some((s) => s.y1 > terrainH(x, z) + 0.4 && x > s.x0 - 0.6 && x < s.x1 + 0.6 && z > s.z0 - 0.6 && z < s.z1 + 0.6) });
+
   // sitios de réplicas: cruces del suelo llano lejos de la grieta
   const rubbleSites = [];
   for (let z = -84; z <= 84; z += 18) for (let x = -84; x <= 90; x += 18) {
     if (!walkable(x, z, 3) || inFissure(x, z, 4)) continue;
+      if (altura.puestos.some((u) => Math.hypot(u.x - x, u.z - z) < 8)) continue;
     rubbleSites.push([x, z]);
   }
 
@@ -226,7 +233,7 @@ export function build(K, { scene }) {
   });
 
   M.flush(scene);
-  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 },
+  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, temblorAltura: altura.temblor, rescueTiers: { balcony: 0.25, high: 0.15 }, // el 60 % restante, a pie de calle bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 },
     // el coche futurista y la moto (con ruedas independientes) esperan junto al inicio, mirando a la ciudad (vehicles.js)
     vehicles: [{ type: 'cyber', x: 9, z: 50, ry: Math.PI }, { type: 'moto', x: -8, z: 50, ry: Math.PI }] } });
 }

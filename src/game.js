@@ -304,7 +304,7 @@ export class Game {
         this.scene.add(v.root);
         v.root.position.set(slot.x, slot.y + 0.02, slot.z);
         v.baseY = slot.y + 0.02;
-        v.root.rotation.y = Math.random() * TAU;
+        v.root.rotation.y = slot.face ?? Math.random() * TAU; // en un balcón, mirando a la calle
       }
       v.wpos = new THREE.Vector3();
       this.victims.push(v);
@@ -1036,7 +1036,7 @@ export class Game {
       if (v.state !== 'waiting' || v.hidden) continue;
       const d = Math.hypot(v.wpos.x - player.pos.x, v.wpos.z - player.pos.z);
       const dy = Math.abs(v.wpos.y + v.height * 0.5 - (player.pos.y + player.H * 0.5));
-      if (d < bd && dy < 2.6) {
+      if (d < bd && dy < (v.slot.tier ? 1.4 : 2.6)) { // en altura hay que subir hasta su nivel
         bd = d;
         best = v;
       }

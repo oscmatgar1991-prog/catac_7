@@ -186,14 +186,20 @@ export function generateRescues(world, params) {
         if (!reach.nearReachable(x, z, 16)) continue;
       } else if (c.needsTool === 'shield') {
         if (!reach.nearReachable(x, z, 14)) continue;
-      } else if (!reach.isReachable(x, y, z)) continue;
+      } else if (!c.tier && !reach.isReachable(x, y, z)) continue; // los de altura se suben trepando (rescate_altura.js)
     }
     valid.push({ ...c, vx: x, vz: z, vy: y });
   }
 
+  // RESCATE VERTICAL (solo mundos con rescueTiers): los sitios en altura van aparte del reparto de calle
+  const tiers = world.sc.rescueTiers || null;
+  const enAltura = { high: [], balcony: [] };
+  for (const c of valid) if (c.tier) enAltura[c.tier].push(c);
+
   // agrupar por zona
   const zones = new Map();
   for (const c of valid) {
+    if (c.tier) continue;
     if (!zones.has(c.zone)) zones.set(c.zone, []);
     zones.get(c.zone).push(c);
   }
@@ -223,8 +229,20 @@ export function generateRescues(world, params) {
     }
     return null;
   };
+  // cupos de altura sobre el total de PERSONAS (un sitio por edificio). Los mayores se quedan a pie de calle
+  const resto = kinds.slice();
+  if (tiers) {
+    for (const tier of ['high', 'balcony']) {
+      const libres = shuffle(enAltura[tier].slice(), rng);
+      for (let n = Math.round((count - nAnimals) * tiers[tier]); n > 0 && libres.length; n--) {
+        const i = resto.findIndex((k) => !ANY_ANIMALS.includes(k) && k !== 'anciano' && k !== 'abuela');
+        if (i < 0) break;
+        chosen.push({ ...libres.pop(), kind: resto.splice(i, 1)[0] });
+      }
+    }
+  }
   let zi = 0;
-  for (const kind of kinds) {
+  for (const kind of resto) {
     let got = null;
     for (let attempt = 0; attempt < 6 && !got; attempt++) {
       for (let k = 0; k < zoneNames.length && !got; k++) {
@@ -260,11 +278,12 @@ export function generateRescues(world, params) {
   const trapped = new Set();
   if (world.sc.allowObstacles !== false) {
     // si el mundo tiene pocos rescates en suelo (p. ej. azoteas y balcones), se cambian algunos por sitios de suelo libres
-    const wantN = Math.round(chosen.length * 0.65);
+    const calle = chosen.filter((c) => !c.tier).length; // los de altura no cuentan para los escombros
+    const wantN = Math.round(calle * 0.65);
     let haveN = chosen.filter((c) => isGround(c) && !c.needsTool).length;
     if (haveN < wantN) {
       const spare = shuffle([...zones.values()].flat().filter((c) => isGround(c) && !c.needsTool), rng);
-      for (const old of shuffle(chosen.filter((c) => !isGround(c) && !c.needsTool && !c.body), rng)) {
+      for (const old of shuffle(chosen.filter((c) => !isGround(c) && !c.needsTool && !c.body && !c.tier), rng)) {
         if (haveN >= wantN) break;
         const si = spare.findIndex((c) => !chosen.some((p) => p !== old && Math.hypot(p.vx - c.vx, p.vz - c.vz) < 6));
         if (si < 0) break;
@@ -274,7 +293,7 @@ export function generateRescues(world, params) {
     }
     const elig = chosen.filter((c) => isGround(c) && !c.needsTool);
     for (let i = elig.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [elig[i], elig[j]] = [elig[j], elig[i]]; }
-    const want = Math.round(chosen.length * 0.65);
+    const want = Math.round(calle * 0.65);
     for (const c of elig.slice(0, want)) trapped.add(c);
   }
   for (const c of chosen) {
@@ -288,6 +307,7 @@ export function generateRescues(world, params) {
   const slots = chosen.map((c) => ({
     kind: c.kind, zone: c.zone, type: c.type,
     x: c.vx, y: c.vy, z: c.vz, body: c.body || null, ly: c.ly, requires: c.requires || null,
+    tier: c.tier || null, face: c.face,
     obstacleKind: null, hidden: false, thirsty: false,
   }));
   for (const [c, tool] of twists) {

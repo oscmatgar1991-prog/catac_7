@@ -436,6 +436,7 @@ class QuakeHazard {
       }
     }
     this.shake = damp(this.shake, intensity, 6, dt);
+    ctx.world.sc.temblorAltura?.(intensity > 0.05 ? intensity : 0, t); // barandillas de los balcones de rescate
     if (intensity > 0.05) {
       chase.shake(0.32 * intensity);
       if (Math.random() < dt * 4) audio.noiseBurst(0.5, 120, 0.25, 'lowpass');
