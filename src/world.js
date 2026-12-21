@@ -25,6 +25,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   flushOverrides();
   let nuevosOk = placeNuevos3D(K, sc, scenario, scene); // modelos 3D nuevos de cada mundo
   let decorOk = placeFantasyDecor(K, sc, scenario, scene); // cristales mágicos y torre de fantasía con los colores de cada mundo
+  if (sc.despues) sc.despues(); // ajustes de colisión que deben esperar a que todo esté repartido (puentes de Terremoto)
   const look = cartoonLook(sc.look, scenario); // paleta viva común a todos los escenarios (toon.js)
   sc.look = look;
   const wcfg = sc.water || { mode: 'none' };

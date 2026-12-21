@@ -1,7 +1,7 @@
-import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
+import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, clamp, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { M4, unitBox } from '../kit.js';
 import { TIERRA_N, TIERRA_SIZE, TIERRA_B64 } from './tierra_relieve.js';
-import { modelBatch, withModelHouses, modelHouse, modelBridge } from './modelos3d.js';
+import { modelBatch, withModelHouses, modelHouse, modelBridge, SILLARES } from './modelos3d.js';
 import { rescateVertical } from './rescate_altura.js';
 
 export const seed = 3303;
@@ -142,19 +142,59 @@ export function build(K, { scene }) {
       K.box(x - 3.6, -3.2, zc - 1, 2.6, 1.6, 3, 0x9a8a78, { tag: 'rubble' });
     }
   };
-  // PUENTE ROCA (carpeta MUNDOS): los dos puentes contiguos (oeste y centro) son el mismo modelo, con una sola geometría
+  // Los árboles, edificios y piezas sueltas se reparten al azar esquivando los sólidos. Para que ninguno cambie de sitio,
+  // mientras se reparten queda reservada la huella de los puentes anteriores del este, y al terminar se ponen las colisiones
+  // de piedra (despues lo ejecuta world.js).
+  const reservas = [], piedra = [];
+  const reservar = (x, zc, roto, nuevas) => {
+    const dy = Math.max(terrainH(x, zc + 11), terrainH(x, zc - 11)) + 0.15;
+    for (const [a, b] of roto ? [[zc + 11, zc + 1.5], [zc - 4.5, zc - 11]] : [[zc + 11, zc - 11]]) {
+      const m = (a + b) / 2, l = Math.abs(a - b);
+      reservas.push(K.solid(x - 3.25, x + 3.25, dy - 0.82, dy, m - l / 2, m + l / 2, 'bridge'));
+      for (const s of [-1, 1]) reservas.push(K.solid(x + s * 3.13 - 0.125, x + s * 3.13 + 0.125, dy - 0.5, dy + 1, m - l / 2, m + l / 2, 'rail'));
+      if (!roto) for (let i = 0; i <= 2; i++) { const z = m - l / 2 + (l * i) / 2; reservas.push(K.solid(x - 0.6, x + 0.6, -4.5, dy - 0.3, z - 0.6, z + 0.6, 'static')); }
+    }
+    if (roto) reservas.push(K.solid(x - 4.9, x - 2.3, -3.7, -1.6, zc - 2.5, zc + 0.5, 'rubble'));
+    piedra.push(...nuevas);
+  };
+  const despues = () => {
+    for (let i = K.solids.length - 1; i >= 0; i--) if (reservas.includes(K.solids[i])) K.solids.splice(i, 1);
+    K.solids.push(...piedra);
+  };
+  // PUENTE ROCA (carpeta MUNDOS): TODOS los puentes del mundo son este mismo modelo de piedra (misma longitud y altura)
+  const PIEDRA = { file: 'puente_roca', piece: '*@a', name: 'puentes', sy: 0.46, baseY: -0.25, stairs: 0xa89a86, macizo: true, sillares: true };
   {
     const MP = modelBatch();
     for (const x of [-20, 0]) {
       const zc = canalC(x);
-      if (modelBridge(K, MP, { file: 'puente_roca', piece: '*@a', x0: x, z0: zc + 8.5, x1: x, z1: zc - 8.5, name: 'puentes', sy: 0.46, baseY: -0.25, stairs: 0xa89a86 })) {
+      if (modelBridge(K, MP, { ...PIEDRA, x0: x, z0: zc + 8.5, x1: x, z1: zc - 8.5 })) {
         K.cand('bridge', x, Math.max(terrainH(x, zc + 11), terrainH(x, zc - 11)) + 0.3, zc, { zone: 'puente de roca', over: true });
       } else bridgeAt(x, false);
     }
+    // los dos puentes del este, con el mismo modelo de piedra (el de x = 36 sigue roto, con el mismo tramo caído)
+    for (const [x, roto] of [[36, true], [70, false]]) {
+      const zc = canalC(x), hueco = roto ? [-0.75, 3.75] : null;
+      const n0 = K.solids.length;
+      const p = modelBridge(K, MP, { ...PIEDRA, x0: x, z0: zc + 8.5, x1: x, z1: zc - 8.5, hueco, scene, cands: false });
+      if (!p) { bridgeAt(x, roto); continue; }
+      reservar(x, zc, roto, K.solids.splice(n0));
+      // mismos puntos de rescate de antes (y la misma tirada de azar: el resto del mapa no cambia), ahora sobre la piedra
+      const tramos = roto ? [[zc + 11, zc + 1.5], [zc - 4.5, zc - 11]] : [[zc + 11, zc - 11]];
+      for (const [a, b] of tramos) for (let k = -2; k <= 2; k += 2) {
+        const cx = x + K.rng.range(-1.5, 1.5), cz = clamp((a + b) / 2 + k * (Math.abs(a - b) / 6), zc - 8.2, zc + 8.2); // sobre el tablero
+        K.cand('bridge', cx, p.altura(zc - cz) + 0.02, cz, { zone: roto ? 'puente roto' : 'puentes' });
+      }
+      if (roto) { // bordes partidos: sillares sueltos que cierran el corte, y bloques caídos en la grieta (solo visuales)
+        for (const [borde, hacia] of [[zc + 0.75, 1], [zc - 3.75, -1]]) for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
+          const t = zc - borde, alto = p.altura(t + (hacia > 0 ? -0.4 : 0.4));
+          const n = (i * 5 + j * 3) % 7;
+          K.box(x - 1.44 + i * 0.72, alto - 1.35 + j * 0.42, borde + hacia * (0.3 + n * 0.04), 0.66, 0.38 + (j === 2 ? -0.04 : 0), 0.5 + n * 0.05, SILLARES[(i + j * 2) % SILLARES.length], { solid: false });
+        }
+        for (let i = 0; i < 7; i++) K.box(x - 2 + (i * 1.7) % 4, terrainH(x, zc - 1) - 0.1, zc - 3.4 + (i * 2.3) % 4.2, 0.7 + (i % 3) * 0.25, 0.4 + (i % 2) * 0.3, 0.8, SILLARES[i % SILLARES.length], { solid: false, ry: i * 0.9 });
+      }
+    }
     MP.flush(scene);
   }
-  bridgeAt(36, true);
-  bridgeAt(70, false);
   for (let i = 0; i < 10; i++) {
     const x = rr(-24, 88);
     K.cand('street', x, terrainH(x, canalC(x)), canalC(x) + rr(-1.2, 1.2), { zone: 'grieta del terremoto', type: 'ground' });
@@ -235,7 +275,7 @@ export function build(K, { scene }) {
   });
 
   M.flush(scene);
-  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, temblorAltura: altura.temblor, rescueTiers: { balcony: 0.25, high: 0.15 }, // (el 60 % restante, a pie de calle)
+  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { despues, rubbleSites, canalC, temblorAltura: altura.temblor, rescueTiers: { balcony: 0.25, high: 0.15 }, // (el 60 % restante, a pie de calle)
     bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 },
     // el coche futurista y la moto (con ruedas independientes) esperan junto al inicio, mirando a la ciudad (vehicles.js)
     vehicles: [{ type: 'cyber', x: 9, z: 50, ry: Math.PI }, { type: 'moto', x: -8, z: 50, ry: Math.PI }] } });

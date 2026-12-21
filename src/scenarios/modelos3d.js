@@ -179,7 +179,10 @@ export function halfSize(file, piece, h, ry = 0) { const i = pieceInfo(file, pie
    (x0, z0) a (x1, z1). El tablero transitable sigue el ARCO REAL del modelo: se mide la altura del tablero en la franja
    central de la pieza (por vértices) y se colocan losas de colisión a esa altura, más las barandillas a los lados.
    Devuelve { h, y, deck(t) } o null si el modelo no está cargado. */
-export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extra = 1.06, name = 'puente', bins = 40, sink = 0, sy = 1, baseY = null, stairs = null, endY: endYFijo = null }) {
+export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extra = 1.06, name = 'puente', bins = 40, sink = 0, sy = 1, baseY = null, stairs = null, endY: endYFijo = null,
+  macizo = false, sillares = false, hueco = null, scene = null, cands = true }) {
+  // macizo: la colisión baja hasta la cara inferior visible (arcos y pilares); sillares: escalones de bloques de piedra;
+  // hueco [t0, t1] (metros desde el centro, hacia x1): tramo derrumbado, ni se dibuja ni colisiona (necesita scene)
   const info = pieceInfo(file, piece);
   if (!info) return null;
   const len = Math.hypot(x1 - x0, z1 - z0) * extra, h = len / info.w;
@@ -189,6 +192,7 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
   const prof = new Array(bins).fill(-1), v = new THREE.Vector3(), root = info.proto;
   root.updateMatrixWorld(true);
   const xa = info.cx - info.w / 2, band = info.d * 0.16;
+  const bajo = new Array(bins).fill(1e9); // cara inferior (arcos y pilares)
   root.traverse((o) => {
     if (!o.isMesh) return;
     const P = o.geometry.attributes.position;
@@ -197,6 +201,7 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
       if (Math.abs(v.z - info.cz) > band) continue;
       const b = Math.min(bins - 1, Math.max(0, Math.floor(((v.x - xa) / info.w) * bins)));
       if (v.y > prof[b]) prof[b] = v.y;
+      if (v.y < bajo[b]) bajo[b] = v.y;
     }
   });
   for (let b = 0; b < bins; b++) if (prof[b] < 0) { let l = b, r = b; while (l > 0 && prof[l] < 0) l--; while (r < bins - 1 && prof[r] < 0) r++; prof[b] = Math.max(prof[l], prof[r], 0); }
@@ -206,20 +211,23 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
   const y = baseY ?? (endY - ((prof[0] + prof[bins - 1]) / 2) * h * sy - sink);
   const hy = h * sy;                                     // sy < 1: puente más bajo (arcos a la vista sin enterrarlo)
   const co = centerOf(info, h, ry);
-  M.add(file, piece, { x: cx - co.ox, y, z: cz - co.oz, h, ry, sy });
+  if (!hueco) M.add(file, piece, { x: cx - co.ox, y, z: cz - co.oz, h, ry, sy });
+  else tramosRotos(scene, info, new THREE.Matrix4().compose(new THREE.Vector3(cx - co.ox, y, cz - co.oz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(h, hy, h)), [info.cx + hueco[0] / h, info.cx + hueco[1] / h]);
   // losas del tablero y barandillas
   const W = info.d * h, half = W * 0.36, seg = len / bins;
   for (let b = 0; b < bins; b++) {
     const t = -len / 2 + (b + 0.5) * seg, px = cx + ux * t, pz = cz + uz * t, top = y + prof[b] * hy;
     const ex = Math.abs(ux) * seg / 2 + Math.abs(uz) * half, ez = Math.abs(uz) * seg / 2 + Math.abs(ux) * half;
-    K.solid(px - ex, px + ex, top - 0.6, top, pz - ez, pz + ez, 'bridge');
+    if (hueco && t > hueco[0] && t < hueco[1]) continue;
+    const base = macizo && bajo[b] < 1e8 ? Math.min(top - 0.6, y + bajo[b] * hy) : top - 0.6;
+    K.solid(px - ex, px + ex, base, top, pz - ez, pz + ez, 'bridge');
     for (const s of [-1, 1]) {
       const rx = px - uz * s * (half + 0.15), rz = pz + ux * s * (half + 0.15);
       const rex = Math.abs(ux) * seg / 2 + Math.abs(uz) * 0.15, rez = Math.abs(uz) * seg / 2 + Math.abs(ux) * 0.15;
       if (b > 1 && b < bins - 2) K.solid(rx - rex, rx + rex, top, top + 1.0, rz - rez, rz + rez, 'rail');
     }
   }
-  for (const k of [0.3, 0.5, 0.7]) { const b = Math.floor(k * bins), t = -len / 2 + (b + 0.5) * seg; K.cand('bridge', cx + ux * t, y + prof[b] * hy + 0.02, cz + uz * t, { zone: name }); }
+  if (cands) for (const k of [0.3, 0.5, 0.7]) { const b = Math.floor(k * bins), t = -len / 2 + (b + 0.5) * seg; K.cand('bridge', cx + ux * t, y + prof[b] * hy + 0.02, cz + uz * t, { zone: name }); }
   // escalones de piedra en cada extremo, del tablero hasta el suelo (cuando el puente queda más alto que la orilla)
   if (stairs) for (const [b, dir] of [[0, -1], [bins - 1, 1]]) {
     const top = y + prof[b] * hy;
@@ -228,10 +236,45 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
       const g = terrainH(px, pz), sy1 = top - (k - 0.5) * 0.38;
       if (sy1 <= g + 0.05) break;
       const w = half * 2.1, ex = Math.abs(ux) * 0.65 + Math.abs(uz) * w, ez = Math.abs(uz) * 0.65 + Math.abs(ux) * w;
-      K.box(px, g - 0.4, pz, ex, sy1 - g + 0.4, ez, stairs, { tag: 'step' });
+      if (!sillares) { K.box(px, g - 0.4, pz, ex, sy1 - g + 0.4, ez, stairs, { tag: 'step' }); continue; }
+      K.solid(px - ex / 2, px + ex / 2, g - 0.9, sy1, pz - ez / 2, pz + ez / 2, 'step'); // el mismo volumen que se ve
+      // bloques de piedra irregulares: distinto ancho y tono en cada hilada, con junta
+      const anchos = k % 2 ? [0.22, 0.31, 0.19, 0.28] : [0.3, 0.2, 0.29, 0.21];
+      let u = -w / 2;
+      anchos.forEach((f, i) => {
+        const a = f * w, m = u + a / 2; u += a;
+        const bx = px - uz * m, bz = pz + ux * m, tono = SILLARES[(k * 3 + i) % SILLARES.length];
+        K.box(bx, g - 0.4, bz, Math.abs(ux) * 0.65 + Math.abs(uz) * (a - 0.05), sy1 - g + 0.26, Math.abs(uz) * 0.65 + Math.abs(ux) * (a - 0.05), SILLARES[(k + i * 2 + 1) % SILLARES.length], { solid: false });
+        K.box(bx, sy1 - 0.14, bz, Math.abs(ux) * 0.7 + Math.abs(uz) * (a - 0.07), 0.14, Math.abs(uz) * 0.7 + Math.abs(ux) * (a - 0.07), tono, { solid: false }); // losa de la huella
+      });
     }
   }
-  return { h, y, len, top: y + Math.max(...prof) * hy };
+  return { h, y, len, top: y + Math.max(...prof) * hy, altura: (t) => y + prof[Math.min(bins - 1, Math.max(0, Math.floor((t + len / 2) / seg)))] * hy };
+}
+
+// tonos beige, arena y gris cálido del puente de piedra
+export const SILLARES = [0xa8957a, 0x9f8d74, 0xae9a7d, 0x978873, 0xa39076];
+
+// PUENTE ROTO: el mismo modelo sin los triángulos del tramo caído (x del modelo entre corte[0] y corte[1])
+function tramosRotos(scene, info, M4x, corte) {
+  const v = new THREE.Vector3();
+  info.proto.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry, P = g.attributes.position, idx = g.index, n = idx ? idx.count : P.count, out = [];
+    for (let i = 0; i < n; i += 3) {
+      const tri = [0, 1, 2].map((j) => (idx ? idx.getX(i + j) : i + j));
+      let x = 0; for (const k of tri) x += v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld).x / 3;
+      if (x < corte[0] || x > corte[1]) out.push(...tri);
+    }
+    const geo = new THREE.BufferGeometry();
+    for (const [nombre, a] of Object.entries(g.attributes)) geo.setAttribute(nombre, a);
+    geo.setIndex(out);
+    const mat = o.material.clone(); mat.side = THREE.DoubleSide;
+    const m = new THREE.Mesh(geo, mat);
+    m.matrixAutoUpdate = false; m.matrix.copy(M4x).multiply(o.matrixWorld);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+  });
 }
 
 // ¿Cabe una planta de radio r en (x, z)? Sin sólidos, puntos de rescate, sitios de obstáculos ni carteles encima.
