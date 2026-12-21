@@ -2,6 +2,7 @@
 // Desde fuera no se ve nada del santuario; se cruza el agua andando. El huevo y la cueva no se mueven.
 import * as THREE from 'three';
 import { brillo } from './interiores.js';
+import { terrainH } from './terrain.js';
 
 const ZC = 24, BOCA = 4.3, ALTO_BOCA = 4.2, FX = -86.9, DENTRO = -88.4;
 const ruido = (a, b) => Math.sin(a * 1.3 + b * 0.6) * 0.5 + Math.sin(a * 0.7 - b * 1.9) * 0.3 + Math.sin(a * 3.3 + b * 2.9) * 0.2;
@@ -47,7 +48,38 @@ export function cascada(K, scene, { floor, waterY }) {
     }
     malla(P, C);
   };
-  rejilla(12.5, 35.5, 16, frente, false);
+  // ROCA DE FUERA: la misma roca de las montañas del mapa. Malla de sombreado suave que usa EL MATERIAL DEL TERRENO
+  // (campfire_rt.js se lo pone al arrancar) con su mismo tinte por altura; cada vértice toma la textura del acantilado de
+  // al lado a su misma altura. La vegetación es un verdín pintado sobre la propia roca, como en las laderas.
+  const tinteTerreno = THREE.MathUtils.smoothstep;
+  const uvAcantilado = (y, z) => {
+    const zs = z < ZC ? 15 : 33;
+    let x = -84; while (x > -104 && terrainH(x, zs) < y) x -= 0.25;
+    return [(x + 128 + 0.6 * ruido(z * 0.9, y * 0.7)) / 256, (128 - (zs + (z - ZC) * 0.12)) / 256];
+  };
+  const ladera = (z0, z1, y0, y1, fx, abierto) => {
+    const nz = Math.ceil((z1 - z0) / 0.5), ny = Math.ceil((y1 - y0) / 0.5), P = [], C = [], U = [], I = [];
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nz; i++) {
+      const z = z0 + ((z1 - z0) * i) / nz, y = y0 + ((y1 - y0) * j) / ny, x = fx(z, y);
+      P.push(x, y, z); U.push(...uvAcantilado(y, z));
+      const k = tinteTerreno(y, 5, 15) * 0.7;
+      const verde = THREE.MathUtils.clamp((ruido(z * 0.55 + 4, y * 1.05) + 0.45 * ruido(z * 1.8, y * 2.2) - 0.2) * 2.2 + (y < 1.6 ? 0.6 : 0), 0, 1);
+      C.push((1 - 0.34 * k) * (1 - 0.5 * verde), (1 - 0.38 * k) * (1 - 0.1 * verde), (1 - 0.44 * k) * (1 - 0.62 * verde));
+    }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nz; i++) {
+      const a = j * (nz + 1) + i, b = a + 1, c = a + nz + 1, d = c + 1;
+      const zc = z0 + ((z1 - z0) * (i + 0.5)) / nz, yc = y0 + ((y1 - y0) * (j + 0.5)) / ny;
+      if (abierto && Math.abs(zc - ZC) < medio(yc)) continue;
+      I.push(a, c, b, b, c, d);
+    }
+    const g = new THREE.BufferGeometry(); g.setIndex(I);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, roca); m.receiveShadow = true; m.castShadow = true; m.userData.terreno = true; G.add(m);
+  };
+  ladera(12.5, 35.5, -0.6, 16, frente, true);
+  // labio de roca sobre el que salta el agua (antes una viga lisa)
+  ladera(18.2, 29.8, 14.1, 15.7, (z, y) => FX + 0.3 + 0.95 * Math.sin(THREE.MathUtils.clamp((y - 14.1) / 1.6, 0, 1) * Math.PI) + 0.18 * ruido(z * 2.2, y * 3), false);
   rejilla(18, 30, 6.2, (z, y) => DENTRO - 0.2 * Math.abs(ruido(z * 2, y * 2)), true);
   // bóveda de la boca: une las dos caras, con bordes irregulares
   {
@@ -68,19 +100,6 @@ export function cascada(K, scene, { floor, waterY }) {
     K.solid(FX, FX + 1.2, -1, 6.2, Math.min(ZC + s * 4.4, ZC + s * 7), Math.max(ZC + s * 4.4, ZC + s * 7), 'static');
   }
   K.solid(DENTRO, FX, floor + ALTO_BOCA, 6.2, ZC - 2.6, ZC + 2.6, 'static');
-
-  // PARAPETO de roca dentro: se rodea para llegar al huevo (nada se ve de frente desde la boca)
-  const bloque = (x, y, z, sx, sy, sz, semilla) => {
-    const g = new THREE.IcosahedronGeometry(1, 2).toNonIndexed(), p = g.attributes.position, C = [];
-    for (let i = 0; i < p.count; i++) {
-      const k = 1 + 0.22 * ruido(p.getX(i) * 3 + semilla, p.getY(i) * 3 + p.getZ(i) * 2);
-      p.setXYZ(i, x + p.getX(i) * k * sx, y + p.getY(i) * k * sy, z + p.getZ(i) * k * sz);
-    }
-    for (let i = 0; i < p.count; i += 3) { const c = tinte(p.getY(i), p.getZ(i), semilla, true); C.push(...c, ...c, ...c); }
-    malla(p.array, C).castShadow = true;
-  };
-  for (const [z, alto, sz, s] of [[22.9, 1.45, 1.1, 1], [24.2, 1.9, 1.15, 5], [25.3, 1.3, 0.9, 9]]) bloque(-90.65, floor + alto * 0.45, z, 0.6, alto * 0.65, sz, s);
-  K.solid(-91.1, -90.2, floor - 1, floor + 2.4, 22.2, 25.9, 'tree').noMantle = true; // no se trepa: se rodea
 
   // CORTINA DE AGUA: opaca por fuera (no deja ver nada), casi transparente vista desde dentro
   const U = { uT: { value: 0 } };
@@ -122,20 +141,11 @@ export function cascada(K, scene, { floor, waterY }) {
     s.onBeforeRender = () => { const t = performance.now() / 1000; s.material.opacity = 0.32 + 0.16 * Math.sin(t * 3 + k); s.scale.setScalar(1.35 + 0.35 * Math.sin(t * 2.3 + k * 2)); };
     G.add(s);
   }
-  // HELECHOS y matas en los flancos y la cornisa (sin piedras sueltas)
+  // MATAS redondas como las del resto del mapa, medio hundidas en la roca
   {
-    const P = [], C = [];
-    let n = 7; const az = () => (n = (n * 16807) % 2147483647) / 2147483647;
-    const mata = (z, y, r) => {
-      const x = frente(z, y) + 0.05;
-      for (let k = 0; k < 11; k++) {
-        const a = (k / 11) * 6.283 + az(), l = r * (0.7 + az() * 0.6);
-        const punta = [x + 0.25 + 0.35 * az() * r, y + Math.sin(a) * l * 0.55 - 0.2 * l, z + Math.cos(a) * l];
-        col.setHSL(0.27 + az() * 0.05, 0.45, 0.25 + az() * 0.14);
-        for (const p of [[x, y - 0.09, z], punta, [x, y + 0.09, z + 0.08]]) { P.push(...p); C.push(col.r, col.g, col.b); }
-      }
-    };
-    for (const [z, y, r] of [[18.3, 0.7, 0.9], [17.2, 3.4, 0.7], [18.8, 7.5, 0.8], [15.8, 10.5, 0.9], [29.9, 0.7, 0.9], [31.2, 3, 0.75], [29.3, 6.4, 0.7], [32, 9.6, 0.9], [19.6, 13.6, 0.7], [28.6, 14.2, 0.8]]) mata(z, y, r);
-    malla(P, C);
+    const base = new THREE.IcosahedronGeometry(1, 1), mat = new THREE.MeshStandardMaterial({ color: 0x6f9326, roughness: 0.95, flatShading: true });
+    for (const [z, y, r] of [[17.4, 0.5, 0.95], [18.5, 0.3, 0.6], [30.3, 0.5, 0.9], [31.4, 0.35, 0.65], [15.6, 6.8, 0.75], [32.6, 8.6, 0.85], [17.8, 12.6, 0.65], [30.6, 13.2, 0.6]]) {
+      const m = new THREE.Mesh(base, mat); m.position.set(frente(z, y) - r * 0.25, y, z); m.scale.set(r * 0.8, r * 0.62, r); m.castShadow = true; m.receiveShadow = true; G.add(m);
+    }
   }
 }

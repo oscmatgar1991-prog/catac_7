@@ -175,7 +175,7 @@ export function build(K, { scene }) {
   K.box((CAVE.x0 + CAVE.x1) / 2, -1, CAVE.z1 + 1, CAVE.x1 - CAVE.x0 + 2, 16.2, 2, rock, { tag: 'cave' });
   K.box(CAVE.x0 - 1, -1, (CAVE.z0 + CAVE.z1) / 2, 2, 16.2, CAVE.z1 - CAVE.z0 + 4, rock, { tag: 'cave' });
   K.box((CAVE.x0 + CAVE.x1) / 2, CAVE.ceil, (CAVE.z0 + CAVE.z1) / 2, CAVE.x1 - CAVE.x0, 15.2 - CAVE.ceil, CAVE.z1 - CAVE.z0, rockD, { tag: 'cave' });
-  K.box(-87, 14.3, 24, 2.2, 0.9, 11, rock, { solid: false }); // labio de roca de la cascada
+  // (el labio de la cascada es ahora parte de la ladera de roca: cascada.js)
   for (let i = 0; i < 9; i++) K.ico(rr(CAVE.x0, CAVE.x1), 15.2, rr(CAVE.z0 - 2, CAVE.z1 + 2), rr(1, 2.2), rr(0.5, 1.2), rr(1, 2.2), rock);
   // (los cristales y setas antiguos dieron paso al santuario; se hacen los mismos sorteos para no mover el resto del mapa)
   for (let i = 0; i < 12; i++) { rr(CAVE.x0 + 1, CAVE.x1 - 2); if (rng.chance(0.5)) rr(0.3, 1.2); else rr(0.3, 1.2); rr(0.2, 1.4); rr(0.6, 1.1); rng.chance(0.5); rr(0, 3); }
@@ -185,7 +185,8 @@ export function build(K, { scene }) {
   K.box(CAVE.x0 + 1.8, CAVE.floor, 24, 1.6, 0.6, 1.6, 0x9a8e82, { tag: 'altar' });
   coll.push({ x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24, kind: 'medal', secret: 'cascada' });
   for (const [x, z] of [[-91, 21], [-94, 27], [-97, 21]]) pine(x, CAVE.floor, z);
-  K.cand('clearing', -92, CAVE.floor, 25, { zone: 'cueva de la cascada', type: 'ground' });
+  // la cueva es solo para el huevo: la persona/animal que estaba dentro espera ahora en el claro de fuera, junto a la poza
+  K.cand('clearing', -70, G(-70, 39), 39, { zone: 'claro de la cascada', type: 'ground' });
   // piedras en la poza que llevan detrás del agua
   for (const [x, z] of [[-77.5, 29.5], [-80.5, 30.2], [-83.6, 29.4]]) K.cyl(x, -3, z, 0.85, 3.25, 0x8a8680, { solid: true, tag: 'stone' });
 
@@ -664,7 +665,7 @@ export function build(K, { scene }) {
       ] }),
       fireSeedPool: burnCenters.concat([[84, 72], [96, 70], [40, -50], [-40, 20]]),
       roadPts: ROAD,
-      noSpawn: (x, z) => Math.hypot(x - SEQ.x, z - SEQ.z) < 4,
+      noSpawn: (x, z) => Math.hypot(x - SEQ.x, z - SEQ.z) < 4 || (x > CAVE.x0 - 1 && x < CAVE.x1 + 1 && z > CAVE.z0 && z < CAVE.z1),
       // dentro del santuario la cámara se queda de este lado de la cascada
       camCaja(t, d) {
         if (t.x < CAVE.x0 || t.x > CAVE.x1 + 0.6 || t.z < CAVE.z0 || t.z > CAVE.z1 || t.y > CAVE.ceil) return;

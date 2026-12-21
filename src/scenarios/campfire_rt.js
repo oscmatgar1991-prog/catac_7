@@ -327,6 +327,9 @@ export class CampFireRuntime {
   buildWater() {
     const wf = this.cfg.waterfall, st = this.cfg.stream;
     if (!wf || !st) return; // escenarios sin cascada (Cenizara usa solo coleccionables y secretos)
+    // la roca que rodea la cascada usa el mismo material que las montañas (el del terreno)
+    let suelo = null; this.g.scene.traverse((o) => { if (!suelo && o.isMesh && o.geometry.attributes.position.count === 257 * 257) suelo = o; });
+    if (suelo) this.g.scene.getObjectByName('cascada')?.traverse((o) => { if (o.userData.terreno) o.material = suelo.material; });
     this.fallU = { uT: { value: 0 }, uFlow: { value: -2.2 } };
     const fall = new THREE.Mesh(new THREE.PlaneGeometry(wf.z1 - wf.z0, wf.y1 - wf.y0), new THREE.ShaderMaterial({ uniforms: this.fallU, vertexShader: WATER_VS, fragmentShader: FALL_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     fall.rotation.y = Math.PI / 2;

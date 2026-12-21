@@ -78,6 +78,64 @@ export function santuario(K, scene, { x0, x1, z0, z1, floor, ceil, huevo }) {
   G.add(new THREE.Mesh(mergeGeometries(picos), new THREE.MeshStandardMaterial({ color: 0x2a2d38, roughness: 0.8, flatShading: true })));
   for (const [x, z] of [[x0 + 1, z0 + 1], [x0 + 1, z1 - 1]]) { const l = brillo(0x3fe0d0, 2.6); l.position.set(x, floor + 0.9, z); l.material.opacity = 0.4; G.add(l); }
 
+  // ALTAR ANTIGUO: dos columnas con runas a los lados del huevo y un mural dorado tallado detrás
+  {
+    const cara = (w, h, pintar, x, y, z) => {
+      const l = document.createElement('canvas'); l.width = w; l.height = h; pintar(l.getContext('2d'));
+      const t = new THREE.CanvasTexture(l); t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w / 110, h / 110), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+      m.position.set(x, y, z); m.rotation.y = Math.PI / 2; G.add(m); return m;
+    };
+    cara(440, 400, (q) => {
+      q.strokeStyle = 'rgba(240,196,96,.95)'; q.lineCap = 'round'; q.translate(220, 215);
+      for (const [r, w] of [[150, 7], [172, 3], [96, 4]]) { q.lineWidth = w; q.beginPath(); q.arc(0, 0, r, 0, 6.283); q.stroke(); }
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.283; q.lineWidth = k % 2 ? 3 : 6; q.beginPath(); q.moveTo(Math.cos(a) * 104, Math.sin(a) * 104); q.lineTo(Math.cos(a) * (k % 2 ? 132 : 148), Math.sin(a) * (k % 2 ? 132 : 148)); q.stroke(); }
+      q.lineWidth = 6; q.beginPath(); q.moveTo(0, -76); q.bezierCurveTo(70, -60, 70, 74, 0, 74); q.bezierCurveTo(-70, 74, -70, -60, 0, -76); q.stroke();
+    }, x0 + 0.62, floor + 2.9, huevo.z);
+    for (const lado of [-1, 1]) {
+      const cx = huevo.x - 0.5, cz = huevo.z + lado * 2.55;
+      for (const [r, h, y] of [[0.5, 0.3, 0.15], [0.34, 2.5, 1.55], [0.46, 0.28, 2.94]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 8), piedra); m.position.set(cx, floor + y, cz); m.castShadow = true; G.add(m); }
+      const orbe = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), gema); orbe.position.set(cx, floor + 3.4, cz); G.add(orbe);
+      const halo = brillo(0x58f0dc, 1.2); halo.position.copy(orbe.position); halo.material.opacity = 0.55; G.add(halo);
+      cara(56, 230, (q) => {
+        q.strokeStyle = 'rgba(110,240,220,.95)'; q.lineWidth = 4;
+        for (let k = 0; k < 5; k++) { const y = 24 + k * 44; q.beginPath(); q.moveTo(14, y); q.lineTo(42, y + (k % 2 ? 6 : 20)); q.lineTo(14 + (k % 3) * 8, y + 28); q.stroke(); }
+      }, cx + 0.37, floor + 1.55, cz);
+      K.solid(cx - 0.4, cx + 0.4, floor - 1, floor + 3.1, cz - 0.4, cz + 0.4, 'tree');
+    }
+  }
+  // AGUA QUIETA a lo largo de las paredes, con nenúfares luminosos
+  {
+    const agua = new THREE.MeshStandardMaterial({ color: 0x0f6f78, emissive: 0x06343a, roughness: 0.06, metalness: 0.6, transparent: true, opacity: 0.82 });
+    for (const z of [z0 + 0.65, z1 - 0.65]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(L - 3, 1.3), agua); m.rotation.x = -Math.PI / 2; m.position.set(xm - 0.4, floor + 0.045, z); G.add(m);
+      for (let i = 0; i < 7; i++) {
+        const x = x0 + 2 + az() * (L - 4.5), hoja = new THREE.Mesh(new THREE.CircleGeometry(0.14 + az() * 0.14, 9), new THREE.MeshStandardMaterial({ color: 0x2f8f5a, emissive: 0x0d3a22, roughness: 0.6 }));
+        hoja.rotation.x = -Math.PI / 2; hoja.position.set(x, floor + 0.06, z + (az() - 0.5) * 0.8); G.add(hoja);
+        if (i % 3 === 0) { const f = brillo(0xff9ae0, 0.45); f.position.set(x, floor + 0.14, hoja.position.z); G.add(f); }
+      }
+    }
+  }
+  // SETAS luminosas en racimos y raíces que cuelgan de la bóveda, pegadas a las paredes
+  {
+    const tallo = new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 0.8 });
+    const sombreros = [[0x6ae8ff, 0x1c7f96], [0xc79aff, 0x55309a], [0xffc46a, 0x8a5410]].map(([c, e]) => new THREE.MeshStandardMaterial({ color: c, emissive: e, roughness: 0.5 }));
+    const domo = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), pie = new THREE.CylinderGeometry(0.6, 1, 1, 6);
+    [[x0 + 0.9, z0 + 1.6], [x0 + 3.4, z1 - 1.5], [x0 + 6, z0 + 1.45], [x0 + 9.2, z1 - 1.5], [x0 + 10.6, z0 + 1.6], [x0 + 0.9, z1 - 1.7]].forEach(([x, z], n) => {
+      for (let i = 0; i < 4; i++) {
+        const h = 0.16 + az() * 0.42, r = 0.1 + az() * 0.16, px = x + (az() - 0.5) * 0.8, pz = z + (az() - 0.5) * 0.5;
+        const t = new THREE.Mesh(pie, tallo); t.scale.set(r * 0.35, h, r * 0.35); t.position.set(px, floor + h / 2, pz); G.add(t);
+        const s = new THREE.Mesh(domo, sombreros[n % 3]); s.scale.set(r, r * 0.7, r); s.position.set(px, floor + h, pz); G.add(s);
+      }
+    });
+    const raiz = new THREE.MeshStandardMaterial({ color: 0x3f3226, roughness: 1 });
+    for (let i = 0; i < 26; i++) {
+      const lado = i % 2 ? z0 + 0.25 + az() * 0.6 : z1 - 0.25 - az() * 0.6, x = x0 + 0.6 + az() * (L - 2), h = 0.7 + az() * 1.7;
+      const c = new THREE.CatmullRomCurve3([0, 1, 2, 3].map((k) => new THREE.Vector3(x + Math.sin(k * 2 + i) * 0.14, ceil - (k / 3) * h, lado + Math.cos(k * 2.6 + i) * 0.14)));
+      G.add(new THREE.Mesh(new THREE.TubeGeometry(c, 8, 0.028, 5), raiz));
+    }
+  }
+
   // LUZ DORADA sobre el huevo: foco cálido, haces suaves desde el techo y halo
   const luz = new THREE.PointLight(0xffc25a, 9, 10, 1.5); luz.position.set(huevo.x + 0.9, huevo.y + 1.3, huevo.z); G.add(luz);
   const halo = brillo(0xffd27a, 3.4); halo.position.set(huevo.x, huevo.y + 0.1, huevo.z); halo.material.opacity = 0.45; G.add(halo);
