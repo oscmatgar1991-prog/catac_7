@@ -83,7 +83,8 @@ function campTerrain(x, z) {
   // junto a la cascada la orilla es quebrada (no un óvalo)
   const rd = pathDist(x, z, RIVER).d + (x < -68 ? smoothstep(-68, -75, x) * (0.9 * Math.sin(x * 0.9 + z * 0.55) + 0.5 * Math.sin(z * 1.7 - x * 0.4)) : 0);
   const bank = 0.3;
-  let rh = rd < 4 ? -2.6 : rd < 7 ? lerp(-2.6, bank, smoothstep(4, 7, rd)) : bank;
+  // cauce hondo para nadar y bucear; la franja de la orilla (5,5–7 m) queda como estaba
+  let rh = rd < 2.6 ? -6.5 : rd < 5.3 ? lerp(-6.5, -2.0, smoothstep(2.6, 5.3, rd)) : rd < 7 ? lerp(-2.0, bank, smoothstep(5.3, 7, rd)) : bank;
   h = lerp(rh, h, smoothstep(11, 18, rd));
   if (rd < 11) h = rh;
   // la carretera sube a las orillas para llegar al puente
@@ -143,7 +144,8 @@ export function build(K, { scene }) {
   // piedras para cruzar saltando (al oeste del puente)
   for (let i = 0; i < 6; i++) {
     const z = 25.6 + i * 2.5, x = -24 + Math.sin(i * 1.3) * 0.8;
-    K.cyl(x, -3, z, 0.95, 3.2, 0x8a8680, { solid: true, tag: 'stone' });
+    K.cyl(x, -1.5, z, 0.95, 1.7, 0x8a8680, { solid: true, tag: 'stone' });
+    K.cyl(x, -6.8, z, 0.32, 5.4, 0x8a8680, { solid: true, tag: 'stone' }); // pie estrecho: buceando se pasa entre piedras
     if (i % 2) pine(x, 0.2, z);
   }
   // muelle del lago
@@ -192,7 +194,7 @@ export function build(K, { scene }) {
   // la cueva es solo para el huevo: la persona/animal que estaba dentro espera ahora en el claro de fuera, junto a la poza
   K.cand('clearing', -70, G(-70, 39), 39, { zone: 'claro de la cascada', type: 'ground' });
   // piedras en la poza que llevan detrás del agua
-  for (const [x, z] of [[-77.5, 29.5], [-80.5, 30.2], [-83.6, 29.4]]) K.cyl(x, -3, z, 0.85, 3.25, 0x8a8680, { solid: true, tag: 'stone' });
+  for (const [x, z] of [[-77.5, 29.5], [-80.5, 30.2], [-83.6, 29.4]]) K.cyl(x, -6.8, z, 0.85, 7.05, 0x8a8680, { solid: true, tag: 'stone' });
 
   /* ================= PUEBLO DE PARADISE ================= */
   // CLARO DE LA ESCALERA: delante y alrededor no hay árboles, piedras, arbustos ni troncos que la tapen
@@ -658,6 +660,9 @@ export function build(K, { scene }) {
     id: 'campfire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: 0, half: 112 }, windAmp: 1.2, hazard: 'fire', allowObstacles: true,
     water: { mode: 'rise', base: WATER_Y, max: WATER_Y, pow: 1, amp: 0.7, colors: { shallow: 0x46b4d0, deep: 0x15607a, mud: 0x6aa090 } },
     extra: {
+      dive: true,            // V bucea en cualquier agua profunda (player.js)
+      aguaTono: 2.2,         // el río es más hondo, pero el agua conserva el color de antes (world.js)
+      velo: true,            // velo azulado cuando la cámara está bajo el agua (main.js)
       // ENTRADA CINEMATOGRÁFICA (~10s): Camp Fire: barrido rápido sobre el río (de oeste a este) → giro diagonal sobre el bosque → llegada al domo del refugio.
       introPath: () => ({ blend: 2.2, keys: [
         { t: 0, p: [-86, 64, 38], l: [-40, 32, 0] },
@@ -672,6 +677,8 @@ export function build(K, { scene }) {
       noSpawn: (x, z) => Math.hypot(x - SEQ.x, z - SEQ.z) < 4 || (x > CAVE.x0 - 1 && x < CAVE.x1 + 1 && z > CAVE.z0 && z < CAVE.z1),
       // dentro del santuario la cámara se queda de este lado de la cascada
       camCaja(t, d) {
+        // nadando en la superficie la cámara no se hunde (por debajo el agua no se vería)
+        if (t.y > -1.3 && terrainH(d.x, d.z) < WATER_Y) d.y = Math.max(d.y, WATER_Y + 0.45);
         if (t.x < CAVE.x0 || t.x > CAVE.x1 + 0.6 || t.z < CAVE.z0 || t.z > CAVE.z1 || t.y > CAVE.ceil) return;
         const enBoca = t.x > CAVE.x1 - 4.5; // cerca de la entrada la cámara mira desde el arco, sin meterse en la roca
         d.x = Math.min(d.x, enBoca ? CAVE.x1 + 0.8 : CAVE.x1 - 0.8); d.y = Math.min(d.y, enBoca ? 3.7 : CAVE.ceil - 0.5);

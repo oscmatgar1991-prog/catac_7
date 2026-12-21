@@ -460,9 +460,8 @@ export class CampFireRuntime {
       if (Math.random() < 0.5) g.fx.spray(wf.x + 0.8, g.world.waterY + 0.2, z, 1.5 + Math.random() * 2, 2.5, (Math.random() - 0.5) * 2, 0.8);
     }
     // Agua: aviso de buceo la primera vez que se nada en la laguna
-    if (playing && !this.diveHint && g.world.sc.diveZone && g.player.swimming) {
-      const dz = g.world.sc.diveZone;
-      if (Math.hypot(p.x - dz.x, p.z - dz.z) < dz.r) { this.diveHint = true; ui.banner('find', '🤿 ¡Aquí se puede bucear!', 'Mantén ⇧ (o » en el móvil) para sumergirte · salta para subir'); }
+    if (playing && !this.diveHint && g.world.sc.dive && g.player.canDive) {
+      this.diveHint = true; ui.banner('find', '🤿 ¡Aquí se puede bucear!', 'Pulsa V (o 🤿 en el móvil) para sumergirte y otra vez para salir');
     }
     // lugares secretos
     if (playing) {

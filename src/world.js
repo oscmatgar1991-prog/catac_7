@@ -126,6 +126,8 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     water.uniforms.uMud.value.set(wcfg.colors.mud);
   }
   water.uniforms.uAmp.value = wcfg.amp ?? 1;
+  if (sc.aguaTono) water.uniforms.uTono.value = sc.aguaTono;
+  if (sc.velo) water.mat.side = THREE.DoubleSide; // buceando, la superficie también se ve desde abajo
   W.water = water;
   const rain = createRain(scene, quality === 'high' ? 4200 : mobile ? 1400 : 2200);
   if (look.precip) {

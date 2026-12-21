@@ -168,6 +168,7 @@ export class Input {
         else if (act === 'power') this.emit('power');
         else if (act === 'rescue') this.emit('rescue');
         else if (act === 'interact') this.emit('interact');
+        else if (act === 'dive') this.downPressed = true; // bucear / salir (como la V)
         else if (act === 'sprint') { this.touch.sprint = !this.touch.sprint; b.classList.toggle('on', this.touch.sprint); }
         else if (act === 'pause') this.emit('pause');
         // botones de vehículo (se mantienen pulsados)

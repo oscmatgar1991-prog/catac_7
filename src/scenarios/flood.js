@@ -401,6 +401,7 @@ export function build(K, { scene }) {
       // BUCEO: en la laguna, nadando y con ⇧ / V / » pulsado, el héroe se sumerge hasta el fondo (player.js); el huevo
       // secreto del mundo reposa en el fondo, entre los peces y las tortugas
       diveZone: { x: LAG.x, z: LAG.z, r: LAG.r + 1 },
+      dive: true, // V bucea en cualquier agua profunda (player.js)
       medals: [{ x: LAG.x + 2.5, y: terrainH(LAG.x + 2.5, LAG.z - 1.5) + 1.5, z: LAG.z - 1.5, kind: 'medal', secret: 'laguna', solid: true }],
       // la lancha amarrada junto al extremo del muelle, mirando al mar abierto
       vehicles: [{ type: 'boat', x: FARO.x - 11.5, z: FARO.z, ry: 0 }],   // amarrada de costado al islote del faro: detrás queda mar abierto para la cámara

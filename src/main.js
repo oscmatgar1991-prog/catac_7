@@ -470,10 +470,15 @@ function frame(now) {
   const ambExp = (mode === 'playing' || mode === 'paused') && game && game.vfx2 ? game.vfx2.expMul ?? 1 : 1; // tintes de las habilidades (eclipse, aurora, visión)
   renderer.toneMappingExposure = baseExposure * (1 - 0.14 * glare) * ambExp;
   if (bloomPass) bloomPass.strength = TOON.bloom.strength * (1 - 0.4 * glare) * (world && world.look.bloomMul !== undefined ? world.look.bloomMul : 1); // bloomMul: resplandor propio del escenario (nieve: menos)
+  // bajo el agua: velo azulado (solo en los mundos que lo piden)
+  const sumergido = (mode === 'playing' || mode === 'paused') && world?.sc?.velo && camera.position.y < world.waterY && terrainH(camera.position.x, camera.position.z) < world.waterY;
+  if (sumergido && !velo) { velo = document.createElement('div'); velo.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(40,120,150,.34),rgba(8,45,70,.6))'; renderer.domElement.after(velo); }
+  if (velo) velo.style.display = sumergido ? 'block' : 'none';
   if (luces) luces((mode === 'playing' || mode === 'paused' || mode === 'end') && player ? player.pos : camera.position);
   composer.render();
 }
 let lastMouseT = 0;
+let velo = null;
 let hintDismissed = false;
 
 function updateMenu(dt) {

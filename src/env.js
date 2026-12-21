@@ -87,6 +87,7 @@ export function createWater(scene, heightTex, rect, { segments = 220 } = {}) {
     uFlash: { value: 0 },
     uFlow: { value: 0 },
     uAmp: { value: 1 },
+    uTono: { value: 6 }, // profundidad máxima que oscurece el color
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -104,7 +105,7 @@ export function createWater(scene, heightTex, rect, { segments = 220 } = {}) {
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uLevel, uFogDensity, uFlash, uFlow, uAmp;
+      uniform float uTime, uLevel, uFogDensity, uFlash, uFlow, uAmp, uTono;
       uniform vec3 uSun, uFogColor, uRect, uShallow, uDeep, uMud;
       uniform sampler2D uHeight;
       varying vec3 vWorld;
@@ -140,7 +141,7 @@ export function createWater(scene, heightTex, rect, { segments = 220 } = {}) {
         vec3 sky = mix(vec3(0.13, 0.16, 0.20), vec3(0.04, 0.06, 0.09), pow(ry, 0.5));
         sky += uFlash * vec3(0.5, 0.55, 0.9);
         float fres = 0.02 + 0.6 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-        float dd = clamp(depth, 0.0, 6.0);
+        float dd = clamp(depth, 0.0, uTono);
         vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 3.5, dd));
         body = mix(body, uMud, 0.35 * (1.0 - smoothstep(0.0, 1.2, dd)) + 0.15);
         vec3 col = mix(body, sky, clamp(fres * 1.15, 0.0, 0.92));

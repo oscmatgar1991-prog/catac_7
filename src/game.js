@@ -2615,7 +2615,9 @@ export class Game {
         if (wy > terrainH(x, z) + 0.05) world.ripples.spawn(x, wy + 0.03, z, 0.5 + Math.random() * 0.5, 0.7);
       }
     }
-    const inWater = (player.wading || player.swimming || player.surfing) && wy > terrainH(p.x, p.z) + 0.05;
+    const bDive = this.diveBtn || (this.diveBtn = document.getElementById('dive-btn'));
+    if (bDive) bDive.classList.toggle('on-screen', !!player.canDive);
+    const inWater = !player.diving && (player.wading || player.swimming || player.surfing) && wy > terrainH(p.x, p.z) + 0.05;
     if (inWater && player.speedNow > 1.2) {
       a.spray += dtg;
       if (a.spray > 0.06) {

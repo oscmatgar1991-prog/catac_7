@@ -413,6 +413,8 @@ export class Player {
     this.swimming = deep && !surfing;
     this.wading = !this.swimming && !surfing && this.depth > 0.3;
     this.surfing = surfing;
+    if (!this.swimming) this.diveOn = this.diving = false;
+    this.canDive = !!(this.swimming && w.sc && w.sc.dive && (this.depth > 2.2 || this.diveOn)); // botón táctil 🤿
     if (this.swimming !== !!this._wasSwim) { this.events.push({ type: this.swimming ? 'swimIn' : 'swimOut' }); this._wasSwim = this.swimming; } // salpicadura al entrar/salir nadando
 
     // velocidad objetivo
@@ -459,6 +461,7 @@ export class Player {
       this.coyote = 0;
       this.jumpBuf = 0;
       this.events.push({ type: 'jump', water: this.swimming });
+      this.diveOn = false; // saltar también saca a flote
     }
     // planeo
     this.gliding = !frozen && this.glideT > 0 && !this.grounded && !this.swimming && inp.jump && this.vy < 3;
@@ -501,8 +504,14 @@ export class Player {
       let target = w.waterY - 1.05;
       // BUCEO (laguna de Agua): nadando dentro de la zona de buceo y con ⇧ / V / » pulsado, el héroe baja hasta el fondo;
       // al soltar, o con salto, vuelve a la superficie. Fuera de esa zona nada cambia.
+      // En Camp Fire y Tsunamia (sc.dive) la V alterna sumergirse / salir en CUALQUIER agua honda; saltar también sale.
+      // (en la laguna del huevo se mantiene además el «mantener ⇧» de siempre)
       const dz = w.sc && w.sc.diveZone;
-      this.diving = !!(dz && !frozen && (inp.down || inp.sprint) && Math.hypot(pos.x - dz.x, pos.z - dz.z) < dz.r);
+      const hondo = this.depth > 2.2;
+      if (inp.jumpPressed || this.depth < 1.8) this.diveOn = false;
+      else if (inp.downPressed && w.sc.dive && (hondo || this.diveOn)) this.diveOn = !this.diveOn;
+      const laguna = !!(dz && (inp.down || inp.sprint) && Math.hypot(pos.x - dz.x, pos.z - dz.z) < dz.r);
+      this.diving = !frozen && !!(this.diveOn || laguna);
       if (this.diving) target = Math.min(target, Math.max(surfaceY + 0.95, w.waterY - 16));
       this.vy = damp(this.vy, (target - pos.y) * 6, 9, dt);
     } else if (this.gliding) {

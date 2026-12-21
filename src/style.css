@@ -410,6 +410,8 @@ html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap
 .t-rescue { right: 44px; bottom: 128px; border-color: #67f0a5; }
 .t-interact { right: 128px; bottom: 112px; width: 54px; height: 54px; font-size: 24px; }
 .t-sprint { right: 214px; bottom: 30px; width: 52px; height: 52px; font-size: 26px; }
+#touch .t-dive { display: none; right: 214px; bottom: 98px; width: 52px; height: 52px; font-size: 24px; border-color: #2fd6ff; }
+#touch .t-dive.on-screen { display: grid; }
 .t-pause { right: 214px; top: 14px; width: 44px; height: 44px; font-size: 18px; border-width: 2px; }
 #rotate { position: absolute; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; text-align: center; background: #0b1018; font-size: 22px; }
 .rot-ico { font-size: 64px; margin-bottom: 8px; }
