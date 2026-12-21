@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
+import { Faro } from '../interiores.js';
 import { M4, unitBox, unitCyl, unitCone, unitIco, portalFront } from '../kit.js';
 import { decorTormenta } from './tormenta_decor.js';
 import { modelBatch, pieceInfo, centerOf, modelBridge, placeModel, clearSpot } from './modelos3d.js';
@@ -183,15 +184,8 @@ export function build(K, { scene }) {
   /* ---- FARO del cabo: torre a franjas, galería, linterna y haz giratorio (visible desde todo el mapa) ---- */
   const lg = terrainH(CAPE.x, CAPE.z);
   const TOWER = 26;
-  for (let i = 0; i < 6; i++) {
-    const y0 = lg + i * (TOWER / 6), r = lerp(3.0, 2.1, i / 6);
-    K.batch.add(unitCyl, 'flat', M4(CAPE.x, y0, CAPE.z, r, TOWER / 6 + 0.02, r), i % 2 ? 0xc0392b : 0xf2efe6);
-  }
-  K.batch.add(unitCyl, 'flat', M4(CAPE.x, lg + TOWER, CAPE.z, 3.0, 0.4, 3.0), 0x2a2a2e);                 // galería
-  K.batch.add(unitCyl, 'flat', M4(CAPE.x, lg + TOWER + 3.0, CAPE.z, 1.9, 0.3, 1.9), 0x2a2a2e);
-  K.batch.add(unitCone, 'flat', M4(CAPE.x, lg + TOWER + 3.3, CAPE.z, 2.1, 2.0, 2.1), 0xa8322a);
-  K.batch.add(unitCyl, 'flat', M4(CAPE.x, lg - 0.5, CAPE.z + 5.5, 4.4, 3.6, 3.2), 0xe8e2d4);              // casa del farero
-  K.batch.add(unitCone, 'flat', M4(CAPE.x, lg + 3.1, CAPE.z + 5.5, 4.8, 1.6, 3.6), 0x8a3a2a);
+  // (la torre, la galería y la casa del farero las dibuja interiores.js: así se pueden apartar al entrar)
+  const faro = new Faro(scene, { x: CAPE.x, z: CAPE.z, y: lg, torre: TOWER });
   K.solid(CAPE.x - 2.8, CAPE.x + 2.8, lg - 1, lg + TOWER + 5, CAPE.z - 2.8, CAPE.z + 2.8, 'building');
   K.solid(CAPE.x - 4, CAPE.x + 4, lg - 1, lg + 3.1, CAPE.z + 2.4, CAPE.z + 8.6, 'building');
   K.cand('ledge', CAPE.x + 2.6, lg + TOWER + 0.42, CAPE.z, { zone: 'faro', needsTool: 'rope' });
@@ -328,6 +322,7 @@ export function build(K, { scene }) {
         { t: 8.0, p: [-8, -64, 50], l: [-20, 30, 0] },
       ] }),
       noDecor: (x, z) => onRunway(x, z), noSpawn: (x, z) => onRunway(x, z, 1),
+      interior: faro, medals: [faro.medalla()], // el huevo, en la sala alta del faro
       seed, windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
       // la avioneta (AVIONETA.glb), aparcada en la explanada de la entrada con el morro hacia el interior (vehicles.js)
       vehicles: [{ type: 'plane', x: -20, z: 44, ry: Math.PI }],

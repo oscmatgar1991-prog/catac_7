@@ -347,6 +347,8 @@ export class Player {
       }
       return;
     }
+    // dentro del FARO o bajo la ESFINGE (interiores.js): se mueve con las colisiones propias del interior
+    if (this.interior) { this.interior.mover(this, dt, inp, camYaw); return; }
     // en la NORIA (scenarios/noria.js): camina DENTRO de la cabina (this.cabina, en coordenadas de la propia cabina);
     // la noria compone después la posición en el mundo, así viaja con ella como un pasajero
     if (this.noria) {

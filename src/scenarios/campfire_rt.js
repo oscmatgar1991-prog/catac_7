@@ -202,7 +202,7 @@ export class CampFireRuntime {
       const item = { ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0, egg: eggCfg && egg ? eggCfg : null };
       this.items.push(item);
       if (c.noria && egg) { root.scale.setScalar(0.72); }
-      if (c.kind === 'medal' && !c.noria) {
+      if (c.kind === 'medal' && !c.noria && !c.interior) { // faro y Esfinge ya traen su propio soporte
         const seatTop = this.throne(c);
         // el anillo va justo debajo de la medalla, centrado sobre el asiento del trono; la medalla se eleva lo justo
         // para que su borde inferior (con el vaivén) quede por encima del anillo
@@ -420,7 +420,7 @@ export class CampFireRuntime {
         const near = (p.x - it.x) ** 2 + (p.z - it.z) ** 2 < 55 * 55;
         if (near && Math.random() < dt * 3) g.fx.sparkle(it.x + (Math.random() - 0.5) * 0.7, it.root.position.y + (Math.random() - 0.3) * 0.7, it.z + (Math.random() - 0.5) * 0.7, it.egg.neon, 1);
       }
-      if (!playing || it.noria) continue; // el de la noria se coge con F dentro de su cabina
+      if (!playing || it.noria || (it.interior && !g.player.interior)) continue; // el de un interior solo se coge desde dentro
       const dx = p.x - it.x, dz = p.z - it.z, dy = p.y + 0.9 - it.y;
       if (dx * dx + dz * dz < (it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < 1.7 && !(it.kind === 'medal' && g.guard && g.guard.blocked())) this.collect(it);
     }

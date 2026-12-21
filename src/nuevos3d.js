@@ -1,5 +1,6 @@
 import { montarNoria } from './scenarios/noria.js';
 import * as THREE from 'three';
+import { Esfinge } from './interiores.js';
 import { terrainH, CFG } from './terrain.js';
 import { portalFront } from './kit.js';
 import { makeRng } from './utils.js';
@@ -296,14 +297,18 @@ const PLANS = {
   // DUST STORM: la ESFINGE emblemática del desierto
   sandstorm: {
     need: ['esfinge'],
-    run({ put, T, sc }) {
+    run({ put, T, sc, scene }) {
       const res = put('esfinge', 8, { rMin: 38, solidK: 0.82, topK: 0.9, sink: 0.2, slope: 0.4, facing: { x: T.x, z: T.z, add: 0 } });
       if (!res) return;
-      // EL HUEVO SECRETO: en el suelo, delante de la esfinge (hacia donde mira, el camino del inicio), a la vista y al alcance
+      // EL HUEVO SECRETO: en una cámara bajo la esfinge (interiores.js). La losa de entrada está delante de las patas y se
+      // abre con tres sellos repartidos a sus lados y a su espalda
       const ry = Math.atan2(T.x - res.x, T.z - res.z), fx = Math.sin(ry), fz = Math.cos(ry);
-      const ext = res.hx * Math.abs(fx) + res.hz * Math.abs(fz);
-      const ex = res.x + fx * (ext + 5.5), ez = res.z + fz * (ext + 5.5);
-      sc.medals = [{ x: ex, y: terrainH(ex, ez) + 1.5, z: ez, kind: 'medal', secret: 'esfinge', solid: true }];
+      const ext = res.hx * Math.abs(fx) + res.hz * Math.abs(fz), lado = res.hx * Math.abs(fz) + res.hz * Math.abs(fx);
+      const sello = (a, l) => ({ x: res.x + fx * a - fz * l, z: res.z + fz * a + fx * l });
+      const interior = new Esfinge(scene, { x: res.x + fx * (ext + 2.2), z: res.z + fz * (ext + 2.2), fx, fz,
+        sellos: [sello(1, lado + 6), sello(1, -(lado + 6)), sello(-(ext + 6), 0)] });
+      sc.interior = interior;
+      sc.medals = [interior.medalla()];
     },
   },
 };

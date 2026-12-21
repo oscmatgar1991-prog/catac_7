@@ -791,6 +791,7 @@ export class Game {
     spawnOrcs(this); // campamentos de orcos en algunos tableros (orcs.js)
     this.guard = null; // se crea cuando el escenario del mundo ya está montado
     if (world.sc.noria) world.sc.noria.reset(this);
+    if (world.sc.interior) world.sc.interior.reset(this);
     this.vehicles.setup(); // vehículos conducibles del mundo (se quedan donde los deja el jugador durante la partida)
     enableSeeThrough(this.world.mats); // lo que tape al héroe o a los enemigos se vuelve transparente (ver bossCamera)
     this.total = this.victims.filter((v) => !v.info.animal).length; // solo las PERSONAS cuentan para la misión y las estrellas
@@ -1048,6 +1049,7 @@ export class Game {
   noriaAviso(t) { ui.alert(t, 1600); }
   tryRescue() {
     if (this.state === 'playing' && this.world.sc.noria && this.world.sc.noria.rescatar(this)) return;
+    if (this.player.interior) return;
     const { player } = this;
     if (this.state !== 'playing' || player.rescueT > 0 || player.locked || player.scripted) return;
     const { v, d } = this.nearestRescuable();
@@ -1509,7 +1511,7 @@ export class Game {
 
   // Golpe al héroe. `dmg` en unidades de golpe (1 = golpe normal). En el combate de jefe resta vida al héroe en el campo.
   hitPlayer(dmg, fromPos) {
-    if (this.playerHitT > 0) return;
+    if (this.playerHitT > 0 || this.player.interior) return;
     if (this.player.shieldT > 0 || this.player.evadeT > 0) { this.shieldBlock(fromPos); if (this.boss && this.boss.onBlocked) this.boss.onBlocked(this.player.pos); return; } // el escudo anula el golpe (y el jefe rebota)
     if (this.team.on && this.boss) {
       if (this.team.graceT > 0 || this.bossIntroT > 0 || this.state !== 'playing') return;
@@ -1544,6 +1546,7 @@ export class Game {
   // Devuelve true si el héroe ha recibido daño.
   hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false, kind = '' } = {}) {
     if (this.state !== 'playing' || this.ended || n <= 0) return false;
+    if (this.player.interior) return false; // en el faro o bajo la Esfinge tampoco
     if (this.player.noria) return false; // dentro de la cabina no le alcanzan los peligros del suelo
     if (this.dron && this.dron.active && !dot) this.dron.recall('El héroe ha recibido daño');
     if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
@@ -1894,6 +1897,7 @@ export class Game {
   interact() {
     const { player } = this;
     if (this.dron && this.dron.cycle()) return; // dron en vuelo: E cambia de modo (cámara · térmica · foco · regresar)
+    if (this.state === 'playing' && this.world.sc.interior && !this.boss && this.world.sc.interior.interact(this)) return; // E: faro / Esfinge
     if (this.state === 'playing' && this.world.sc.noria && !this.boss && this.world.sc.noria.interact(this)) return; // E: noria
     if (this.vehicles.interact()) return; // E: subir o bajar del vehículo cercano
     if (this.state !== 'playing' || player.locked || player.scripted) return;
@@ -2118,6 +2122,7 @@ export class Game {
     if (this.state === 'playing') this.skills.update(dtg); // habilidades del héroe (mueven al héroe antes de su actualización)
     this.vehicles.update(dtg, move); // conduciendo: el vehículo usa W/A/S/D y lleva al héroe en su asiento
     player.update(dtg, move, chase.yaw);
+    if (this.world.sc.interior) this.world.sc.interior.update(dtg, this);
     if (this.world.sc.noria) this.world.sc.noria.update(dtg, this); // gira siempre; lleva al héroe y al huevo en sus cabinas
     if (this.arena.active) { this.arena.clamp(player.pos); this.arena.tick(); }
     this.aimSys.update(real); // con la mira, Halley mira hacia la retícula
@@ -2276,6 +2281,7 @@ export class Game {
       chase.update(real, p, introLocked ? null : look);
     }
     if (introLocked) this.introCamera();
+    if (this.world.sc.interior) this.world.sc.interior.camara(this, real);
     if (this.dron.controlling) this.dron.camera(this.camera); else this.dron.restoreCamera(this.camera, chase.fovBase);
     if (input.wheel) input.wheel = 0;
 
@@ -2515,6 +2521,9 @@ export class Game {
     const { player } = this;
     if (this.state !== 'playing') return ui.prompt(null);
     if (this.vehicles.driving) return ui.prompt(this.vehicles.prompt(KEY));
+    const ip = this.world.sc.interior && !this.boss && this.world.sc.interior.prompt(this, KEY);
+    if (ip) return ui.prompt(ip);
+    if (player.interior) return ui.prompt(null);
     const np = this.world.sc.noria && !this.boss && this.world.sc.noria.prompt(this, KEY);
     if (np) return ui.prompt(np);
     const pp = this.prem.prompt(KEY);
