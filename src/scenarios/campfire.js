@@ -1,6 +1,6 @@
 import { paintedCar, propModel } from '../props.js';
 import { santuario } from '../santuario.js';
-import { cascada } from '../cascada.js';
+import { cascada, fondoPoza } from '../cascada.js';
 import { decorCampfire, freeSpot, slope } from './mundos_decor.js';
 import { modelBatch, modelHouse, modelBridge, placeModel, halfSize, pieceInfo } from './modelos3d.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, gauss, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
@@ -80,7 +80,8 @@ function campTerrain(x, z) {
   const rv = smoothstep(RAV.half + 1.2, RAV.half - 0.2, Math.abs(z - RAV.z)) * smoothstep(RAV.x0 - 2, RAV.x0 + 4, x) * smoothstep(RAV.x1 + 2, RAV.x1 - 4, x);
   h = lerp(h, 0.2, rv);
   // río: cauce, orillas de arena y transición
-  const rd = pathDist(x, z, RIVER).d;
+  // junto a la cascada la orilla es quebrada (no un óvalo)
+  const rd = pathDist(x, z, RIVER).d + (x < -68 ? smoothstep(-68, -75, x) * (0.9 * Math.sin(x * 0.9 + z * 0.55) + 0.5 * Math.sin(z * 1.7 - x * 0.4)) : 0);
   const bank = 0.3;
   let rh = rd < 4 ? -2.6 : rd < 7 ? lerp(-2.6, bank, smoothstep(4, 7, rd)) : bank;
   h = lerp(rh, h, smoothstep(11, 18, rd));
@@ -95,7 +96,7 @@ function campTerrain(x, z) {
   }
   h = Math.max(h, gauss(x, z, ISLAND.x, ISLAND.z, 2.2, 1.0) - 0.3 + (Math.hypot(x - ISLAND.x, z - ISLAND.z) < 3.4 ? 0 : -9));
   // poza de la cascada
-  h = Math.min(h, -3 + 3.3 * smoothstep(1.5, 4.5, Math.hypot(x - -80, z - 25)) + (Math.hypot(x - -80, z - 25) > 4.5 ? 9 : 0));
+  h = Math.min(h, fondoPoza(x, z));
   // acantilado vertical de la cascada: el macizo llega hasta x = -88 (la garganta del río acaba ahí)
   h = lerp(h, 15 + 0.8 * n2(x, z, 0.08), smoothstep(-87.2, -88.4, x) * mz);
   // hueco de la cueva tras la cascada (lo tapan muros y techo de roca)

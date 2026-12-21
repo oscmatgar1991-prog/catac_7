@@ -46,14 +46,14 @@ function haloTex() {
 }
 
 const WATER_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
-const FALL_FS = `uniform float uT; uniform float uFlow; varying vec2 vUv;
+const FALL_FS = `uniform float uT; uniform float uFlow; uniform vec3 uC; varying vec2 vUv;
 float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
 void main(){
   vec2 p = vec2(vUv.x * 9.0, vUv.y * 4.0 + uT * uFlow);
   float s = n(p) * 0.6 + n(p * 2.3 + 7.0) * 0.4;
   float streak = smoothstep(0.45, 0.85, s);
-  vec3 col = mix(vec3(0.35, 0.72, 0.9), vec3(0.95, 0.99, 1.0), streak);
+  vec3 col = mix(uC, vec3(0.95, 0.99, 1.0), streak);
   float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
   float foam = smoothstep(0.22, 0.0, vUv.y);
   col = mix(col, vec3(1.0), foam * 0.8);
@@ -330,17 +330,22 @@ export class CampFireRuntime {
     // la roca que rodea la cascada usa el mismo material que las montañas (el del terreno)
     let suelo = null; this.g.scene.traverse((o) => { if (!suelo && o.isMesh && o.geometry.attributes.position.count === 257 * 257) suelo = o; });
     if (suelo) this.g.scene.getObjectByName('cascada')?.traverse((o) => { if (o.userData.terreno) o.material = suelo.material; });
-    this.fallU = { uT: { value: 0 }, uFlow: { value: -2.2 } };
+    // la cascada propia usa los colores del río: los mismos objetos que la superficie del agua
+    let rio = null; this.g.scene.traverse((o) => { if (!rio && o.material?.uniforms?.uShallow && o.material.uniforms.uMud) rio = o.material.uniforms; });
+    const propio = this.g.scene.getObjectByName('cascada')?.userData.agua;
+    if (rio && propio) this.g.scene.getObjectByName('cascada').traverse((o) => { const u = o.material?.uniforms; if (u && u.uShallow) { u.uShallow = rio.uShallow; u.uDeep = rio.uDeep; u.uMud = rio.uMud; } });
+    const azul = rio ? rio.uShallow.value.clone().lerp(rio.uDeep.value, 0.35).lerp(rio.uMud.value, 0.15) : new THREE.Color(0.35, 0.72, 0.9);
+    this.fallU = { uT: { value: 0 }, uFlow: { value: -2.2 }, uC: { value: azul } };
     const fall = new THREE.Mesh(new THREE.PlaneGeometry(wf.z1 - wf.z0, wf.y1 - wf.y0), new THREE.ShaderMaterial({ uniforms: this.fallU, vertexShader: WATER_VS, fragmentShader: FALL_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     fall.rotation.y = Math.PI / 2;
     fall.position.set(wf.x, (wf.y0 + wf.y1) / 2, (wf.z0 + wf.z1) / 2);
     fall.renderOrder = 4;
     if (!wf.propia) this.group.add(fall); // con cascada propia (cascada.js) solo se usan el arroyo y la bruma
     // segunda cortina algo separada para dar volumen
-    const fall2 = fall.clone(); fall2.material = fall.material.clone(); fall2.material.uniforms = { uT: this.fallU.uT, uFlow: { value: -2.8 } };
+    const fall2 = fall.clone(); fall2.material = fall.material.clone(); fall2.material.uniforms = { uT: this.fallU.uT, uFlow: { value: -2.8 }, uC: this.fallU.uC };
     fall2.position.x += 0.5; fall2.scale.set(0.92, 1, 1);
     if (!wf.propia) this.group.add(fall2);
-    this.streamU = { uT: this.fallU.uT, uFlow: { value: -0.9 } };
+    this.streamU = { uT: this.fallU.uT, uFlow: { value: -0.9 }, uC: this.fallU.uC };
     const stream = new THREE.Mesh(new THREE.PlaneGeometry(st.w, st.x1 - st.x0), new THREE.ShaderMaterial({ uniforms: this.streamU, vertexShader: WATER_VS, fragmentShader: FALL_FS, transparent: true, depthWrite: false }));
     stream.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
     stream.position.set((st.x0 + st.x1) / 2, st.y, st.z);
