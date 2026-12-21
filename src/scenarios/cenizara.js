@@ -685,7 +685,7 @@ export function build(K, { scene }) {
   {
     const x = 44, z = -9;
     // (los dos pilares marrones de los lados se retiraron a petición: ni se dibujan ni tienen colisión)
-    K.box(x, T1Y, z - 4, 7.4, 4.2, 2, 0x2c2624, { tag: 'rock' });
+    // (el bloque marrón del fondo también se retiró a petición)
     extra.obstacles.push({ kind: 'trunk', x, z: z + 3.4, y: T1Y, ry: 0, size: 0.8 });
     for (const dz of [-1.6, 0, 1.6]) cone(x, T1Y, z + dz);
     crystals(x, z - 1.6, 3, 0.6, T1Y);
