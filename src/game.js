@@ -1,4 +1,5 @@
 import { propModel } from './props.js';
+import { VIDA_JEFE } from './skills/bossbalance.js';
 import * as THREE from 'three';
 import { medalsFor } from './medals.js';
 import { HEROES, ELEMENTS, getHeroModel } from './heroes.js';
@@ -1278,7 +1279,7 @@ export class Game {
     this.boss.introHold = TEAM.introT; // presentación: el jefe no ataca hasta que aparece el equipo
     // vida adaptada a la dificultad: +6 % por cada nivel
     const hk = 1 + ((this.mission.d ?? this.mission.n) - 1) * 0.06;
-    this.boss.hpMax = Math.round(this.boss.hpMax * hk);
+    this.boss.hpMax = VIDA_JEFE[this.mission.id] || Math.round(this.boss.hpMax * hk);
     this.boss.hp = this.boss.hpMax;
     this.boss.title = this.mission.bossTitle || '';
     // SOLDADOS: el jefe entra con 2 (primeras zonas) o 3 (el tercero, un bruto); hay que derrotarlos a todos

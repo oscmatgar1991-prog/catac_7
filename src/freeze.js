@@ -189,7 +189,7 @@ export class FrostFreeze {
       // DAÑO PROGRESIVO (Aurora Polar de Kyra): mientras está COMPLETAMENTE congelado pierde vida. El porcentaje de su vida máxima
       // (soldado 100 %, jefe de soldados 50 %, jefe de zona 10 %) se reparte en todo el tiempo que queda inmóvil; al empezar el
       // deshielo, o si el hielo se rompe, se detiene. Cada enemigo tiene un único registro (it), así que nunca se duplica.
-      if (A && A.dmgPct && !thawing && it.born !== undefined && it.ent && it.ent.hpMax > 0 && !it.ent.dead && t >= it.born + this.fin) {
+      if (A && A.dmgPct && !(A.sinJefe && it.ent && it.ent.heavy) && !thawing && it.born !== undefined && it.ent && it.ent.hpMax > 0 && !it.ent.dead && t >= it.born + this.fin) {
         const e = it.ent, cat = e.heavy ? 'jefe' : e.kind === 'bruto' ? 'capitan' : 'soldado';
         const span = Math.max(0.5, (this.dur - this.fout) - (it.born + this.fin));
         this.g.combat.drain(e, PCT_ATRAPADO[cat] * e.hpMax * 1.001 * Math.min(real, 0.1) / span);

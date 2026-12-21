@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp } from './utils.js';
 import { terrainH } from './terrain.js';
 import { MINIONS, TEAM, NPC_KINDS, POWER_BUFF } from './skills/config.js';
+import { danoAlJefe, VIDA_CAPITAN } from './skills/bossbalance.js';
 import { ui } from './ui.js';
 import { Soldier } from './soldier.js';
 import { EJERCITO, modeloEnemigo } from './enemigos.js';
@@ -144,7 +145,7 @@ export class Combat {
   }
 
   /* ---------- efectos sobre objetivos ---------- */
-  damage(t, n, { quiet = false } = {}) {
+  damage(t, n, { quiet = false, cast = null, pct = null } = {}) {
     if (!t || (t.dead)) return;
     // un mismo impacto de una habilidad solo cuenta una vez por objetivo y fotograma
     if (!quiet && this.src) {
@@ -152,7 +153,12 @@ export class Combat {
       t._hitSrc = this.src; t._hitF = this.frame;
     }
     const buff = !(this.src && this.src.member) && this.game.player && this.game.player.powerBuffT > 0 ? POWER_BUFF : 1; // botón PODER activo
-    const mul = (t.st.mark > 0 ? 1.5 : 1) * this.damageMul * buff;
+    let mul = (t.st.mark > 0 ? 1.5 : 1) * this.damageMul * buff;
+    // JEFE DE ZONA: poder, escudo y especial quitan el % fijo de la tabla (skills/bossbalance.js), sin bonos
+    if (t === this.game.boss) {
+      const fijo = danoAlJefe(cast || this.src, t, n, { quiet, pct });
+      if (fijo !== null) { if (!(fijo > 0)) return; n = fijo; mul = 1; }
+    }
     // PESO DEL GOLPE: un instante de cámara lenta y una pequeña sacudida cuando el héroe del jugador acierta
     if (!quiet && !t.prop && !(this.src && this.src.member) && this.game.boss) { this.game.slowT = Math.max(this.game.slowT || 0, 0.06); this.game.chase.shake(0.1); }
     if (!t.prop && this.game.impactFx) this.game.impactFx.hit(t, n * mul, quiet); // el impacto se ve en el enemigo
@@ -266,7 +272,7 @@ export class Combat {
       else if (e) { cat = { ...cat, name: e.names[jefe ? 1 : 0], scale: jefe ? 1.25 : cat.scale }; glb = modeloEnemigo(id, jefe); }
       const m = new Soldier(this, c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, cat, { color, accent: 0xff4a3a, kind: k, glb });
       // soldados del jefe: más resistentes que un NPC suelto (+10 % por zona), para que el combate dure
-      if (b) { const k2 = 3 * (1 + ((this.game.mission && (this.game.mission.d ?? this.game.mission.n)) || 1) * 0.1); m.hp = m.hpMax = Math.round(m.hpMax * k2); }
+      if (b) { const k2 = 3 * (1 + ((this.game.mission && (this.game.mission.d ?? this.game.mission.n)) || 1) * 0.1); m.hp = m.hpMax = (k === 'bruto' && VIDA_CAPITAN[id]) || Math.round(m.hpMax * k2); }
       this.minions.push(m);
       this.vfx.sparks(m.pos.x, m.pos.y + 0.5, m.pos.z, color, 12, 2.5);
       if (this.vfx.ring) this.vfx.ring(m.pos.x, null, m.pos.z, { r0: 0.3, r1: 1.8, dur: 0.5, color });

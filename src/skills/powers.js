@@ -149,7 +149,7 @@ export class GeyserSkill extends Skill {
   }
   burn(t, secs, dps) {
     const c = this.combat;
-    this.linger({ life: secs, update: (dt) => { if (!t.dead) { c.damage(t, dps * dt, { quiet: true }); if (Math.random() < 0.2) this.g.fx.flame(t.pos.x, t.pos.y + 0.4, t.pos.z, 0.6, 0.3); } }, end: () => {} });
+    this.linger({ life: secs, update: (dt) => { if (!t.dead) { c.damage(t, dps * dt, { quiet: true, cast: this }); if (Math.random() < 0.2) this.g.fx.flame(t.pos.x, t.pos.y + 0.4, t.pos.z, 0.6, 0.3); } }, end: () => {} });
   }
 }
 
@@ -250,7 +250,7 @@ export class BlackLavaSkill extends Skill {
     this.linger({
       life: d.zoneT,
       update: (dt) => {
-        for (const t of this.inFlow()) { this.combat.slow(t, d.slowF, 0.6); this.combat.damage(t, (t.heavy ? d.dps : d.dps * 0.5) * dt, { quiet: true }); }
+        for (const t of this.inFlow()) { this.combat.slow(t, d.slowF, 0.6); this.combat.damage(t, (t.heavy ? d.dps : d.dps * 0.5) * dt, { quiet: true, cast: this }); }
         drop -= dt; bubble -= dt;
         while (drop <= 0) { // brasas y humo por toda la superficie (más cuanto más grande)
           drop += 0.025;
@@ -586,7 +586,7 @@ export class BloodMoonSkill extends Skill {
       const at = t ? V(t.pos.x, t.pos.y + 0.6, t.pos.z) : V(p.pos.x + rnd(-d.radius, d.radius) * 0.7, p.pos.y, p.pos.z + rnd(-d.radius, d.radius) * 0.7);
       this.vfx.bolt(V(m.x, m.y, m.z), at, { color: 0xff2a1a, life: 0.3, jag: 2.6, segs: 14 });
       this.v2.beam(V(at.x, terrainH(at.x, at.z), at.z), V(at.x, terrainH(at.x, at.z) + 14, at.z), { r: 0.6, color: 0xff2a20, opacity: 0.8, life: 0.9 });
-      if (t) this.hit(t, d.boltDamage);
+      if (t) this.hit(t, d.boltDamage, t.heavy ? 0.5 : null);
     }
     for (let i = 0; i < 30; i++) { const a = rnd(0, TAU), r = rnd(0, d.radius); this.vfx.sparks(p.pos.x + Math.cos(a) * r, p.pos.y + 0.3, p.pos.z + Math.sin(a) * r, 0xff2a2a, 1, 3); }
   }
@@ -1121,7 +1121,7 @@ export class AuroraSkill extends Skill {
     const fin = d.freezeIn ?? 0.45, hold = d.freezeHold ?? 5, fout = d.freezeOut ?? 0.9;
     // CONGELACIÓN EN EL ÁREA: todo lo que entre en el radio mientras dura queda congelado EXACTAMENTE 5 s
     const c0 = this.c0 = p.pos.clone(), llega = d.radius / d.waveSpeed;
-    if (this.g.frost) { this.g.frost.start(llega + fin + hold + fout, { fin, fout, area: { center: () => c0, r: d.radius, speed: d.waveSpeed, bossK: d.bossSlow, dmgPct: true } }); this.hielo = true; }
+    if (this.g.frost) { this.g.frost.start(llega + fin + hold + fout, { fin, fout, area: { center: () => c0, r: d.radius, speed: d.waveSpeed, bossK: d.bossSlow, dmgPct: true, sinJefe: true } }); this.hielo = true; }
     [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff, 0x60ffa0].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: d.radius * (1 - i * 0.04), dur: llega + i * 0.08, color: col, opacity: 0.55 }));
     auroraWave(this, c0, d.radius, llega);
     if (this.g.cores) this.auroraCore = this.g.cores.aurora(c0, llega + fin + hold + fout, d.radius); // núcleo eléctrico sobre la zona (solo dibujo)
@@ -1920,7 +1920,7 @@ export class GiantSkill extends Skill {
     const reach = d.punchReach * sc;
     const hits = this.combat.inCone(p.pos.x, p.pos.z, p.facing, 40 * DEG, reach);
     for (const t of hits) {
-      this.hit(t, d.punchDamage);
+      this.combat.damage(t, d.punchDamage); // los puñetazos son un arma: no entran en la tabla del escudo
       this.combat.push(t, f.x, f.z, d.punchForce);
       this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: 2.2, dur: 0.35, color: 0xc8a878, opacity: 0.6, additive: false });
     }

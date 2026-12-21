@@ -352,7 +352,7 @@ function fusionColas(Skill) {
     enterCycle() {
       const d = this.def, p = this.p, R = d.blastR;
       this.c0 = p.pos.clone(); this.estacion = -1;
-      if (this.g.frost) this.g.frost.start((d.cycleT || 3.2) + d.wakeT * 0 + d.danceT + d.convT + d.coreT + 0.4, { fin: 0.5, fout: 0.9, area: { center: () => this.c0, r: R, speed: 16, bossK: 0.4, dmgPct: true } });
+      if (this.g.frost) this.g.frost.start((d.cycleT || 3.2) + d.wakeT * 0 + d.danceT + d.convT + d.coreT + 0.4, { fin: 0.5, fout: 0.9, area: { center: () => this.c0, r: R, speed: 16, bossK: 0.4, dmgPct: true, sinJefe: true } });
       // gran cúpula de aurora (verde, cian y violeta) sobre toda la zona
       if (this.v2 && this.v2.shell) this.v2.shell(V(p.pos.x, p.pos.y + 0.2, p.pos.z), { r: R, color: 0x40ffd0, rim: 0xa070ff, opacity: 0.35, life: (d.cycleT || 3.2) + 0.4 });
       [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: R * (1 - i * 0.05), dur: 0.6 + i * 0.1, color: col, opacity: 0.6 }));
@@ -485,7 +485,7 @@ function fusionColas(Skill) {
           vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.2, r1: 2.4, dur: 0.4, color: 0xd8f4ff });
           this.sfx('snap');
         }
-        this.hit(t, Math.round(d.blast[kind] * (helado ? d.frozenMul : 1)));
+        this.hit(t, Math.round(d.blast[kind] * (helado ? d.frozenMul : 1)), t.heavy && !t.prop ? (helado ? 8 : 12) : null);
         if (t.prop || t.dead) continue;
         this.combat.push(t, dx, dz, kind === 'soldado' ? 11 : 5);
         this.vfx.orb(V(t.pos.x, t.pos.y + 1, t.pos.z), { r: 0.7, color: 0xfff0d0, life: 0.3 });

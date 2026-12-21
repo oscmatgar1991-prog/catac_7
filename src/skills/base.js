@@ -51,9 +51,9 @@ export class Skill extends Staged {
     this.p.vx = vx; this.p.vy = vy; this.p.vz = vz;
   }
   shake(n) { this.g.chase.shake(n); }
-  hit(t, dmg) { this.combat.damage(t, dmg); }
+  hit(t, dmg, pct = null) { this.combat.damage(t, dmg, { cast: this, pct }); }
   // daño continuo: solo a los pesados, para no matar de golpe a los esbirros
-  dot(t, perSec, dt) { if (t.heavy) this.combat.damage(t, perSec * dt, { quiet: true }); }
+  dot(t, perSec, dt) { if (t.heavy) this.combat.damage(t, perSec * dt, { quiet: true, cast: this }); }
   awayFrom(t, x, z) { return { dx: t.pos.x - x, dz: t.pos.z - z }; }
   // empuje continuo equivalente a `speed` m/s (la velocidad del esbirro decae 4/s)
   shove(t, dx, dz, speed, dt) { this.combat.push(t, dx, dz, speed * dt * 4); }

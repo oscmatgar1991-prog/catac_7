@@ -1674,14 +1674,14 @@ export class WindClawsSkill extends WeaponSkill {
         for (const tg of combat.inCircle(g.position.x, g.position.z, d.width * 0.5)) {
           if (hits.has(tg)) continue;
           hits.add(tg);
-          combat.damage(tg, d.damage);
+          combat.damage(tg, d.damage, { cast: this });
           combat.push(tg, dir.x, dir.z, d.force);
           vfx.sparks(g.position.x, g.position.y, g.position.z, 0xffffff, 6, 2.4);
           if (elec) { // y cada enemigo alcanzado recibe un rayo del cielo
             const at = V(tg.pos.x, tg.pos.y + 0.3, tg.pos.z);
             vfx.bolt(V(at.x + rnd(-0.6, 0.6), at.y + 7, at.z + rnd(-0.6, 0.6)), at, { color: 0xcfe6ff, life: 0.14, jag: 0.8, segs: 12 });
             vfx.ring(at.x, null, at.z, { r0: 0.2, r1: 1.4, dur: 0.25, color: 0x9fd0ff });
-            combat.damage(tg, d.boltDamage || 0);
+            combat.damage(tg, d.boltDamage || 0, { cast: this });
             this.sfx('crack');
           }
         }
@@ -1806,8 +1806,6 @@ export class VisionSkill extends Skill {
       const s = h.pulse ? h.size * (1 + 0.18 * Math.sin(this.pulse * 8)) : h.size * (1 + 0.05 * Math.sin(this.pulse * 4));
       h.s.scale.setScalar(s);
     }
-    // el punto débil queda expuesto: el jefe recibe más daño mientras Lira lo ve
-    for (const t of this.combat.enemies()) if (t.heavy && Math.hypot(t.pos.x - this.p.pos.x, t.pos.z - this.p.pos.z) < d.range) this.combat.mark(t, 0.3);
   }
 }
 
