@@ -197,6 +197,16 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
   scene.add(root);
   root.updateMatrixWorld(true);
 
+  // soporte del huevo, fijado al suelo de su cabina (a un lado; se sube por el otro)
+  const HUEVO_U = 0.78; // metros desde el centro de la cabina, en el plano de la rueda
+  {
+    const g = cabinas[HUEVO_EN].g, oro = new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: 0.55, roughness: 0.4 });
+    for (const [r0, r1, alto, y, mat] of [[0.2, 0.28, 0.08, 0.04, madera], [0.1, 0.13, 0.3, 0.23, madera], [0.27, 0.16, 0.1, 0.43, oro]]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(r0 / h, r1 / h, alto / h, 14), mat);
+      p.position.set(HUEVO_U / h, SUELO + y / h, 0); p.receiveShadow = true; g.add(p);
+    }
+  }
+
   const cos = Math.cos(ry), sin = Math.sin(ry);
   const mundo = (lx, ly, lz, out = new THREE.Vector3()) => out.set(root.position.x + (lx * cos + lz * sin) * h, gy + ly * h, root.position.z + (-lx * sin + lz * cos) * h);
   // ---- colisiones del suelo: plataforma y caseta. El resto de la estructura, en solidez() ----
@@ -278,7 +288,15 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
   for (let k = 0; k < N; k++) centro(k, 0, cabinas[k].g.position);
   root.updateMatrixWorld(true);
 
-  const sitio = (k, th, out) => { centro(k, th, tmp); return mundo(tmp.x - (k === HUEVO_EN ? 0.018 : 0), tmp.y + SUELO, tmp.z, out); };
+  // punto (u, v) en metros desde el centro del suelo de la cabina k, ya en el mundo
+  const sitio = (k, th, out, u = 0, v = 0) => { centro(k, th, tmp); mundo(tmp.x, tmp.y + SUELO, tmp.z, out); out.x += u * cos + v * sin; out.z += -u * sin + v * cos; return out; };
+  // zona transitable: elipse interior de la cesta, descontando el cuerpo del héroe
+  const andar = (k, P, u) => ({
+    x: u, z: 0, y: 0, vx: 0, vz: 0, vy: 0, fijo: true, cos, sin,
+    a: Math.max(0.3, MEDIO.x * h - 0.34 - P.R), b: Math.max(0.3, MEDIO.z * h - 0.55 - P.R),
+    techo: Math.max(0.12, ALTO * h * 0.62 + 0.25 - P.H),
+    obst: k === HUEVO_EN ? [{ u: HUEVO_U, v: 0, r: 0.24 }] : [],
+  });
   const N3 = {
     root, salida, th: 0, rider: -1, t: 0, anim: null, camT: 0, camYaw: 0,
     medidas: { h, suelo: SUELO * h, medio: MEDIO.clone().multiplyScalar(h), alto: ALTO * h },
@@ -286,6 +304,7 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
     reset(game) {
       this.rider = -1; this.anim = null;
       if (game.player.noria) { game.player.noria = false; game.player.locked = false; }
+      game.player.cabina = null;
       if (game.chase) game.chase.libre = false;
     },
     // cabina más cercana a la plataforma si está dentro de la ventana
@@ -304,8 +323,7 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
       const it = this.huevo(game);
       if (it) {
         this.centroCabina(HUEVO_EN, w);
-        const lado = 0.022 * h; // en un lado de su cabina, sobre el suelo
-        it.x = w.x + cos * lado; it.y = w.y + SUELO * h + 0.9; it.z = w.z - sin * lado;
+        it.x = w.x + cos * HUEVO_U; it.y = w.y + SUELO * h + 0.92; it.z = w.z - sin * HUEVO_U; // sobre su soporte
       }
       const P = game.player;
       // si la misión termina o empieza el jefe en pleno viaje, el héroe baja a la plataforma (no se queda atrapado)
@@ -314,17 +332,17 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
       if (an) { // entrada o salida: un salto corto entre la plataforma y la cabina
         an.t = Math.min(1, an.t + dt / 0.6);
         const u = an.t * an.t * (3 - 2 * an.t);
-        if (an.sale) w.copy(salida); else sitio(this.rider, this.th, w);
+        if (an.sale) w.copy(salida); else sitio(this.rider, this.th, w, P.cabina.x, P.cabina.z);
         P.pos.lerpVectors(an.desde, w, u); P.pos.y += Math.sin(Math.PI * an.t) * 0.9;
         P.vx = P.vy = P.vz = 0;
-        if (an.t >= 1) { this.anim = null; if (an.sale) { this.rider = -1; P.noria = false; P.locked = false; P.grounded = true; game.chase.libre = false; } }
+        if (an.t >= 1) { this.anim = null; if (an.sale) { this.rider = -1; P.cabina = null; P.noria = false; P.locked = false; P.grounded = true; game.chase.libre = false; } else P.cabina.fijo = false; }
       } else if (this.rider >= 0) {
-        sitio(this.rider, this.th, P.pos);
+        const c = P.cabina;
+        sitio(this.rider, this.th, P.pos, c.x, c.z); P.pos.y += c.y;
         P.vx = P.vy = P.vz = 0;
       }
       if (this.rider >= 0) {
-        P.grounded = true;
-        P.facing = ry;
+        P.grounded = !P.cabina || P.cabina.y <= 0.001;
         if (P.model) { P.model.root.position.copy(P.pos); P.model.root.rotation.y = P.facing; }
         this.camara(dt, game);
       } else if (!P.scripted && !P.driving) solidez(P, this.th, -1);
@@ -332,14 +350,15 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
     camara(dt, game) {
       const ch = game.chase;
       ch.libre = true; // las barras no acercan la cámara de golpe
-      if (ch.manualT < 1.5) return; // si el jugador la mueve, se respeta
+      const c = game.player.cabina;
+      if (ch.manualT < 1.5 || (c && Math.hypot(c.vx, c.vz) > 0.3)) return; // si el jugador la mueve o camina, no se gira sola (WASD no cambia de rumbo)
       this.camT -= dt;
       if (this.camT <= 0) {
         this.camT = 0.25;
-        let mejor = this.camYaw, nota = despeje(this.camYaw, game.player, this.th, 8, this.rider) - 1.2;
+        let mejor = this.camYaw, nota = despeje(this.camYaw, game.player, this.th, 6, this.rider) - 1.2;
         const fuera = Math.sign(Math.cos(cabinas[this.rider].a + this.th)) || 1;
         for (const d of ANGULOS) {
-          const y = ry + d, v = despeje(y, game.player, this.th, 8, this.rider) + Math.abs(d) * 0.4 + (Math.sign(d) === fuera ? 0 : 0.3);
+          const y = ry + d, v = despeje(y, game.player, this.th, 6, this.rider) + Math.abs(d) * 0.4 + (Math.sign(d) === fuera ? 0 : 0.3);
           if (v < nota) { nota = v; mejor = y; }
         }
         this.camYaw = mejor;
@@ -349,7 +368,7 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
     },
     bajar(game) { // salida inmediata (fin de misión, jefe, reinicio)
       const P = game.player;
-      this.rider = -1; this.anim = null; P.noria = false; P.locked = false; game.chase.libre = false;
+      this.rider = -1; this.anim = null; P.cabina = null; P.noria = false; P.locked = false; game.chase.libre = false;
       if (this.camAntes) game.chase.distTarget = this.camAntes;
       P.pos.copy(salida); P.pos.y += 0.05; P.vx = P.vy = P.vz = 0; P.support = null;
       if (P.model) P.model.root.position.copy(P.pos);
@@ -359,6 +378,7 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
       if (this.anim) return true;
       if (this.rider >= 0) {
         if (Math.abs(angAbajo(this.rider, this.th)) > VENTANA * 1.4) { game.noriaAviso('🎡 Espera a llegar abajo para bajar'); return true; }
+        P.cabina.fijo = true;
         this.anim = { t: 0, desde: P.pos.clone(), sale: true };
         if (this.camAntes) game.chase.distTarget = this.camAntes;
         return true;
@@ -368,23 +388,29 @@ export function montarNoria(K, sc, scene, { x, z, h, ry, mobile }) {
       if (k < 0) { game.noriaAviso('🎡 Espera a que la cabina llegue abajo'); return true; }
       this.rider = k; P.noria = true; P.locked = true; P.support = null; P.fly = null;
       this.anim = { t: 0, desde: P.pos.clone(), sale: false };
+      P.cabina = andar(k, P, k === HUEVO_EN ? -0.55 : 0); P.facing = Math.atan2(cos, -sin); // entra mirando hacia el huevo
       const ch = game.chase;
-      this.camAntes = ch.distTarget; ch.distTarget = 8; this.camYaw = ry; this.camT = 0; ch.manualT = 9;
+      this.camAntes = ch.distTarget; ch.distTarget = 6; this.camYaw = ry; this.camT = 0; ch.manualT = 9;
       return true;
     },
     rescatar(game) { // F
       if (this.rider < 0) return false;
       const it = this.huevo(game);
-      if (it && this.rider === HUEVO_EN && !this.anim) {
+      if (it && this.rider === HUEVO_EN && !this.anim && this.alHuevo(game.player)) {
         if (game.guard && game.guard.blocked()) { game.noriaAviso('🛡️ Vence antes a los guardianes del huevo'); return true; }
         game.levelRt.collect(it);
       }
       return true;
     },
+    // ¿está el héroe, dentro de la cabina del huevo, lo bastante cerca para cogerlo?
+    alHuevo(P) { return this.rider === HUEVO_EN && !!P.cabina && Math.hypot(P.cabina.x - HUEVO_U, P.cabina.z) < 0.29 + P.R + 0.3; },
     prompt(game, KEY) {
       const P = game.player, it = this.huevo(game);
       if (this.rider >= 0) {
-        if (it && this.rider === HUEVO_EN) return `${KEY('F', '🥚')} Rescatar huevo`;
+        if (it && this.rider === HUEVO_EN) {
+          if (this.alHuevo(P)) return `${KEY('F', '🥚')} Rescatar huevo`;
+          if (Math.abs(angAbajo(this.rider, this.th)) > VENTANA * 1.4) return '🥚 Acércate caminando al huevo';
+        }
         if (Math.abs(angAbajo(this.rider, this.th)) <= VENTANA * 1.4) return `${KEY('E', '🎡')} Bajar de la noria`;
         return '🎡 Dando la vuelta…';
       }

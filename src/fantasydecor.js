@@ -68,6 +68,29 @@ function themed(name, glow, stone, k, opts) {
   return m;
 }
 
+// TERREMOTO: la torre no puede quedar delante de la noria. Se traslada (misma torre, mismo tamaño) al solar libre del borde
+// más alejado de la noria. Se hace al final, para que ningún otro objeto del mapa cambie de sitio.
+function apartarTorre({ t, L, s, x, z, r, H }, noria, fits) {
+  const n = noria.root.position;
+  if (Math.hypot(x - n.x, z - n.z) > 60) return;
+  let mejor = null, lejos = 90; // como poco a 90 m de la noria
+  // primero un solar holgado; si no hay, se admite una ladera más pronunciada (la base se hunde un poco)
+  for (const [k, minC, pend] of [[1, 12, 0.35], [0.8, 8, 0.7], [0.7, 6, 1.1]]) {
+    for (let px = -104; px <= 104; px += 3) for (let pz = -104; pz <= 104; pz += 3) {
+      const d = Math.hypot(px - n.x, pz - n.z);
+      if (Math.max(Math.abs(px), Math.abs(pz)) >= 55 && d > lejos && fits(px, pz, r * k, minC, pend)) { mejor = [px, pz]; lejos = d; }
+    }
+    if (mejor) break;
+  }
+  if (!mejor) return;
+  const [nx, nz] = mejor;
+  let g = terrainH(nx, nz);
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g = Math.min(g, terrainH(nx + Math.cos(a) * r * 0.6, nz + Math.sin(a) * r * 0.6)); }
+  t.position.set(nx, g - 0.3, nz); t.rotation.y = Math.atan2(-nx, -nz) + Math.PI;
+  L.position.set(nx, g + H * 0.78, nz);
+  Object.assign(s, { x0: nx - r * 0.75, x1: nx + r * 0.75, y0: g - 1, y1: g + H, z0: nz - r * 0.75, z1: nz + r * 0.75 });
+}
+
 // Devuelve true si se colocaron (false si los modelos aún no estaban cargados: el mundo del título se construye antes
 // de la precarga; main.js vuelve a llamar a esta función al empezar la misión en ese mismo mundo).
 export function placeFantasyDecor(K, sc, scenario, scene) {
@@ -112,6 +135,7 @@ export function placeFantasyDecor(K, sc, scenario, scene) {
     return null;
   };
 
+  let torre = null; // { modelo, sólido, luz, r, H }: para poder apartarla al final sin alterar el resto del reparto
   // TORRE DE FANTASÍA: una por mundo, como monumento en el borde del mapa (la piedra y la energía con el tono del mundo)
   if (propModel('torre')) {
     // (Apocalia: sitio fijo y monumental, elegido sobre el suelo de la isla en tools/apocalia)
@@ -130,6 +154,7 @@ export function placeFantasyDecor(K, sc, scenario, scene) {
       placed.push({ x, z, r });
       // luz de la torre: un punto de color del mundo en su cúpula (una sola luz por mundo)
       const L = new THREE.PointLight(th.glow, DS ? 14 : 6, DS ? 40 : 26, 2); L.position.set(x, g + H * 0.78, z); group.add(L);
+      torre = { t, L, s: K.solids[K.solids.length - 1], x, z, r, H };
     }
   }
 
@@ -157,5 +182,6 @@ export function placeFantasyDecor(K, sc, scenario, scene) {
     K.solid(cx - big * 0.42, cx + big * 0.42, terrainH(cx, cz) - 1, terrainH(cx, cz) + big * 0.8, cz - big * 0.42, cz + big * 0.42, 'static');
     if (solids !== K.solids) solids.push(K.solids[K.solids.length - 1]);
   }
+  if (sc.noria && torre) apartarTorre(torre, sc.noria, fits);
   return true;
 }

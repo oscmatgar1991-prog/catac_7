@@ -347,11 +347,15 @@ export class Player {
       }
       return;
     }
-    // en la NORIA (scenarios/noria.js): la cabina coloca al héroe; aquí solo se anima de pie
+    // en la NORIA (scenarios/noria.js): camina DENTRO de la cabina (this.cabina, en coordenadas de la propia cabina);
+    // la noria compone después la posición en el mundo, así viaja con ella como un pasajero
     if (this.noria) {
+      const c = this.cabina;
+      let hs = 0;
+      if (c && !c.fijo) hs = this.walkCabina(dt, c, inp, camYaw);
       if (this.model) {
         this.model.root.position.copy(pos);
-        this.model.update(dt, { speed: 0, grounded: true, vy: 0, power: 0, carrying: 0 });
+        this.model.update(dt, { speed: hs / st.speed, grounded: !c || c.y <= 0.001, vy: c ? c.vy : 0, power: 0, carrying: 0 });
         this.applyPose();
       }
       return;
@@ -581,6 +585,36 @@ export class Player {
       if (this.hurtAnim > 0) this.hurtAnim = Math.max(0, this.hurtAnim - dt);
       this.applyPose();
     }
+  }
+
+  /* ------------------------ dentro de una cabina ------------------------ */
+  // c = { x, z (desde el centro del suelo, ejes de la cabina: u,v), y (altura sobre el suelo), vx, vz, vy,
+  //       a, b (semiejes transitables), techo, cos, sin, obst: [{u, v, r}] }
+  walkCabina(dt, c, inp, camYaw) {
+    const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
+    let mx = inp.x, mz = inp.y;
+    const ml = Math.hypot(mx, mz);
+    if (ml > 1) { mx /= ml; mz /= ml; }
+    const dx = -sy * mz + cy * mx, dz = -cy * mz - sy * mx; // dirección en el mundo (mismos controles que en el suelo)
+    const tope = inp.sprint ? 3.4 : 2.4; // paso corto: la cabina es pequeña
+    c.vx = damp(c.vx, (dx * c.cos - dz * c.sin) * tope, 16, dt);
+    c.vz = damp(c.vz, (dx * c.sin + dz * c.cos) * tope, 16, dt);
+    if (Math.hypot(dx, dz) > 0.05) this.facing = dampAngle(this.facing, Math.atan2(dx, dz), 14, dt);
+    if (inp.jumpPressed && c.y <= 0.001) { c.vy = 4.2; this.events.push({ type: 'jump', water: false }); }
+    c.vy -= G * dt;
+    c.y += c.vy * dt;
+    if (c.y <= 0) { c.y = 0; c.vy = 0; }
+    if (c.y > c.techo) { c.y = c.techo; c.vy = Math.min(c.vy, 0); }
+    let x = c.x + c.vx * dt, z = c.z + c.vz * dt;
+    for (const o of c.obst) { // soporte del huevo: se rodea
+      const ex = x - o.u, ez = z - o.v, d = Math.hypot(ex, ez), min = o.r + this.R;
+      if (d < min && d > 1e-4) { x = o.u + (ex / d) * min; z = o.v + (ez / d) * min; }
+    }
+    const e = Math.hypot(x / c.a, z / c.b); // paredes: elipse interior, al llegar se desliza por el borde
+    if (e > 1) { x /= e; z /= e; }
+    const hs = dt > 0 ? Math.hypot(x - c.x, z - c.z) / dt : 0;
+    c.x = x; c.z = z;
+    return hs;
   }
 
   /* ------------------------ colisiones ------------------------ */
