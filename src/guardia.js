@@ -77,7 +77,8 @@ export class EggGuard {
   constructor(game) {
     this.game = game; this.list = []; this.egg = null; this.cleared = false; this.hintT = 0;
     const id = game.mission && game.mission.id;
-    const egg = game.levelRt && game.levelRt.items.find((it) => it.kind === 'medal' && !it.taken);
+    const huevo = game.levelRt && game.levelRt.items.find((it) => it.kind === 'medal' && !it.taken);
+    const egg = huevo && (huevo.guardAt || huevo); // (el de la noria se vigila desde abajo)
     if (!EJERCITO[id]) { this.cleared = true; return; }
     if (REPARTIDOS.has(id)) {
       const e = EJERCITO[id];

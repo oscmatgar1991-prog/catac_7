@@ -409,7 +409,6 @@ export function build(K, { scene }) {
     K.ico(x, TUN.ceil - 0.8, TUN.z + 1.6, 0.18, 0.24, 0.18, 0xffc060, { key: 'glow' });
   }
   for (const s of [-0.6, 0.6]) K.box((TUN.x0 + TUN.x1) / 2, TUN.floor, TUN.z + s, TUN.x1 - TUN.x0 - 8, 0.08, 0.1, 0x6a6a6a, { solid: false });
-  K.box(64, TUN.floor, TUN.z - 1, 1.6, 1.0, 2.4, 0x5a5a5a, { tag: 'cart' }); // vagoneta
   // (una sola medalla secreta por mundo: la de la cueva tras la cascada)
   for (const x of [57, 61, 68, 72]) pine(x, TUN.floor, TUN.z + 1);
   K.cand('street', 69, TUN.floor, TUN.z - 0.8, { zone: 'túnel del minero', type: 'ground' });

@@ -201,7 +201,8 @@ export class CampFireRuntime {
       this.group.add(root);
       const item = { ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0, egg: eggCfg && egg ? eggCfg : null };
       this.items.push(item);
-      if (c.kind === 'medal') {
+      if (c.noria && egg) { root.scale.setScalar(0.72); }
+      if (c.kind === 'medal' && !c.noria) {
         const seatTop = this.throne(c);
         // el anillo va justo debajo de la medalla, centrado sobre el asiento del trono; la medalla se eleva lo justo
         // para que su borde inferior (con el vaivén) quede por encima del anillo
@@ -411,14 +412,15 @@ export class CampFireRuntime {
         continue;
       }
       it.body.rotation.y += dt * 1.6;
-      it.root.position.y = it.y + Math.sin(t * 2.2 + it.ph) * 0.12;
+      if (it.noria) it.root.position.set(it.x, it.y, it.z); // fijo en su cabina de la noria
+      else it.root.position.y = it.y + Math.sin(t * 2.2 + it.ph) * 0.12;
       it.halo.quaternion.copy(g.camera.quaternion);
       if (it.egg) { // neón que respira y chispas de energía suaves (solo si el jugador está cerca)
         it.halo.material.opacity = 0.5 + 0.2 * Math.sin(t * 2.4 + it.ph);
         const near = (p.x - it.x) ** 2 + (p.z - it.z) ** 2 < 55 * 55;
         if (near && Math.random() < dt * 3) g.fx.sparkle(it.x + (Math.random() - 0.5) * 0.7, it.root.position.y + (Math.random() - 0.3) * 0.7, it.z + (Math.random() - 0.5) * 0.7, it.egg.neon, 1);
       }
-      if (!playing) continue;
+      if (!playing || it.noria) continue; // el de la noria se coge con F dentro de su cabina
       const dx = p.x - it.x, dz = p.z - it.z, dy = p.y + 0.9 - it.y;
       if (dx * dx + dz * dz < (it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < 1.7 && !(it.kind === 'medal' && g.guard && g.guard.blocked())) this.collect(it);
     }

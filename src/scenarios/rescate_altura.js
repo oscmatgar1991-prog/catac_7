@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { terrainH } from '../terrain.js';
-import { M4, unitBox } from '../kit.js';
 
 /* ======================================================================
    RESCATE VERTICAL (mundo Terremoto)
@@ -13,7 +12,7 @@ import { M4, unitBox } from '../kit.js';
 const STEP_UP = 2.65;
 const TW = 2.4, TD = 2.2;          // ancho (a lo largo de la fachada) y fondo de cada nivel
 const GRUESO = 1.9;                // caja de colisión de un nivel colgado: baja lo bastante para que tope también el héroe más bajo
-const COL = { losa: 0xa89a86, tabla: 0x9a7a52, poste: 0x565c63, borde: 0xe8a030, grieta: 0x2a2622, escombro: 0x8a7a6a };
+const COL = { tabla: 0x6e6a62, poste: 0x6b737c, diagonal: 0x59616a, marco: 0x3a4047, union: 0x2f343a, borde: 0xf0a51e, franja: 0x2a2a2a, hueco: 0x2a2622 };
 // posiciones [a lo largo, fondo]: fondo 0 = pegado a la pared
 const RUTA = { balcon: [[-1, 0], [1, 0]], alto: [[-1, 1], [1, 1], [1, 0], [-1, 0]] };
 const CARAS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
@@ -62,84 +61,161 @@ export function rescateVertical(K, scene, { libre, mobile }) {
     return n;
   };
 
-  const caja = (s, x, y0, z, a, h, f, color, ry = Math.atan2(s.n[0], s.n[1])) => K.box(x, y0, z, a, h, f, color, { solid: false, ry });
+  /* ---------- andamio metálico: SOLO dibujo (las colisiones son las cajas de cada nivel, sin barras que enganchen) ---------- */
+  const tuboGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, mobile ? 5 : 8);
+  const cajaGeo = new THREE.BoxGeometry(1, 1, 1);
+  const acero = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.35, roughness: 0.55 });
+  const pintado = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.8 });
+  const ARRIBA = new THREE.Vector3(0, 1, 0), V = () => new THREE.Vector3();
+  // un lote por sitio: tubos y piezas planas, cada uno una sola malla instanciada (con desgaste: tono propio por pieza)
+  const lote = () => {
+    const tubos = [], placas = [];
+    let n = 0;
+    const tono = (c) => new THREE.Color(c).multiplyScalar(0.86 + 0.24 * (((++n) * 0.6180339) % 1));
+    return {
+      tubo(a, b, r, color) {
+        const d = V().subVectors(b, a), largo = d.length();
+        if (largo < 0.02) return;
+        tubos.push([new THREE.Matrix4().compose(V().addVectors(a, b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(ARRIBA, d.divideScalar(largo)), new THREE.Vector3(r * 2, largo, r * 2)), tono(color)]);
+      },
+      placa(c, ry, ancho, alto, fondo, color) {
+        placas.push([new THREE.Matrix4().compose(c, new THREE.Quaternion().setFromAxisAngle(ARRIBA, ry), new THREE.Vector3(ancho, alto, fondo)), tono(color)]);
+      },
+      montar() {
+        const g = new THREE.Group(); g.name = 'andamio';
+        for (const [lista, geo, mat] of [[tubos, tuboGeo, acero], [placas, cajaGeo, pintado]]) {
+          if (!lista.length) continue;
+          const m = new THREE.InstancedMesh(geo, mat, lista.length);
+          lista.forEach(([mx, col], i) => { m.setMatrixAt(i, mx); m.setColorAt(i, col); });
+          m.castShadow = true; m.receiveShadow = true;
+          m.computeBoundingSphere();
+          g.add(m);
+        }
+        scene.add(g);
+        return g;
+      },
+    };
+  };
 
   const levantar = (s, idx) => {
-    const { n: [nx, nz], t: [tx, tz], niveles, base, tipo } = s;
-    const ry = Math.atan2(nx, nz);
+    const { n: [nx, nz], t: [tx, tz], niveles, tipo } = s;
+    const ry = Math.atan2(nx, nz), ruta = RUTA[tipo];
     const bloque = (p, y0, y1, tag) => {
       const hx = (Math.abs(tx) * TW + Math.abs(nx) * TD) / 2, hz = (Math.abs(tz) * TW + Math.abs(nz) * TD) / 2;
       K.solid(p.x - hx, p.x + hx, y0, y1, p.z - hz, p.z + hz, tag);
     };
+    const L = lote();
+    // punto en coordenadas del nivel: a = a lo largo de la fachada, f = hacia la calle
+    const en = (p, a, f, y) => new THREE.Vector3(p.x + tx * a + nx * f, y, p.z + tz * a + nz * f);
+    const hay = (a, f) => ruta.some(([ra, rf]) => ra === a && rf === f);
+    const hx = TW / 2 - 0.06, hf = TD / 2 - 0.08;
+    const postes = new Map(); // esquinas compartidas entre niveles vecinos: un solo tubo, hasta la altura mayor
+
     niveles.forEach((p, i) => {
       const fin = i === niveles.length - 1;
-      if (i === 0) {
-        // escombrera: losas caídas apiladas (macizo desde el suelo)
-        const g = terrainH(p.x, p.z) - 0.3, h = p.y - g;
-        bloque(p, g - 1, p.y, 'building');
-        caja(s, p.x, g, p.z, TW, h * 0.42, TD, COL.escombro);
-        caja(s, p.x + tx * 0.12, g + h * 0.42, p.z + tz * 0.12, TW * 0.9, h * 0.33, TD * 0.92, COL.losa, ry + 0.06);
-        caja(s, p.x, g + h * 0.75, p.z, TW, h * 0.25, TD, COL.escombro, ry - 0.03);
-        caja(s, p.x, p.y - 0.01, p.z, TW, 0.05, TD, COL.losa);
-      } else {
-        bloque(p, p.y - GRUESO, p.y, 'building');
-        caja(s, p.x, p.y - 0.28, p.z, TW, 0.28, TD, fin ? COL.losa : COL.tabla);
-        // postes hasta el suelo por las esquinas exteriores (andamio de emergencia)
-        for (const a of [-1, 1]) {
-          const px = p.x + tx * a * (TW / 2 - 0.1) + nx * (TD / 2 - 0.1), pz = p.z + tz * a * (TW / 2 - 0.1) + nz * (TD / 2 - 0.1);
-          const g = terrainH(px, pz);
-          caja(s, px, g - 0.2, pz, 0.14, p.y - g, 0.14, COL.poste);
-        }
-        caja(s, p.x, p.y - 0.75, p.z, TW, 0.1, 0.1, COL.poste);
-        // cruz de refuerzo en la cara exterior (de poste a poste) y vigas de anclaje hacia la pared
-        const g = terrainH(p.x, p.z), alto = Math.min(2.4, p.y - 0.75 - g), ancho = TW - 0.2;
-        const largo = Math.hypot(ancho, alto), ang = Math.atan2(ancho, alto);
-        for (const lado of [-1, 1]) {
-          K.batch.add(unitBox, 'flat', M4(p.x + tx * lado * ancho / 2 + nx * (TD / 2 - 0.1), p.y - 0.75 - alto, p.z + tz * lado * ancho / 2 + nz * (TD / 2 - 0.1), 0.07, largo, 0.07, 0, ry, -lado * ang), COL.poste);
-          caja(s, p.x + tx * lado * (TW / 2 - 0.15) - nx * 0.45, p.y - 0.46, p.z + tz * lado * (TW / 2 - 0.15) - nz * 0.45, 0.16, 0.18, TD + 0.9, COL.poste);
-        }
-        // juntas de los tablones
-        for (const a of [-0.6, 0, 0.6]) caja(s, p.x + tx * a, p.y - 0.005, p.z + tz * a, 0.035, 0.012, TD - 0.16, COL.grieta);
+      const [a0, f0] = ruta[i];
+      bloque(p, i === 0 ? terrainH(p.x, p.z) - 1.3 : p.y - GRUESO, p.y, 'building'); // (igual que antes)
+
+      // lados abiertos: por donde se entra desde la calle y por donde se pasa al nivel contiguo
+      const lados = [
+        { id: 'fuera', da: 0, df: 1, abierto: hay(a0, f0 + 1) || (i === 0) },
+        { id: 'izq', da: -1, df: 0, abierto: hay(a0 - 2, f0) },
+        { id: 'der', da: 1, df: 0, abierto: hay(a0 + 2, f0) },
+      ];
+      const conBaranda = i > 0 || tipo === 'alto';
+
+      // pasarela: bastidor de acero, tablones antideslizantes y rodapié amarillo de seguridad
+      for (let k = 0; k < 5; k++) L.placa(en(p, 0, -TD / 2 + TD * (k + 0.5) / 5, p.y - 0.04), ry, TW - 0.08, 0.07, TD / 5 - 0.035, COL.tabla);
+      for (const f of [-TD / 2 + 0.03, TD / 2 - 0.03]) L.tubo(en(p, -TW / 2, f, p.y - 0.13), en(p, TW / 2, f, p.y - 0.13), 0.055, COL.marco);
+      for (const a of [-TW / 2 + 0.03, 0, TW / 2 - 0.03]) L.tubo(en(p, a, -TD / 2, p.y - 0.13), en(p, a, TD / 2, p.y - 0.13), 0.045, COL.marco);
+      L.placa(en(p, 0, TD / 2 - 0.02, p.y - 0.09), ry, TW, 0.13, 0.045, COL.borde);
+      for (let k = 0; k < 8; k += 2) L.placa(en(p, -TW / 2 + TW * (k + 0.5) / 8, TD / 2 + 0.006, p.y - 0.09), ry, TW / 8, 0.13, 0.012, COL.franja); // franjas de aviso
+
+      // esquinas
+      for (const a of [-1, 1]) for (const f of [-1, 1]) {
+        const q = en(p, a * hx, f * hf, 0), k = `${Math.round(q.x * 3)},${Math.round(q.z * 3)}`;
+        const alto = p.y + (conBaranda && !fin ? 1.05 : 0);
+        const v = postes.get(k);
+        if (!v || v.alto < alto) postes.set(k, { x: q.x, z: q.z, alto });
       }
-      // canto naranja: se ve desde la calle por dónde se sube
-      caja(s, p.x + nx * (TD / 2 - 0.05), p.y - 0.12, p.z + nz * (TD / 2 - 0.05), TW, 0.14, 0.12, COL.borde);
-      // grietas en algunas losas
-      if ((i + idx) % 2 === 1) {
-        caja(s, p.x - tx * 0.3, p.y, p.z - tz * 0.3, 1.3, 0.025, 0.06, COL.grieta, ry + 0.7);
-        caja(s, p.x + tx * 0.25, p.y, p.z + tz * 0.25, 0.8, 0.025, 0.05, COL.grieta, ry - 0.5);
+      // largueros horizontales, diagonales en X y abrazaderas en la cara exterior y los costados libres
+      const g = terrainH(p.x, p.z), alto = p.y - 0.16 - g, tramos = Math.max(1, Math.round(alto / STEP_UP));
+      const caras = [[[-hx, hf], [hx, hf]]];
+      if (!hay(a0 - 2, f0)) caras.push([[-hx, -hf], [-hx, hf]]);
+      if (!hay(a0 + 2, f0)) caras.push([[hx, -hf], [hx, hf]]);
+      for (const [u, w] of caras) {
+        for (let k = 0; k < tramos; k++) {
+          const y0 = g + alto * k / tramos + 0.22, y1 = g + alto * (k + 1) / tramos - 0.06;
+          if (y1 - y0 < 0.6) continue;
+          L.tubo(en(p, u[0], u[1], y0), en(p, w[0], w[1], y1), 0.028, COL.diagonal);
+          L.tubo(en(p, w[0], w[1], y0), en(p, u[0], u[1], y1), 0.028, COL.diagonal);
+          L.tubo(en(p, u[0], u[1], y0), en(p, w[0], w[1], y0), 0.036, COL.poste);
+          for (const [ca, cf] of [u, w]) { L.placa(en(p, ca, cf, y0), ry, 0.17, 0.11, 0.17, COL.union); L.placa(en(p, ca, cf, y1), ry, 0.17, 0.11, 0.17, COL.union); }
+          L.placa(en(p, (u[0] + w[0]) / 2, (u[1] + w[1]) / 2, (y0 + y1) / 2), ry, 0.13, 0.13, 0.13, COL.union); // cruce de la X
+        }
+      }
+      // anclajes cortos a la fachada
+      if (f0 === 0) for (const a of [-hx, hx]) {
+        L.tubo(en(p, a, -hf, p.y - 0.34), en(p, a, -TD / 2 - 0.22, p.y - 0.34), 0.035, COL.union);
+        L.placa(en(p, a, -TD / 2 - 0.2, p.y - 0.34), ry, 0.2, 0.2, 0.05, COL.marco);
+      }
+      // barandillas de los niveles intermedios (la del nivel de arriba va aparte: vibra en los seísmos)
+      if (conBaranda && !fin) for (const l of lados) if (!l.abierto) baranda(L, p, l, ry, en);
+
+      // escalera metálica apoyada en el canto del nivel siguiente
+      if (!fin) {
+        const q = niveles[i + 1], [a1, f1] = ruta[i + 1];
+        const da = Math.sign(a1 - a0), df = Math.sign(f1 - f0);
+        // canto compartido, visto desde este nivel; la escalera va pegada a un extremo para no tapar el paso
+        const pie = (lat, sep, y) => da
+          ? en(p, da * (TW / 2 - sep), f0 === 1 ? hf - 0.45 + lat : -hf + 0.55 + lat, y)
+          : en(p, (a0 > 0 ? hx - 0.5 : -hx + 0.5) + lat, df * (TD / 2 - sep), y);
+        for (const lat of [-0.26, 0.26]) {
+          L.tubo(pie(lat, 0.3, p.y), pie(lat, 0.04, q.y + 0.05), 0.035, COL.union);
+          L.tubo(pie(lat, 0.04, q.y + 0.05), pie(lat, 0.04, q.y + 0.75), 0.03, COL.borde); // asideros
+        }
+        const peldanos = 8;
+        for (let k = 1; k < peldanos; k++) { const u = k / peldanos, y = p.y + (q.y - p.y) * u, sep = 0.3 - 0.26 * u; L.tubo(pie(-0.26, sep, y), pie(0.26, sep, y), 0.024, COL.poste); }
       }
     });
-    // cascotes caídos al pie de la escombrera (decorado, no estorban)
-    const c0 = niveles[0];
-    [[-1.45, 0.5, 0.55], [-1.6, -0.4, 0.35], [1.45, 0.9, 0.4], [0.3, 1.45, 0.3], [-0.7, 1.4, 0.45]].forEach(([a, f, r], k) => {
-      const x = c0.x + tx * a + nx * f, z = c0.z + tz * a + nz * f;
-      K.batch.add(unitBox, 'flat', M4(x, terrainH(x, z) - 0.08, z, r, r * 0.6, r * 0.8, 0.25 * (k % 2 ? 1 : -1), k * 1.3, 0.2), k % 2 ? COL.losa : COL.escombro);
-    });
+
+    // montantes: un tubo por esquina, con husillo y placa base sobre el terreno
+    for (const v of postes.values()) {
+      const g = terrainH(v.x, v.z), pie = new THREE.Vector3(v.x, g + 0.2, v.z);
+      L.tubo(pie, new THREE.Vector3(v.x, v.alto, v.z), 0.055, COL.poste);
+      L.tubo(new THREE.Vector3(v.x, g, v.z), pie, 0.032, COL.union);
+      L.placa(new THREE.Vector3(v.x, g + 0.03, v.z), ry, 0.34, 0.06, 0.34, COL.marco);
+      L.placa(new THREE.Vector3(v.x, g + 0.2, v.z), ry, 0.16, 0.05, 0.16, COL.borde);
+    }
+
     const top = niveles[niveles.length - 1];
-    // puerta abierta en la fachada, detrás de la persona, y grietas en la pared
-    caja(s, top.x - nx * (TD / 2 - 0.04), top.y, top.z - nz * (TD / 2 - 0.04), 1.1, 1.9, 0.08, COL.grieta);
-    for (let k = 0; k < 3; k++) caja(s, top.x - nx * (TD / 2 - 0.05) + tx * (0.8 + k * 0.18), top.y - 0.4 - k * 0.55, top.z - nz * (TD / 2 - 0.05) + tz * (0.8 + k * 0.18), 0.07, 0.65, 0.05, COL.grieta);
-    temblor.push(barandilla(s, top));
+    // puerta abierta en la fachada, detrás de la persona
+    L.placa(en(top, 0, -TD / 2 + 0.04, top.y + 0.95), ry, 1.1, 1.9, 0.07, COL.hueco);
+    for (const a of [-0.6, 0.6]) L.placa(en(top, a, -TD / 2 + 0.07, top.y + 0.98), ry, 0.1, 1.96, 0.09, COL.marco);
+    L.placa(en(top, 0, -TD / 2 + 0.07, top.y + 1.99), ry, 1.3, 0.12, 0.09, COL.marco);
+    L.montar();
+
+    // barandilla de arriba (sin poste en el centro: no tapa a quien espera)
+    const R = lote(), [af, ff] = ruta[ruta.length - 1];
+    for (const l of [{ id: 'fuera', da: 0, df: 1, abierto: hay(af, ff + 1) }, { id: 'izq', da: -1, df: 0, abierto: hay(af - 2, ff) }, { id: 'der', da: 1, df: 0, abierto: hay(af + 2, ff) }]) {
+      if (!l.abierto) baranda(R, top, l, ry, en);
+    }
+    temblor.push(R.montar());
     K.cand(tipo === 'alto' ? 'alto_plataforma' : 'alto_balcon', top.x, top.y + 0.02, top.z,
       { zone: `${tipo === 'alto' ? 'plataforma' : 'balcón'} ${idx + 1}`, tier: tipo === 'alto' ? 'high' : 'balcony', face: ry });
   };
 
-  // barandilla del nivel de arriba (sin colisión): una sola malla instanciada, para poder sacudirla en los seísmos
-  const unit = new THREE.BoxGeometry(1, 1, 1);
-  const mat = new THREE.MeshLambertMaterial({ color: COL.borde });
-  const barandilla = (s, p) => {
-    const { n: [nx, nz], t: [tx, tz] } = s;
-    const ry = Math.atan2(nx, nz), piezas = [];
-    const frente = (a, f) => [p.x + tx * a + nx * f, p.z + tz * a + nz * f];
-    for (const a of [-1.14, 0, 1.14]) piezas.push([...frente(a, TD / 2 - 0.06), p.y + 0.45, 0.09, 0.9, 0.09]);
-    piezas.push([...frente(0, TD / 2 - 0.06), p.y + 0.92, TW, 0.1, 0.1]);
-    const mesh = new THREE.InstancedMesh(unit, mat, piezas.length);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0));
-    piezas.forEach(([x, z, y, a, h, f], i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(a, h, f))));
-    mesh.computeBoundingSphere();
-    scene.add(mesh);
-    return mesh;
-  };
+  // barandilla de un lado: pasamanos y barra intermedia amarillos, con postes solo en las esquinas
+  function baranda(L, p, l, ry, en) {
+    const hx = TW / 2 - 0.06, hf = TD / 2 - 0.08;
+    const u = l.df ? [-hx, hf] : [l.da * hx, -hf], w = l.df ? [hx, hf] : [l.da * hx, hf];
+    for (const [a, f] of [u, w]) {
+      L.tubo(en(p, a, f, p.y - 0.02), en(p, a, f, p.y + 1.02), 0.042, COL.borde);
+      L.placa(en(p, a, f, p.y + 1.02), ry, 0.12, 0.09, 0.12, COL.union);
+    }
+    L.tubo(en(p, u[0], u[1], p.y + 1.0), en(p, w[0], w[1], p.y + 1.0), 0.042, COL.borde);
+    L.tubo(en(p, u[0], u[1], p.y + 0.52), en(p, w[0], w[1], p.y + 0.52), 0.028, COL.borde);
+  }
 
   const casas = K.buildings.filter((b) => b.kind !== 'casas dañadas' && b.h > 5); // las ladeadas se quedan como están
   const altos = elegir(casas.filter((b) => b.h > 11), 'alto', mobile ? 3 : 4);

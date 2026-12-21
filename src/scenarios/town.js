@@ -112,7 +112,9 @@ export function build(K, { scene }) {
   for (const [ox, oz] of [[-10, -5], [10, -5], [-10, 6], [10, 6]]) {
     const x = px0 + ox, z = pz + oz, g = terrainH(x, z);
     K.box(x, g, z, 3, 1.0, 1.6, 0x8a6a4a, { tag: 'stall' });
-    K.box(x, g + 2.5, z, 3.6, 0.15, 2.2, rng.pick([0xc0392b, 0x2e86c1, 0xd4a017]), { solid: false });
+    // toldo ALTO y con sus cuatro postes: quien espera sobre el mostrador (1 m + su altura) queda entero por debajo
+    K.box(x, g + 3.6, z, 3.6, 0.15, 2.2, rng.pick([0xc0392b, 0x2e86c1, 0xd4a017]), { solid: false });
+    for (const sx of [-1.7, 1.7]) for (const sz of [-1, 1]) K.box(x + sx, g, z + sz, 0.1, 3.6, 0.1, 0x6a4a2e, { solid: false });
     K.cand('roof', x, g + 1.02, z, { zone: 'plaza mayor' });
   }
   for (let k = 0; k < 6; k++) { const x = px0 + rr(-13, 13), z = pz + rr(-11, 11); K.cand('street', x, terrainH(x, z), z, { zone: 'plaza mayor', type: 'ground' }); }
@@ -233,7 +235,8 @@ export function build(K, { scene }) {
   });
 
   M.flush(scene);
-  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, temblorAltura: altura.temblor, rescueTiers: { balcony: 0.25, high: 0.15 }, // el 60 % restante, a pie de calle bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 },
+  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, temblorAltura: altura.temblor, rescueTiers: { balcony: 0.25, high: 0.15 }, // (el 60 % restante, a pie de calle)
+    bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 },
     // el coche futurista y la moto (con ruedas independientes) esperan junto al inicio, mirando a la ciudad (vehicles.js)
     vehicles: [{ type: 'cyber', x: 9, z: 50, ry: Math.PI }, { type: 'moto', x: -8, z: 50, ry: Math.PI }] } });
 }

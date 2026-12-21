@@ -790,6 +790,7 @@ export class Game {
     this.spawnVictims(slots);
     spawnOrcs(this); // campamentos de orcos en algunos tableros (orcs.js)
     this.guard = null; // se crea cuando el escenario del mundo ya está montado
+    if (world.sc.noria) world.sc.noria.reset(this);
     this.vehicles.setup(); // vehículos conducibles del mundo (se quedan donde los deja el jugador durante la partida)
     enableSeeThrough(this.world.mats); // lo que tape al héroe o a los enemigos se vuelve transparente (ver bossCamera)
     this.total = this.victims.filter((v) => !v.info.animal).length; // solo las PERSONAS cuentan para la misión y las estrellas
@@ -1044,7 +1045,9 @@ export class Game {
     return { v: best, d: bd };
   }
 
+  noriaAviso(t) { ui.alert(t, 1600); }
   tryRescue() {
+    if (this.state === 'playing' && this.world.sc.noria && this.world.sc.noria.rescatar(this)) return;
     const { player } = this;
     if (this.state !== 'playing' || player.rescueT > 0 || player.locked || player.scripted) return;
     const { v, d } = this.nearestRescuable();
@@ -1541,6 +1544,7 @@ export class Game {
   // Devuelve true si el héroe ha recibido daño.
   hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false, kind = '' } = {}) {
     if (this.state !== 'playing' || this.ended || n <= 0) return false;
+    if (this.player.noria) return false; // dentro de la cabina no le alcanzan los peligros del suelo
     if (this.dron && this.dron.active && !dot) this.dron.recall('El héroe ha recibido daño');
     if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
     if (!dot && this.playerHitT > 0) return false;
@@ -1890,6 +1894,7 @@ export class Game {
   interact() {
     const { player } = this;
     if (this.dron && this.dron.cycle()) return; // dron en vuelo: E cambia de modo (cámara · térmica · foco · regresar)
+    if (this.state === 'playing' && this.world.sc.noria && !this.boss && this.world.sc.noria.interact(this)) return; // E: noria
     if (this.vehicles.interact()) return; // E: subir o bajar del vehículo cercano
     if (this.state !== 'playing' || player.locked || player.scripted) return;
     if (this.prem.interact()) return; // premios contextuales: gato hidráulico (atrapados) y salvavidas (agua profunda)
@@ -2113,6 +2118,7 @@ export class Game {
     if (this.state === 'playing') this.skills.update(dtg); // habilidades del héroe (mueven al héroe antes de su actualización)
     this.vehicles.update(dtg, move); // conduciendo: el vehículo usa W/A/S/D y lleva al héroe en su asiento
     player.update(dtg, move, chase.yaw);
+    if (this.world.sc.noria) this.world.sc.noria.update(dtg, this); // gira siempre; lleva al héroe y al huevo en sus cabinas
     if (this.arena.active) { this.arena.clamp(player.pos); this.arena.tick(); }
     this.aimSys.update(real); // con la mira, Halley mira hacia la retícula
     this.updateCloseIn(dtg); this.bodyBlock(); // embestida hacia el enemigo y choque de cuerpos (no se atraviesan)
@@ -2509,6 +2515,8 @@ export class Game {
     const { player } = this;
     if (this.state !== 'playing') return ui.prompt(null);
     if (this.vehicles.driving) return ui.prompt(this.vehicles.prompt(KEY));
+    const np = this.world.sc.noria && !this.boss && this.world.sc.noria.prompt(this, KEY);
+    if (np) return ui.prompt(np);
     const pp = this.prem.prompt(KEY);
     if (pp) return ui.prompt(pp);
     const { v, d } = this.nearestRescuable();

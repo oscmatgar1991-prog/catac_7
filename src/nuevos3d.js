@@ -1,3 +1,4 @@
+import { montarNoria } from './scenarios/noria.js';
 import * as THREE from 'three';
 import { terrainH, CFG } from './terrain.js';
 import { portalFront } from './kit.js';
@@ -146,13 +147,13 @@ export function placeNuevos3D(K, sc, scenario, scene) {
     return null;
   };
   // pone un modelo (h = altura en metros) en un sitio libre; devuelve el resultado de placeModel o null
-  const put = (file, h, { rMin = 0, rMax = 100, near = null, ry = null, solidK = 0.8, topK = 0.95, sink = 0.15, solid = true, minC = 3, slope, tag = 'mundo', facing = null, skip = false } = {}) => {
+  const put = (file, h, { rMin = 0, rMax = 100, near = null, ry = null, solidK = 0.8, topK = 0.95, sink = 0.15, solid = true, minC = 3, slope, tag = 'mundo', facing = null, skip = false, builder = null } = {}) => {
     const r = (halfSize(file, '*', h, 0) || h * 0.4) * (solid ? 1 : 0.6) + 0.4;
     const p = spot(rMin, rMax, r, minC, 500, slope, near);
     if (!p) return null;
     const yaw = facing ? Math.atan2(facing.x - p[0], facing.z - p[1]) + (facing.add || 0) : (ry ?? rr(0, TAU));
     if (skip) return null; // pieza retirada a petición: se hace la misma tirada de azar para que el resto no cambie de sitio
-    const res = placeModel(K, M, file, '*', { x: p[0], z: p[1], h, ry: yaw, solidK, topK, sink, solid, tag });
+    const res = builder ? builder(p, yaw) : placeModel(K, M, file, '*', { x: p[0], z: p[1], h, ry: yaw, solidK, topK, sink, solid, tag });
     if (res) placed.push({ x: p[0], z: p[1], r });
     return res;
   };
@@ -201,7 +202,8 @@ const PLANS = {
   quake: {
     need: ['noria', 'catedral', 'casa_gotica', 'edificio2', 'bus', 'hidrante', 'arbol_blanco', 'arbol_blue', 'cerezo'],
     run({ put, K, rr, R, scene, fits, sc }) {
-      put('noria', 24, { rMin: 40, solidK: 0.35, topK: 0.5, sink: 0.1, slope: 0.4 });          // parque de atracciones
+      // NORIA funcional (scenarios/noria.js): mismo sitio y giro que antes; lleva el HUEVO SECRETO en una cabina
+      put('noria', 24, { rMin: 40, slope: 0.4, builder: ([x, z], ry) => montarNoria(K, sc, scene, { x, z, h: 24, ry, mobile: K.mobile }) });
       put('catedral', 26, { skip: true, rMin: 28, solidK: 0.75, topK: 0.85, sink: 0.2, slope: 0.45 });     // gran plaza de la ciudad
       for (let i = 0; i < 6; i++) put('casa_gotica', rr(10, 13), { rMin: 20, solidK: 0.85, topK: 0.92, sink: 0.2, slope: 0.35 });
       for (let i = 0; i < 5; i++) put('edificio2', rr(14, 18), { rMin: 20, solidK: 0.85, topK: 0.95, sink: 0.2, slope: 0.35 });
@@ -210,16 +212,9 @@ const PLANS = {
       for (let i = 0; i < 16; i++) put(i % 2 ? 'arbol_blue' : 'arbol_blanco', rr(8, 12), { rMin: 14, solidK: 0.12, topK: 0.6, sink: 0.2, minC: 2, slope: 0.4, tag: 'tree' });
       // CEREZO: pocos y de alturas muy distintas (pequeños, medianos y grandes), en claros libres; nunca junto a lo demás
       for (const [h, rMin] of [[3.2, 18], [4.4, 30], [7.8, 24], [3.8, 44], [6.2, 36], [2.8, 52], [5.2, 60], [8.4, 40]]) put('cerezo', h * rr(0.9, 1.1), { rMin, solidK: 0.12, topK: 0.55, sink: 0.12, minC: 3, slope: 0.4, tag: 'tree' });
-      // HUEVO SECRETO DE TERREMOTO: en el rincón noroeste de la meseta, escondido detrás de la Noria y de los edificios caídos
-      // (el punto más alejado del camino que tenga sitio libre). Se llega subiendo por los riscos de la meseta.
-      let best = null;
-      for (let x = -102; x <= -60; x += 2) for (let z = -102; z <= -50; z += 2) {
-        if (best && x + z >= best.x + best.z) continue;
-        if (terrainH(x, z) < 10) continue;
-        if (!fits(x, z, 3.4, 4, 1.2)) continue;
-        best = { x, z };
-      }
-      if (best) sc.medals = [{ x: best.x, y: terrainH(best.x, best.z) + 1.5, z: best.z, kind: 'medal', secret: 'mirador', solid: true }];
+      // el huevo viaja en la noria: su posición la mueve ella; los guardianes lo vigilan junto a la plataforma
+      const n = sc.noria;
+      if (n) sc.medals = [{ x: n.salida.x, y: n.salida.y + 1.5, z: n.salida.z, kind: 'medal', secret: 'noria', noria: true, guardAt: { x: n.salida.x, y: n.salida.y + 1.5, z: n.salida.z } }];
     },
   },
   // VOLCANO FURY (Lava): siete casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca

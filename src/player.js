@@ -347,6 +347,15 @@ export class Player {
       }
       return;
     }
+    // en la NORIA (scenarios/noria.js): la cabina coloca al héroe; aquí solo se anima de pie
+    if (this.noria) {
+      if (this.model) {
+        this.model.root.position.copy(pos);
+        this.model.update(dt, { speed: 0, grounded: true, vy: 0, power: 0, carrying: 0 });
+        this.applyPose();
+      }
+      return;
+    }
     // movimiento guiado (cuerda): solo se anima el modelo
     if (this.scripted) {
       if (this.model) {
