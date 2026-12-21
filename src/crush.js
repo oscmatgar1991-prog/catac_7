@@ -62,6 +62,7 @@ export class CrushHazard {
     const x = P.x + Math.cos(a) * r + player.vx * lead, z = P.z + Math.sin(a) * r + player.vz * lead;
     const S = CFG.SAFE;
     if (S && Math.hypot(x - S.x, z - S.z) < S.r + 3) return; // nunca dentro del refugio
+    if ((this.ctx.world.sc?.noCae || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) return;
     const gy = terrainH(x, z);
     if (Math.abs(gy - P.y) > 4) return;
     const it = this.theme.items[Math.floor(Math.random() * this.theme.items.length)];

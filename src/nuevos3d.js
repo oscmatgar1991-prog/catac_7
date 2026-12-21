@@ -272,12 +272,13 @@ const PLANS = {
       sc.medals = [{ x: seatX, y: seatY + 1.0, z: seatZ, kind: 'medal', decor: true, secret: 'trono', throne: { x, y, z, h, yaw } }];
       // EL HUEVO, escondido en la MINA de la pared sureste (mina.js): se entra con el dron tras vencer a los guardianes
       const mx = 34.9, mz = 70;
-      const mina = new Mina(scene, { x: mx, z: mz, fx: -1, fz: 0 });
+      const mina = new Mina(scene);
       sc.interior = mina;
       sc.medals.push(mina.medalla());
       const antes = sc.despues;
       sc.despues = () => { if (antes) antes(); mina.colisiones(K); };
-      placed.push({ x: mx, z: mz, r: 6 });
+      placed.push({ x: mx, z: mz, r: 7 });
+      sc.noCae = [{ x: mx, z: mz, r: 10 }];                        // nada se desploma sobre la entrada
       for (const list of new Set([sc.cands, K.cands])) if (list) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - mx, list[i].z - mz) < 6) list.splice(i, 1);
       sc.rockClear = [{ x: x + 1.5, z, r: 8 }, { x: mx - 2, z: mz, r: 7 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
       // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)

@@ -1,3 +1,4 @@
+import { excavar } from '../mina_entrada.js';
 import { modelBatch, modelHouse, pieceInfo, footprint, placeModel, halfSize, clearSpot } from './modelos3d.js';
 import { makeRng } from '../utils.js';
 import { portalFront } from '../kit.js';
@@ -39,7 +40,7 @@ function rockslideTerrain(x, z) {
   for (const L of LANES) { const d = pathDist(x, z, L).d; if (d < 5 && u > 12) h -= 2.2 * smoothstep(5, 1.2, d) * smoothstep(12, 24, u); } // canales
   h = refugeHeight(h, x, z);
   h = startFlat(h, x, z, 2);
-  return h;
+  return excavar(x, z, h); // túnel de la bocamina (mina_entrada.js)
 }
 
 export function build(K, { scene }) {

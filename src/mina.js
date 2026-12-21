@@ -7,6 +7,7 @@ import { ui } from './ui.js';
 import { Audio3D as audio } from './audio.js';
 import { damp, dampAngle, clamp, smoothstep } from './utils.js';
 import { Interior, brillo } from './interiores.js';
+import { BOCA, construirEntrada, colisionesEntrada } from './mina_entrada.js';
 
 // zonas transitables en metros: [u0, u1, w0, w1, alto del techo]  (u = lateral, w = hacia el fondo)
 const ZONAS = [
@@ -33,6 +34,7 @@ const MARCOS = [[0, 2.5, 2, 'w'], [0, 7, 2, 'w'], [0, 11.6, 2, 'w'], [0, 27, 2, 
   [-9, 16, 2, 'u'], [-13, 16, 2, 'u'], [9, 15.5, 1.5, 'u'], [4, 32, 2, 'u']];
 // vetas de cristales: [u, w, alto, color]
 const CRISTALES = [[-18.4, 33, 1.2, 0x4fd8ff], [-12, 36.4, 0.8, 0x9a6bff], [14.5, 10, 1.0, 0x58ffa8], [5.6, 19.4, 2.2, 0x4fd8ff], [2, 57.4, 1.4, 0xffc94a], [14.2, 56.5, 1.1, 0x9a6bff]];
+const PUERTA_W = 44.7; // puerta de piedra antes de la cámara del huevo
 const BAJADA = 4.5; // el suelo desciende desde la boca hasta el fondo
 const suelo = (w) => -BAJADA * smoothstep(8, 45, w);
 const altoEn = (u, w) => { let h = 0; for (const z of ZONAS) if (u >= z[0] && u < z[1] && w >= z[2] && w < z[3]) h = Math.max(h, z[4]); return h; }; // 0 = roca
@@ -62,18 +64,19 @@ void main() {
 const ruido = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s) - 0.5; };
 
 export class Mina extends Interior {
-  // (x, z) = boca de la mina en el mundo; (fx, fz) = hacia donde mira la boca (fuera)
-  constructor(scene, { x, z, fx, fz }) {
+  // la boca (BOCA) mira al oeste, hacia el valle
+  constructor(scene) {
     super();
-    this.ex = x; this.ez = z; this.fx = fx; this.fz = fz;
-    this.ey = terrainH(x, z);
+    const fx = -1, fz = 0;
+    this.ex = BOCA.x; this.ez = BOCA.z; this.fx = fx; this.fz = fz;
+    this.ey = BOCA.y;
     this.base = this.ey - 40;
     this.d = { x: -fx, z: -fz };
     this.l = { x: -fz, z: fx };
     this.dronPos = new THREE.Vector3();
     this.luces = null;
     this.construir(scene);
-    this.construirFuera(scene);
+    this.fuera = construirEntrada(scene);
   }
   punto(u, w, h = 0) { return new THREE.Vector3(this.ex + this.l.x * u + this.d.x * w, this.base + h, this.ez + this.l.z * u + this.d.z * w); }
   enMina(u, w, h = 0) { return this.punto(u, w, suelo(w) + h); }
@@ -168,6 +171,7 @@ export class Mina extends Interior {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.add(new THREE.Mesh(geo, mat));
+    this.construirPuerta(mat);
     // cristales, faroles de la boca y brillo de la cámara del huevo
     const gemaGeo = new THREE.OctahedronGeometry(1, 0);
     CRISTALES.forEach(([u, w, h, c], i) => {
@@ -185,45 +189,39 @@ export class Mina extends Interior {
     boca.position.copy(this.punto(0, -0.05, 1.8)); boca.rotation.y = Math.atan2(this.d.x, this.d.z); g.add(boca);
   }
 
-  /* ------------------------------- bocamina ------------------------------- */
-  construirFuera(scene) {
-    const F = new THREE.Group(); F.position.set(this.ex, this.ey, this.ez); F.rotation.y = Math.atan2(this.fx, this.fz); scene.add(F);
-    // en coordenadas del grupo: +z = hacia el valle, x = ancho
-    const mats = {};
-    const mat = (c) => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true }));
-    const pieza = (geo, c, x, y, z) => { const m = new THREE.Mesh(geo, mat(c)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; F.add(m); return m; };
-    const caja = (w, h, d, c, x, y, z) => pieza(new THREE.BoxGeometry(w, h, d), c, x, y, z);
-    const hueco = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.0), new THREE.MeshBasicMaterial({ color: 0x07050a })); hueco.position.set(0, 1.5, 0); F.add(hueco);
-    for (const s of [-1, 1]) caja(0.4, 3.2, 0.5, 0x7a4a26, s * 1.6, 1.4, 0.3);
-    caja(4.0, 0.45, 0.6, 0x7a4a26, 0, 3.15, 0.3);
-    caja(1.7, 0.6, 0.12, 0x9c7a48, 0, 3.7, 0.45);
-    for (const s of [-1, 1]) caja(0.18, 1.3, 0.3, 0x5a3a20, s * 1.2, 2.6, 0.35).rotation.z = s * 0.75;
-    // arco de peñascos que funde la entrada con la ladera
-    const roca = new THREE.DodecahedronGeometry(1, 0);
-    let n = 0;
-    for (const [x, y, z, r] of [[-3.0, 0.6, -0.5, 1.5], [-2.9, 2.4, -0.9, 1.3], [-2.2, 3.9, -1.2, 1.4], [-0.5, 4.5, -1.3, 1.5], [1.2, 4.4, -1.2, 1.4], [2.5, 3.6, -1.0, 1.3], [3.0, 2.0, -0.8, 1.4], [3.1, 0.4, -0.4, 1.5],
-      [-4.4, 0.3, -0.6, 1.2], [4.4, 0.4, -0.7, 1.3], [0, 4.0, -2.6, 2.4], [-2.2, 2.0, -2.6, 2.2], [2.3, 2.0, -2.6, 2.2], [-2.5, 0.1, 1.1, 0.5], [2.7, 0.1, 1.4, 0.4]]) {
-      const m = pieza(roca, n % 2 ? 0x6b6c76 : 0x5c5d66, x, y, z); m.scale.set(r, r * 0.85, r * 0.9); m.rotation.set(n, n * 2.3, n * 0.7); n++;
-    }
-    // raíles que salen de la boca y faroles
-    for (let z = 0.3; z < 4.6; z += 0.6) { const y = terrainH(this.ex + this.fx * z, this.ez + this.fz * z) - this.ey; caja(1.3, 0.07, 0.22, 0x5a3c22, 0, y + 0.05, z); for (const s of [-0.42, 0.42]) caja(0.07, 0.07, 0.62, 0x565a63, s, y + 0.11, z); }
-    for (const s of [-1, 1]) { const f = brillo(0xffb24a, 1.3); f.position.set(s * 1.55, 2.5, 0.75); F.add(f); }
+  /* ------------------------------- bocamina (mina_entrada.js) ------------------------------- */
+  colisiones(K) { this.colReja = colisionesEntrada(K); this.rejaY = [this.colReja.y0, this.colReja.y1]; }
+
+  /* ------------------------------- puerta de la cámara: solo la abre la luz del dron ------------------------------- */
+  construirPuerta(mat) {
+    const geo = new THREE.BoxGeometry(4.1, 3.5, 0.5, 4, 4, 1).toNonIndexed(), v = geo.attributes.position;
+    const col = [], c = new THREE.Color();
+    for (let i = 0; i < v.count; i++) { c.set(0x8c8698).multiplyScalar(1 + ruido(v.getX(i) * 3, v.getY(i) * 3, 1) * 0.5); col.push(c.r, c.g, c.b); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const hoja = this.hoja = new THREE.Mesh(geo, mat);
+    hoja.position.copy(this.enMina(8, PUERTA_W, 1.7)); hoja.rotation.y = Math.atan2(this.d.x, this.d.z);
+    this.hojaY = hoja.position.y; this.grupo.add(hoja);
+    const runa = this.runa = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.06, 6, 6), new THREE.MeshBasicMaterial({ color: 0x3a3050, fog: false }));
+    runa.position.set(0, 0, -0.29); hoja.add(runa);
+    this.cristalPos = this.enMina(8, PUERTA_W - 0.5, 3.0);
+    const gema = this.gema = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), new THREE.MeshBasicMaterial({ color: 0x5a4a80, fog: false }));
+    gema.position.copy(this.cristalPos); gema.scale.y = 1.6; this.grupo.add(gema);
+    this.gemaLuz = brillo(0xbfa6ff, 1.4); this.gemaLuz.position.copy(this.cristalPos); this.grupo.add(this.gemaLuz);
+    const haz = this.haz = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.05, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    haz.visible = false; this.grupo.add(haz);
+    this.cerrarPuerta();
   }
-  // cajas sólidas de la bocamina en el mundo (postes, peñascos y el fondo del hueco)
-  colisiones(K) {
-    const lado = { x: this.fz, z: -this.fx };
-    const solido = (x, z, a, b, alto) => { // x = ancho, z = hacia el valle, como en el grupo
-      const cx = this.ex + lado.x * x + this.fx * z, cz = this.ez + lado.z * x + this.fz * z, r = Math.hypot(a, b);
-      const s = K.solid(cx - r, cx + r, this.ey - 2, this.ey + alto, cz - r, cz + r, 'static');
-      s.rect = { cx, cz, fx: this.fx, fz: this.fz, a, b }; s.noMantle = true;
-    };
-    for (const s of [-1, 1]) { solido(s * 3.1, -0.4, 1.35, 1.2, 4.6); solido(s * 1.6, 0.3, 0.2, 0.25, 3.3); }
-    solido(0, -1.3, 1.8, 1.2, 5.0);
+  cerrarPuerta() {
+    this.abierta = false; this.enfoque = 0; this.subida = 0;
+    this.hoja.position.y = this.hojaY; this.hoja.visible = true; this.haz.visible = false;
+    this.gema.visible = this.gemaLuz.visible = true;
+    this.runa.material.color.set(0x3a3050); this.gema.material.color.set(0x5a4a80); this.gemaLuz.material.opacity = 0.25;
   }
+  ante(P) { const { u, w } = this.local(P.pos.x, P.pos.z); return u > 6 && u < 10 && w > 40.5 && w < PUERTA_W; }
 
   /* ------------------------------- jugar ------------------------------- */
   inicio() { return { pos: this.enMina(0, 1.2), facing: Math.atan2(this.d.x, this.d.z) }; }
-  puerta() { const x = this.ex + this.fx * 2.2, z = this.ez + this.fz * 2.2; return { pos: new THREE.Vector3(x, terrainH(x, z), z), facing: Math.atan2(this.fx, this.fz) }; }
+  puerta() { return { pos: new THREE.Vector3(this.ex - 1.3, this.ey + 0.03, this.ez), facing: Math.atan2(this.fx, this.fz) }; }
   dentroDe(x, z, y, P) {
     const { u, w } = this.local(x, z), m = P.R + 0.12;
     return altoEn(u - m, w - m) > 0 && altoEn(u + m, w - m) > 0 && altoEn(u - m, w + m) > 0 && altoEn(u + m, w + m) > 0 && w >= 0.4;
@@ -232,6 +230,7 @@ export class Mina extends Interior {
   solidos(x, z, P) {
     const { u, w } = this.local(x, z), y = this.base + suelo(w), out = [{ top: y, bot: y - 2 }];
     for (const [, pu, pw, a, b, alto] of OBJETOS) if (Math.abs(u - pu) < a + P.R && Math.abs(w - pw) < b + P.R) { const s = this.base + suelo(pw); out.push({ top: s + alto, bot: s - 1 }); }
+    if (!this.abierta && Math.abs(u - 8) < 2 + P.R && Math.abs(w - PUERTA_W) < 0.25 + P.R) { const s = this.base + suelo(PUERTA_W); out.push({ top: s + 3.5, bot: s - 1 }); }
     return out;
   }
   yawCamara() { return Math.atan2(this.fx, this.fz); }
@@ -243,7 +242,7 @@ export class Mina extends Interior {
       const { u, w } = this.local(x, z), m = margen;
       const h = w < 0.15 ? 0 : Math.min(altoEn(u - m, w - m), altoEn(u + m, w - m), altoEn(u - m, w + m), altoEn(u + m, w + m));
       const rel = y - this.base - suelo(w);
-      if (!h || rel > h - 0.3 || rel < 0.3) break;
+      if (!h || rel > h - 0.3 || rel < 0.3 || (!this.abierta && u > 5.8 && u < 10.2 && w > PUERTA_W - 0.45 && w < PUERTA_W + 0.45)) break;
       out.set(x, y, z);
     }
     return out;
@@ -255,18 +254,22 @@ export class Mina extends Interior {
     this.dronPos.copy(game.player.pos); this.dronPos.y += 2.2;
     this.camPos = null;
     game.dron.acompanar(this.dronPos);
+    audio.cueva(true); audio.duck(true);
+    this.gotaT = 1;
   }
   ocultar(game) {
     super.ocultar(game);
     if (!this.luces) return;
     game.world.hemi.intensity = this.luces.hemi; game.world.sun.intensity = this.luces.sun; this.luces = null;
     game.dron.guardar();
+    audio.cueva(false); audio.duck(false);
   }
   // cámara al hombro que respeta las paredes, dron acompañante y oscuridad según se avanza
   camara(game, dt) {
     if (!this.dentro) return;
     const P = game.player, ch = game.chase, paso = dt || 0.016;
     ui.setOverlay('dust', 0);
+    audio.stopBeds(); // ni viento ni rocas aquí dentro
     const { w } = this.local(P.pos.x, P.pos.z), k = smoothstep(1, 12, w);
     game.world.hemi.intensity = this.luces.hemi * (1 - 0.86 * k);
     game.world.sun.intensity = this.luces.sun * (1 - k);
@@ -290,15 +293,45 @@ export class Mina extends Interior {
     const cab = new THREE.Vector3(P.pos.x, P.pos.y + P.H * 0.9, P.pos.z);
     const meta = new THREE.Vector3(P.pos.x + fx * 1.1 + fz * 0.7, P.pos.y + P.H + 0.55 + Math.sin(this.t * 2.4) * 0.07, P.pos.z + fz * 1.1 - fx * 0.7);
     this.hasta(cab, meta, 0.3, meta);
+    if (this.enfoque > 0 && this.enfoque < 2.4) meta.copy(this.enMina(8, PUERTA_W - 1.7, 2.6)); // vuela hacia el cristal
     this.dronPos.set(damp(this.dronPos.x, meta.x, 7, paso), damp(this.dronPos.y, meta.y, 7, paso), damp(this.dronPos.z, meta.z, 7, paso));
-    this.hasta(cab, this.dronPos, 0.3, meta); this.dronPos.copy(meta); // si al girar una esquina queda detrás de la roca, vuelve al héroe
+    if (!(this.enfoque > 0 && this.enfoque < 2.4)) { this.hasta(cab, this.dronPos, 0.3, meta); this.dronPos.copy(meta); } // si al girar una esquina queda detrás de la roca, vuelve al héroe
     game.dron.seguir(this.dronPos, P.facing, this.t);
     if (game.guia && game.guia.x) game.guia.x.root.visible = false; // la guía no atraviesa la roca: aquí guía el dron
     this.uni.uDron.value.copy(this.dronPos);
     this.uni.uDir.value.set(fx, -0.35, fz).normalize();
+    const enfocando = this.enfoque > 0 && this.enfoque < 2.4 && this.dronPos.distanceTo(meta.copy(this.enMina(8, PUERTA_W - 1.7, 2.6))) < 0.8;
+    this.haz.visible = enfocando;
+    if (enfocando) {
+      const v = this.cristalPos.clone().sub(this.dronPos), l = v.length();
+      this.haz.position.copy(this.dronPos).addScaledVector(v, 0.5);
+      this.haz.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); this.haz.scale.set(1, l, 1);
+      this.uni.uDir.value.copy(v);
+    }
   }
-  animar(dt) {
-    if (!this.dentro) return;
+  animar(dt, game) {
+    const P = game.player, abierta = !!game.guard && game.guard.cleared;
+    this.fuera.animar(this.t, abierta, dt);
+    if (this.colReja) { const [a, z] = this.rejaY; this.colReja.y0 = abierta ? a - 60 : a; this.colReja.y1 = abierta ? a - 59 : z; }
+    if (!this.dentro) { // se entra andando por el túnel
+      if (abierta && !game.boss && game.state === 'playing' && this.puede(P) && P.pos.x > this.ex + 3.6 && P.pos.x < this.ex + 6.2 && Math.abs(P.pos.z - this.ez) < 1.8 && P.pos.y < this.ey + 2) this.meter(game);
+      return;
+    }
+    if (this.local(P.pos.x, P.pos.z).w < 0.75) { this.salir(game); return; } // y se sale andando hacia la luz
+    this.gotaT -= dt;
+    if (this.gotaT <= 0) { this.gotaT = 0.8 + Math.random() * 2.8; audio.gota(); }
+    if (this.enfoque > 0 && !this.abierta) { // el cristal se carga con la luz del dron y la puerta sube
+      this.enfoque += dt;
+      const k = clamp((this.enfoque - 0.8) / 1.6, 0, 1);
+      this.gema.material.color.setRGB(0.1 + 0.9 * k, 0.07 + 0.85 * k, 0.22 + 0.78 * k);
+      this.gemaLuz.material.opacity = 0.25 + 0.75 * k; this.runa.material.color.copy(this.gema.material.color);
+      if (this.enfoque > 2.4) {
+        if (!this.subida) { audio.success(); audio.noiseBurst(1.6, 120, 0.5, 'lowpass'); ui.banner('good', '💎 ¡El cristal responde a la luz!', 'La puerta de la cámara se abre'); }
+        this.subida += dt;
+        this.hoja.position.y = this.hojaY + Math.min(1, this.subida / 1.6) * 3.6;
+        if (this.subida > 1.6) { this.abierta = true; this.hoja.visible = this.gema.visible = this.gemaLuz.visible = false; }
+      }
+    }
     this.uni.uT.value = this.t;
     this.aro.material.opacity = 0.55 + 0.2 * Math.sin(this.t * 2.2);
     this.destellos.forEach((s, i) => {
@@ -306,22 +339,32 @@ export class Mina extends Interior {
       s.position.copy(this.enMina(ALTAR[0] + Math.cos(a) * r, ALTAR[1] + Math.sin(a) * r, h));
     });
   }
-  cercaPuerta(P) { const s = this.puerta().pos; return Math.hypot(P.pos.x - s.x, P.pos.z - s.z) < 2.4 && Math.abs(P.pos.y - s.y) < 2; }
+  cercaPuerta(P) { return P.pos.x > this.ex - 2.5 && P.pos.x < this.ex + 1 && Math.abs(P.pos.z - this.ez) < 2.2 && Math.abs(P.pos.y - this.ey) < 2; }
   salidaCerca(P) { return this.local(P.pos.x, P.pos.z).w < 2.8; }
+  meter(game) {
+    this.entrar(game);
+    ui.banner('find', '⛏️ La mina de Pedregal', 'Tu dron te ilumina · explora las galerías y busca el huevo');
+  }
+  reset(game) { super.reset(game); this.cerrarPuerta(); audio.cueva(false); }
   interact(game) {
     const P = game.player;
-    if (this.dentro) { if (this.salidaCerca(P)) this.salir(game); return true; }
-    if (!this.cercaPuerta(P) || !this.puede(P)) return false;
-    if (!this.libre(game)) { game.noriaAviso('🛡️ Vence antes a los guardianes para entrar en la mina'); return true; }
-    this.entrar(game);
-    audio.tip();
-    ui.banner('find', '⛏️ La mina de Pedregal', 'Tu dron te ilumina · explora las galerías y busca el huevo');
-    return true;
+    if (this.dentro) {
+      if (this.salidaCerca(P)) this.salir(game);
+      else if (!this.abierta && !this.enfoque && this.ante(P)) { this.enfoque = 0.001; audio.tip(); }
+      return true;
+    }
+    if (!this.cercaPuerta(P)) return false;
+    if (!this.libre(game)) { game.noriaAviso('🛡️ Vence a los guardianes para que se levante la reja'); return true; }
+    return false;
   }
   prompt(game, KEY) {
     const P = game.player;
-    if (this.dentro) return this.salidaCerca(P) ? `${KEY('E', '🚪')} Salir de la mina` : null;
+    if (this.dentro) {
+      if (this.salidaCerca(P)) return `${KEY('E', '🚪')} Salir de la mina`;
+      if (!this.abierta && !this.enfoque && this.ante(P)) return `${KEY('E', '🔦')} Iluminar el cristal con el dron`;
+      return null;
+    }
     if (!this.cercaPuerta(P)) return null;
-    return this.libre(game) ? `${KEY('E', '⛏️')} Entrar en la mina con el dron` : '🔒 Mina · vence a los guardianes';
+    return this.libre(game) ? '⛏️ Entra en la mina' : '🔒 Reja cerrada · vence a los guardianes';
   }
 }

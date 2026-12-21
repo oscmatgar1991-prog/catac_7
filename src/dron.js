@@ -140,7 +140,11 @@ export class Dron {
   }
 
   /* ---------- acompañante (mina de Rockslide): el mismo dron sigue al héroe e ilumina; no gasta tiempo ni se pilota ---------- */
-  acompanar(pos) { this.compa = pos; this.obj.visible = true; this.obj.userData.setFold(0); this.obj.position.copy(pos); }
+  acompanar(pos) {
+    this.compa = pos; this.obj.visible = true; this.obj.userData.setFold(0); this.obj.position.copy(pos); this.obj.scale.setScalar(1.7);
+    if (!this.halo) { this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff0c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.55 })); this.halo.scale.setScalar(0.45); this.halo.position.set(0, -0.04, 0.12); this.obj.add(this.halo); }
+    this.halo.visible = true;
+  }
   seguir(pos, yaw, t) {
     if (!this.compa) return;
     this.obj.position.copy(pos); this.obj.rotation.set(0.12, yaw, 0, 'YXZ');
@@ -149,7 +153,7 @@ export class Dron {
   }
   guardar() {
     if (!this.compa) return;
-    this.compa = null; this.obj.visible = false; this.obj.userData.cone.visible = false; this.obj.userData.setFold(1);
+    this.compa = null; this.obj.visible = false; this.obj.scale.setScalar(1); if (this.halo) this.halo.visible = false; this.obj.userData.cone.visible = false; this.obj.userData.setFold(1);
     if (this.g.torch) this.g.torch.intensity = 0;
   }
 

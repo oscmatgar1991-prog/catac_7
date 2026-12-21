@@ -75,6 +75,23 @@ function osc({ f0 = 440, f1 = f0, dur = 0.4, type = 'sine', vol = 0.2, attack = 
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 
+/* ---------- AMBIENTE DE CUEVA (mina de Rockslide): rumor grave y goteo con eco ---------- */
+let cueva = null;
+function cuevaSet(on) {
+  if (on && !cueva) {
+    const out = sfxOut(); if (!out) return;
+    const g = ctx.createGain(); g.gain.value = 0; g.connect(out);
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 190; src.connect(f); f.connect(g); src.start();
+    const o = ctx.createOscillator(); o.frequency.value = 55; const og = ctx.createGain(); og.gain.value = 0.3; o.connect(og); og.connect(g); o.start();
+    g.gain.setTargetAtTime(0.5, ctx.currentTime, 0.8);
+    cueva = { g, src, o };
+  } else if (!on && cueva) {
+    const c = cueva; cueva = null;
+    c.g.gain.setTargetAtTime(0, ctx.currentTime, 0.3); c.src.stop(ctx.currentTime + 1.5); c.o.stop(ctx.currentTime + 1.5);
+  }
+}
+
 /* ---------- EFECTOS CON ARCHIVOS (carpeta public/sounds, licencia CC0 — ver public/sounds/CREDITOS.txt) ----------
    Se cargan una sola vez (descarga en segundo plano tras el primer gesto), se reproducen con un nodo de ganancia propio y
    tienen: tiempo mínimo entre repeticiones (gap) y máximo de copias a la vez (max), para no saturar ni ralentizar el juego.
@@ -377,7 +394,7 @@ export const Audio3D = {
       .then((buf) => { trackBuf[want] = buf; musicLoading = false; if (want !== track) this.startMusic(); else play(); })
       .catch((e) => { musicLoading = false; console.warn('[música]', e); });
   },
-  setTrack(name) {
+  setTrack(name) { if (name === 'menu') cuevaSet(false);
     if (!TRACKS[name] || name === track) return;
     track = name;
     if (!musicSrc) return; // si aún no suena nada, startMusic usará la nueva pista
@@ -395,6 +412,8 @@ export const Audio3D = {
   get volume() { return masterVol; },
   // eventos dinámicos de los mundos: ev('rayo','boom') · bed('wave', 0..1) (capa continua)
   ev(tag, name) { try { evPlay(tag, name); } catch (e) { /* sin audio */ } },
+  cueva(on) { try { cuevaSet(on); } catch (e) { /* sin audio */ } },
+  gota() { try { const f = 1200 + Math.random() * 600; osc({ f0: f, f1: f * 0.45, dur: 0.12, vol: 0.16 }); osc({ f0: f, f1: f * 0.45, dur: 0.16, vol: 0.06, delay: 0.23 }); } catch (e) { /* sin audio */ } },
   bed(name, lvl, pitch) { try { bedSet(name, lvl, pitch); } catch (e) { /* sin audio */ } },
   stopBeds() { for (const k in beds) beds[k].g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); },
   // efectos con archivo
