@@ -203,7 +203,7 @@ const PLANS = {
     need: ['noria', 'catedral', 'casa_gotica', 'edificio2', 'bus', 'hidrante', 'arbol_blanco', 'arbol_blue', 'cerezo'],
     run({ put, K, rr, R, scene, fits, sc }) {
       // NORIA funcional (scenarios/noria.js): mismo sitio y giro que antes; lleva el HUEVO SECRETO en una cabina
-      put('noria', 24, { rMin: 40, slope: 0.4, builder: ([x, z], ry) => montarNoria(K, sc, scene, { x, z, h: 24, ry, mobile: K.mobile }) });
+      put('noria', 24, { rMin: 40, slope: 0.4, builder: ([x, z], ry) => montarNoria(K, sc, scene, { x, z, h: 30, ry, mobile: K.mobile }) });
       put('catedral', 26, { skip: true, rMin: 28, solidK: 0.75, topK: 0.85, sink: 0.2, slope: 0.45 });     // gran plaza de la ciudad
       for (let i = 0; i < 6; i++) put('casa_gotica', rr(10, 13), { rMin: 20, solidK: 0.85, topK: 0.92, sink: 0.2, slope: 0.35 });
       for (let i = 0; i < 5; i++) put('edificio2', rr(14, 18), { rMin: 20, solidK: 0.85, topK: 0.95, sink: 0.2, slope: 0.35 });
@@ -214,7 +214,7 @@ const PLANS = {
       for (const [h, rMin] of [[3.2, 18], [4.4, 30], [7.8, 24], [3.8, 44], [6.2, 36], [2.8, 52], [5.2, 60], [8.4, 40]]) put('cerezo', h * rr(0.9, 1.1), { rMin, solidK: 0.12, topK: 0.55, sink: 0.12, minC: 3, slope: 0.4, tag: 'tree' });
       // el huevo viaja en la noria: su posición la mueve ella; los guardianes lo vigilan junto a la plataforma
       const n = sc.noria;
-      if (n) sc.medals = [{ x: n.salida.x, y: n.salida.y + 1.5, z: n.salida.z, kind: 'medal', secret: 'noria', noria: true, guardAt: { x: n.salida.x, y: n.salida.y + 1.5, z: n.salida.z } }];
+      if (n) sc.medals = [{ x: n.salida.x, y: n.salida.y + 1.5, z: n.salida.z, kind: 'medal', secret: 'noria', noria: true, guardAt: { x: n.salida.x + Math.sin(n.root.rotation.y) * 6, y: n.salida.y + 1.5, z: n.salida.z + Math.cos(n.root.rotation.y) * 6 } }];
     },
   },
   // VOLCANO FURY (Lava): siete casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca
