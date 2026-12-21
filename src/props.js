@@ -181,11 +181,39 @@ export function propAt(name, h, x = 0, y = 0, z = 0, ry = 0) {
   return m;
 }
 
+// Roca de lava SIN la llama de encima (Volcán). La llama viene dentro de la malla del modelo, como piezas sueltas por encima del
+// 60 % de la altura: se crea una copia de la geometría sin esas piezas (el original no se toca) y se reutiliza en todas las copias.
+const _sinLlama = new Map();
+export function sinLlama(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.index) return;
+    let g = _sinLlama.get(o.geometry);
+    if (!g) {
+      const src = o.geometry, ix = src.index.array, pos = src.attributes.position, n = pos.count;
+      src.computeBoundingBox();
+      const y0 = src.boundingBox.min.y, hh = (src.boundingBox.max.y - y0) || 1;
+      const par = new Int32Array(n).map((_, i) => i);
+      const f = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+      for (let i = 0; i < ix.length; i += 3) { const a = f(ix[i]); par[f(ix[i + 1])] = a; par[f(ix[i + 2])] = a; }
+      const top = new Map();
+      for (let i = 0; i < n; i++) { const r = f(i), y = (pos.getY(i) - y0) / hh; if (!top.has(r) || y > top.get(r)) top.set(r, y); }
+      const keep = [];
+      for (let i = 0; i < ix.length; i += 3) if (top.get(f(ix[i])) <= 0.6) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+      g = src.clone();
+      g.setIndex(keep);
+      _sinLlama.set(src, g);
+    }
+    o.geometry = g;
+  });
+  return root;
+}
+
 // Muchas copias de un modelo en una sola llamada de dibujo (InstancedMesh).
 // list: [{ x, y, z, h, ry, rx?, rz?, sx? }] (h = altura en metros, pies en y; sx = ancho relativo)
-export function propInstances(name, list, { shadow = true } = {}) {
+export function propInstances(name, list, { shadow = true, sinLlama: sl = false } = {}) {
   const root = propModel(name);
   if (!root || !list.length) return null;
+  if (sl) sinLlama(root);
   root.updateMatrixWorld(true);
   const group = new THREE.Group();
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();

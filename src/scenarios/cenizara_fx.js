@@ -879,7 +879,7 @@ export function createCenizaraFX(C) {
     }
     const mobile = K.mobile;
     for (const [name, list, shadow] of [['arbolseco_lo', lists.seco, !mobile], ['arbolfuego_lo', lists.fuego, !mobile], ['cristal_lo', lists.crys, false], ['rocas_lo', lists.rocas, !mobile], ['arbol_seco_fantasia', lists.fant, !mobile], ['arbol_de_fuego', lists.fire3, !mobile]]) {
-      const m = (name === 'arbolseco_lo' && propInstances('arbol_seco_roble', list, { shadow })) || propInstances(name, list, { shadow });   // ARBOL_SECO_ROBLE sustituye a los árboles secos
+      const m = (name === 'arbolseco_lo' && propInstances('arbol_seco_roble', list, { shadow })) || propInstances(name, list, { shadow, sinLlama: name === 'rocas_lo' });   // (las rocas de lava van sin la llama de cartón de encima)   // ARBOL_SECO_ROBLE sustituye a los árboles secos
       if (m) scene.add(m);
     }
     const mats = {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { propAt } from '../props.js';
+import { propAt, sinLlama } from '../props.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { fantasyTreeBatch } from './arboles_fantasia.js';
 import { lavaMaterial } from './cenizara_rt.js';
@@ -244,6 +244,7 @@ export function build(K, { scene }) {
   const prop = (name, h, x, y, z, ry = 0, tilt = null) => {
     const m = propAt(name, h, x, y, z, ry);
     if (!m) return null;
+    if (name === 'rocas') sinLlama(m);   // roca de lava sin la llama de encima
     if (tilt) { m.rotation.x = tilt[0]; m.rotation.z = tilt[1]; }
     scene.add(m);
     props.push(m);
