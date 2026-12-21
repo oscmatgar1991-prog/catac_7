@@ -691,6 +691,7 @@ export class Player {
       const hN = terrainH(nx, nz);
       if (hN > pos.y + 0.1 + 0.9 * Math.hypot(dx, dz)) { if (dx !== 0) this.vx *= 0.2; else this.vz *= 0.2; return; }
     }
+    if (this.world.muro && !this.swimming && this.world.muro(nx, nz, pos.y, dx, dz)) { if (dx !== 0) this.vx *= 0.2; else this.vz *= 0.2; return; }
     pos.x = nx;
     pos.z = nz;
     if (stepTo > pos.y && this.vy <= 2) {
@@ -759,7 +760,7 @@ export class Player {
       this.support = waterFloor > floor ? null : sup;
       this.coyote = 0.11;
       // laderas casi verticales (mundos con climbLimit): no se puede quedar quieto sobre ellas, se resbala cuesta abajo
-      if (w.climbLimit && !sup) {
+      if ((w.climbLimit || (w.muro && w.muro(pos.x, pos.z, -Infinity, 1, 0))) && !sup) {
         const gx = terrainH(pos.x + 0.4, pos.z) - terrainH(pos.x - 0.4, pos.z), gz = terrainH(pos.x, pos.z + 0.4) - terrainH(pos.x, pos.z - 0.4), gl = Math.hypot(gx, gz) / 0.8;
         if (gl > 1.05) { const k = Math.min(1, (gl - 1.05) * 2) * 5 * dt / (gl * 0.8); pos.x -= gx * k; pos.z -= gz * k; }
       }
@@ -913,6 +914,7 @@ export class ChaseCam {
     }
     tHit = Math.max(tHit, Math.min(1, 1.6 / Math.max(this.dist, 0.1)));
     desired.set(ox + ddx * tHit, oy + ddy * tHit, oz + ddz * tHit);
+    if (this.world.camCaja) this.world.camCaja(tgt, desired); // recintos (santuario): la cámara no se sale
     if (CANOPIES.length && !F && !Vh) this.dodgeCanopy(tgt, desired, dt, snap);
     const gy = terrainH(desired.x, desired.z) + 0.5;
     if (desired.y < gy) desired.y = gy;

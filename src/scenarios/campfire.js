@@ -1,4 +1,5 @@
 import { paintedCar, propModel } from '../props.js';
+import { santuario } from '../santuario.js';
 import { decorCampfire, freeSpot, slope } from './mundos_decor.js';
 import { modelBatch, modelHouse, modelBridge, placeModel, halfSize, pieceInfo } from './modelos3d.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, gauss, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
@@ -175,12 +176,9 @@ export function build(K, { scene }) {
   K.box((CAVE.x0 + CAVE.x1) / 2, CAVE.ceil, (CAVE.z0 + CAVE.z1) / 2, CAVE.x1 - CAVE.x0, 15.2 - CAVE.ceil, CAVE.z1 - CAVE.z0, rockD, { tag: 'cave' });
   K.box(-87, 14.3, 24, 2.2, 0.9, 11, rock, { solid: false }); // labio de roca de la cascada
   for (let i = 0; i < 9; i++) K.ico(rr(CAVE.x0, CAVE.x1), 15.2, rr(CAVE.z0 - 2, CAVE.z1 + 2), rr(1, 2.2), rr(0.5, 1.2), rr(1, 2.2), rock);
-  // cristales luminosos y setas de la cueva
-  for (let i = 0; i < 12; i++) {
-    const x = rr(CAVE.x0 + 1, CAVE.x1 - 2), z = rng.chance(0.5) ? CAVE.z0 + rr(0.3, 1.2) : CAVE.z1 - rr(0.3, 1.2);
-    K.ico(x, CAVE.floor + rr(0.2, 1.4), z, 0.3, rr(0.6, 1.1), 0.3, rng.chance(0.5) ? 0x6ae8ff : 0xb68aff, { key: 'glow', ry: rr(0, 3) });
-  }
-  for (let i = 0; i < 6; i++) { const x = CAVE.x0 + 1 + i * 2, z = CAVE.z0 + 1.2; K.cyl(x, CAVE.floor, z, 0.08, 0.35, 0xf0e0c0); K.ico(x, CAVE.floor + 0.42, z, 0.28, 0.14, 0.28, 0xff7a4a, { key: 'glow' }); }
+  // (los cristales y setas antiguos dieron paso al santuario; se hacen los mismos sorteos para no mover el resto del mapa)
+  for (let i = 0; i < 12; i++) { rr(CAVE.x0 + 1, CAVE.x1 - 2); if (rng.chance(0.5)) rr(0.3, 1.2); else rr(0.3, 1.2); rr(0.2, 1.4); rr(0.6, 1.1); rng.chance(0.5); rr(0, 3); }
+  santuario(K, scene, { ...CAVE, huevo: { x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24 } });
   // tesoro del fondo: un pequeño altar de piedra con la medalla
   K.box(CAVE.x0 + 1.8, CAVE.floor, 24, 1.6, 0.6, 1.6, 0x9a8e82, { tag: 'altar' });
   coll.push({ x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24, kind: 'medal', secret: 'cascada' });
@@ -543,7 +541,7 @@ export function build(K, { scene }) {
     { id: 'tunel', name: 'Túnel del Minero', x0: 56, x1: 72, z0: TUN.z - TUN.half, z1: TUN.z + TUN.half, y0: 0, y1: TUN.ceil },
   ];
   const caves = [
-    { x0: CAVE.x0, x1: CAVE.x1 + 0.5, z0: CAVE.z0, z1: CAVE.z1, y1: CAVE.ceil, light: [CAVE.x0 + 4, CAVE.floor + 3, 24, 0x7ad8ff] },
+    { x0: CAVE.x0, x1: CAVE.x1 + 0.5, z0: CAVE.z0, z1: CAVE.z1, y1: CAVE.ceil, light: [CAVE.x0 + 6, CAVE.floor + 3.4, 24, 0x52d8cc] },
     { x0: TUN.x0 + 4, x1: TUN.x1 - 4, z0: TUN.z - TUN.half - 0.5, z1: TUN.z + TUN.half + 0.5, y1: TUN.ceil, light: [64, TUN.floor + 3, TUN.z, 0xffb060] },
   ];
   // troncos flotantes que van y vienen por el río (cruce este)
@@ -665,6 +663,12 @@ export function build(K, { scene }) {
       fireSeedPool: burnCenters.concat([[84, 72], [96, 70], [40, -50], [-40, 20]]),
       roadPts: ROAD,
       noSpawn: (x, z) => Math.hypot(x - SEQ.x, z - SEQ.z) < 4,
+      // dentro del santuario la cámara se queda de este lado de la cascada
+      camCaja(t, d) {
+        if (t.x < CAVE.x0 || t.x > CAVE.x1 - 0.5 || t.z < CAVE.z0 || t.z > CAVE.z1 || t.y > CAVE.ceil) return;
+        d.x = Math.min(d.x, Math.max(CAVE.x1 + 0.6, t.x + 3.5)); d.y = Math.min(d.y, CAVE.ceil - 0.5);
+        d.z = Math.min(CAVE.z1 - 0.7, Math.max(CAVE.z0 + 0.7, d.z));
+      },
       campfire: {
         collectibles: coll, secrets, caves, logs,
         waterfall: { x: -86.3, z0: 19.2, z1: 28.8, y0: WATER_Y - 0.2, y1: 15.0 },

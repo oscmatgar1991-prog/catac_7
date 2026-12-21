@@ -350,7 +350,20 @@ export class Faro extends Interior {
 }
 
 /* ------------------------------------ ESFINGE ------------------------------------ */
-const PASILLO = { a: 2.2, largo: 12, h: 5.8 }, SALA = { a: 6.5, fin: 25, h: 6.2 }, ALTAR = 20;
+const PASILLO = { a: 2.2, largo: 12, h: 6.8 }, SALA = { a: 6.5, fin: 25, h: 6.8 }, ALTAR = 20;
+const ATRAS = -7; // la arquitectura sigue por detrás de la entrada: la cámara nunca choca con una pared ni ve negro
+// la cámara baja por esta rampa lisa (no peldaño a peldaño: así no da botes)
+const rampa = (w) => ALTURA * clamp((RELLANO + PELDANOS * HUELLA - w) / (PELDANOS * HUELLA), 0, 1);
+// luz pintada en los vértices: claridad del día en la entrada, penumbra cálida y charcos de luz junto a cada antorcha
+const FOCOS = [[2.2, 3], [2.2, 9], [6.5, 15], [6.5, 21]];
+function luzDe(x, y, z) {
+  const dia = 0.7 * clamp((7 - z) / 7, 0, 1);
+  let t = 0;
+  for (const [a, w] of FOCOS) for (const s of [-1, 1]) t += 0.5 * Math.exp(-((x - s * a) ** 2 + (z - w) ** 2 + (y - (w === 3 ? 4.4 : 2.6)) ** 2) / 7);
+  t += 0.45 * Math.exp(-(x * x + (z - ALTAR) ** 2) / 14);
+  const b = 0.25; // penumbra
+  return [Math.min(1.15, b + dia + t), Math.min(1.1, b * 0.9 + dia * 0.95 + t * 0.74), Math.min(1.05, b * 0.78 + dia * 0.86 + t * 0.42)];
+}
 // escalera de bajada: rellano arriba (w < RELLANO) y peldaños hasta el suelo del pasadizo
 const RELLANO = 1.6, PELDANOS = 12, HUELLA = 0.42, ALZA = 0.25, ALTURA = PELDANOS * ALZA;
 const alturaEscalera = (w) => (w < RELLANO ? ALTURA : Math.max(0, ALTURA - (Math.floor((w - RELLANO) / HUELLA) + 1) * ALZA));
@@ -424,25 +437,46 @@ export class Esfinge extends Interior {
     const g = this.grupo = new THREE.Group();
     g.position.copy(this.punto(0, 0)); g.rotation.y = Math.atan2(this.d.x, this.d.z); g.visible = false; scene.add(g);
     // en coordenadas del grupo: z = fondo (w), x = -u
-    const pano = (w, h, x, y, z, ry, rx, color) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), plano(color, { map: texLadrillo(w / 3.2, h / 3.2) }));
-      m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); g.add(m);
+    const pano = (w, h, x, y, z, ry, rx, color, mapa = true) => {
+      const geo = new THREE.PlaneGeometry(w, h, Math.ceil(w / 0.8), Math.ceil(h / 0.8));
+      const m = new THREE.Mesh(geo, plano(color, { map: mapa ? texLadrillo(w / 3.2, h / 3.2) : null, vertexColors: true }));
+      m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); m.updateMatrix();
+      const p = geo.attributes.position, cols = [], q = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i).applyMatrix4(m.matrix); cols.push(...luzDe(q.x, q.y, q.z)); }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      g.add(m);
+      return m;
     };
     const { a, largo, h } = PASILLO, A = SALA.a, F = SALA.fin, H = SALA.h, L = F - largo, mz = (largo + F) / 2;
-    pano(a * 2, largo, 0, 0, largo / 2, 0, -Math.PI / 2, 0x9a7444);
-    pano(A * 2, L, 0, 0, mz, 0, -Math.PI / 2, 0x9a7444);
-    pano(a * 2, largo, 0, h, largo / 2, 0, Math.PI / 2, 0x6a4c2a);
+    const inicioSuelo = RELLANO + PELDANOS * HUELLA, lp = largo - ATRAS, mp = (largo + ATRAS) / 2;
+    pano(a * 2, largo - inicioSuelo, 0, 0, (largo + inicioSuelo) / 2, 0, -Math.PI / 2, 0xb08a54);
+    pano(A * 2, L, 0, 0, mz, 0, -Math.PI / 2, 0xb08a54);
+    pano(a * 2, lp, 0, h, mp, 0, Math.PI / 2, 0x6a4c2a);
     pano(A * 2, L, 0, H, mz, 0, Math.PI / 2, 0x6a4c2a);
-    pano(largo, h, -a, h / 2, largo / 2, Math.PI / 2, 0, 0xd0a466);
-    pano(largo, h, a, h / 2, largo / 2, -Math.PI / 2, 0, 0xd0a466);
-    pano(a * 2, h, 0, h / 2, 0, 0, 0, 0x7a5a34);
+    pano(lp, h, -a, h / 2, mp, Math.PI / 2, 0, 0xd0a466);
+    pano(lp, h, a, h / 2, mp, -Math.PI / 2, 0, 0xd0a466);
     pano(L, H, -A, H / 2, mz, Math.PI / 2, 0, 0xc0945a);
     pano(L, H, A, H / 2, mz, -Math.PI / 2, 0, 0xc0945a);
     pano(A * 2, H, 0, H / 2, F, Math.PI, 0, 0xd8ac6c);
     for (const s of [-1, 1]) pano(A - a, H, s * (a + A) / 2, H / 2, largo, 0, 0, 0xb08850);
-    pano(a * 2, H - h, 0, (H + h) / 2, largo, 0, 0, 0xb08850);
-    // salida, pilares, altar y antorchas
-    const luzSalida = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.4), plano(0xfff0c0)); luzSalida.position.set(0, ALTURA + 1.2, 0.03); g.add(luzSalida);
+    // LA ESCALERA: solo las caras que se pisan (desde arriba nada tapa la vista), cada peldaño con su canto dorado
+    // y la sombra en el de abajo; zancas laterales que dibujan el perfil de la bajada
+    pano(a * 2, RELLANO - ATRAS, 0, ALTURA, (RELLANO + ATRAS) / 2, 0, -Math.PI / 2, 0xc59a5c);
+    const franja = (w0, ancho, y, color) => pano(a * 2, ancho, 0, y, w0 + ancho / 2, 0, -Math.PI / 2, color, false);
+    franja(RELLANO - 0.09, 0.09, ALTURA + 0.006, 0xf2cf82);
+    for (let i = 0; i < PELDANOS; i++) {
+      const w0 = RELLANO + i * HUELLA, top = ALTURA - (i + 1) * ALZA;
+      if (i < PELDANOS - 1) { pano(a * 2, HUELLA, 0, top, w0 + HUELLA / 2, 0, -Math.PI / 2, i % 2 ? 0xc59a5c : 0xb0874e); franja(w0 + HUELLA - 0.09, 0.09, top + 0.006, 0xf2cf82); }
+      franja(w0, 0.17, top + 0.008, 0x40290f);
+      for (const s of [-1, 1]) { const z = caja(0.2, top + 0.28, HUELLA, 0x8a6434); z.position.set(s * (a - 0.1), (top + 0.28) / 2, w0 + HUELLA / 2); g.add(z); }
+    }
+    for (const s of [-1, 1]) { const z = caja(0.2, 0.3, RELLANO - ATRAS, 0x8a6434); z.position.set(s * (a - 0.1), ALTURA + 0.15, (RELLANO + ATRAS) / 2); g.add(z); }
+    // marco de la entrada y claridad del exterior
+    for (const s of [-1, 1]) {
+      const jamba = caja(0.36, h - ALTURA, 0.5, 0x9a7038); jamba.position.set(s * (a - 0.18), ALTURA + (h - ALTURA) / 2, 0); g.add(jamba);
+      const sol = brillo(0xfff0c0, 2.6); sol.position.set(s * (a - 0.4), ALTURA + 1.7, -0.4); sol.material.opacity = 0.45; g.add(sol);
+    }
+    // antorchas, altar y pilares
     for (const [u, w] of this.pilares) {
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, H, 10), plano(0xb98d52, { map: texLadrillo(1.5, 2.5) })); c.position.set(-u, H / 2, w); g.add(c);
       for (const y of [0.3, H - 0.3]) { const b = caja(1.5, 0.6, 1.5, 0x8a6434); b.position.set(-u, y, w); g.add(b); }
@@ -454,13 +488,9 @@ export class Esfinge extends Interior {
     this.llamas = [];
     for (const [x, z] of [[-a + 0.25, 3], [a - 0.25, 3], [-a + 0.25, 9], [a - 0.25, 9], [-A + 0.3, 15], [A - 0.3, 15], [-A + 0.3, 21], [A - 0.3, 21], [-2.4, F - 0.3], [2.4, F - 0.3]]) {
       const palo = caja(0.14, 0.6, 0.14, 0x4a3420); palo.position.set(x, 2.1, z); g.add(palo);
-      const f = brillo(0xff8a1e, 1.3); f.position.set(x, 2.6, z); g.add(f); this.llamas.push(f);
+      const f = brillo(0xff9a32, 1.15); f.position.set(x, 2.6, z); f.material.opacity = 0.8; g.add(f); this.llamas.push(f);
       if (z === 3) { palo.position.y += 1.8; f.position.y += 1.8; }
     }
-    // LA ESCALERA: rellano y peldaños macizos, con zócalo lateral
-    const bloque = (w0, w1, alto) => { const m = caja(a * 2 - 0.04, alto, w1 - w0, 0xb98d52); m.position.set(0, alto / 2, (w0 + w1) / 2); g.add(m); };
-    bloque(0.02, RELLANO, ALTURA);
-    for (let i = 0; i < PELDANOS - 1; i++) bloque(RELLANO + i * HUELLA, RELLANO + (i + 1) * HUELLA, ALTURA - (i + 1) * ALZA);
     const noche = new THREE.Mesh(new THREE.SphereGeometry(34, 12, 8), plano(0x0a0603, { side: THREE.BackSide })); noche.position.set(0, 2, 12); g.add(noche);
   }
 
@@ -474,11 +504,25 @@ export class Esfinge extends Interior {
   ajustar(x, z) { return { x, z }; }
   solidos(x, z) { return [{ top: this.suelo + alturaEscalera(this.local(x, z).w), bot: this.suelo - 1 }]; }
   yawCamara() { return Math.atan2(this.fx, this.fz); }
-  colocarCamara(cam, P) {
+  // CÁMARA DEL PASADIZO: siempre mirando hacia el fondo (no gira nunca), detrás y por encima del héroe, bajando por la
+  // rampa lisa de la escalera. Solo se desliza adelante/atrás y un poco de lado, con suavizado
+  colocarCamara(cam, P, yaw, dt) {
     const { u, w } = this.local(P.pos.x, P.pos.z);
-    const h = P.pos.y - this.suelo;
-    cam.position.copy(this.punto(u * 0.6, w - 6.2, Math.min(PASILLO.h - 0.2, 3.7 + h * 0.8)));
-    const q = this.punto(u * 0.85, w + 1.5, 1.1 + h * 0.6); cam.lookAt(q.x, q.y, q.z);
+    const sala = clamp((w - PASILLO.largo - 2) / 3, 0, 1);
+    const quiere = { w: clamp(w, 0.9, SALA.fin), u: u * (0.25 + 0.5 * sala) };
+    if (!this.cam) this.cam = quiere;
+    this.cam.w = damp(this.cam.w, quiere.w, 6, dt || 0.016); this.cam.u = damp(this.cam.u, quiere.u, 4, dt || 0.016);
+    const c = this.cam;
+    cam.position.copy(this.punto(c.u, c.w - 4.6, rampa(c.w) + 3.15));
+    const q = this.punto(c.u, c.w + 2.6, rampa(c.w + 2.6) + 0.7); cam.lookAt(q.x, q.y, q.z);
+    if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
+  }
+  entrar(game) { this.cam = null; this.yv = null; super.entrar(game); }
+  // el dibujo del héroe baja cada escalón con suavidad (la física sigue exacta)
+  mover(P, dt, inp, camYaw) {
+    super.mover(P, dt, inp, camYaw);
+    this.yv = this.yv === null || !this.enSuelo ? P.pos.y : damp(this.yv, P.pos.y, 18, dt);
+    if (P.model) P.model.root.position.y = this.yv;
   }
   encendidos() { return this.sellos.filter((s) => s.on).length; }
   animar(dt, game) {
@@ -490,7 +534,7 @@ export class Esfinge extends Interior {
     this.luzLosa.material.opacity = 0.2 + this.encendidos() * 0.2 + 0.1 * Math.sin(this.t * 3);
     if (this.arena > 0) { this.arena -= dt; if (Math.random() < dt * 30) game.fx.dustPuff(this.ex + (Math.random() - 0.5) * 3, this.ey + 0.1, this.ez + (Math.random() - 0.5) * 3, 0.9); }
     for (const s of this.sellos) s.luz.material.opacity = s.on ? 0.95 : 0.2 + 0.1 * Math.sin(this.t * 2 + s.x);
-    if (this.dentro) for (let i = 0; i < this.llamas.length; i++) this.llamas[i].scale.setScalar(1.3 + 0.18 * Math.sin(this.t * 11 + i * 2) + 0.1 * Math.sin(this.t * 23 + i));
+    if (this.dentro) for (let i = 0; i < this.llamas.length; i++) this.llamas[i].scale.setScalar(1.15 + 0.03 * Math.sin(this.t * 2.2 + i * 2)); // latido lento, sin parpadeo
   }
   reset(game) {
     super.reset(game);

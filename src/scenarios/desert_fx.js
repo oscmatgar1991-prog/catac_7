@@ -201,7 +201,7 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
   const moundParts = [], dome = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
   for (const p of K.scatter(mobile ? 40 : 80, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 6, accept: (x, z) => free(x, z) && pathDist(x, z, TRACK).d > 4 && Math.hypot(x - OASIS.x, z - OASIS.z) > 14 })) {
     const g = terrainH(p.x, p.z), s = rr(1.2, 2.6);
-    moundParts.push(part(dome, rng.next() < 0.5 ? 0xe0bc80 : 0xcfa66c, M(p.x, g - 0.15, p.z, s * rr(1.4, 2.1), s * rr(0.3, 0.45), s, 0, rr(0, 6.28))));
+    moundParts.push(part(dome, rng.next() < 0.5 ? 0xe0bc80 : 0xcfa66c, M(p.x, g - 0.06, p.z, s * rr(1.4, 2.1), s * rr(0.3, 0.45) * 0.14, s, 0, rr(0, 6.28))));
   }
   const mounds = new THREE.Mesh(mergeGeometries(moundParts, false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
   mounds.receiveShadow = true; mounds.castShadow = !mobile; group.add(mounds);

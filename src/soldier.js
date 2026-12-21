@@ -172,6 +172,7 @@ export class Soldier {
     // mundos con paredes de roca (climbLimit): los enemigos tampoco suben por laderas casi verticales; se quedan donde estaban
     const cw = this.combat.game.world;
     if (cw && cw.climbLimit) { const dd = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z); if (dd > 1e-4 && terrainH(this.pos.x, this.pos.z) > terrainH(prev.x, prev.z) + 0.1 + 0.9 * dd) { this.pos.x = prev.x; this.pos.z = prev.z; } }
+    if (cw && cw.muro && cw.muro(this.pos.x, this.pos.z, terrainH(prev.x, prev.z), this.pos.x - prev.x, this.pos.z - prev.z)) { this.pos.x = prev.x; this.pos.z = prev.z; }
     this.pos.y = terrainH(this.pos.x, this.pos.z);
     const v = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z) / Math.max(dt, 1e-4);
     this.speed = damp(this.speed, v, 10, dt);

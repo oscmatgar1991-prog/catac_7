@@ -46,7 +46,22 @@ function meseta(x, z) {
   return smoothstep(falda, 1.0, d) * smoothstep(3.5, 7.5, Math.abs(x - RIVER_X));
 }
 
+// en la roca del faro la altura física es EXACTAMENTE la de la malla visible (triángulos de 1 m de city.js)
+const enRoca = (x, z) => x > 74 && x < 120 && z > -120 && z < -50;
 function coastTerrain(x, z) {
+  if (!enRoca(x, z)) return alturaCosta(x, z);
+  const ix = Math.floor(x), iz = Math.floor(z), u = x - ix, v = z - iz;
+  const b = alturaCosta(ix, iz + 1), d = alturaCosta(ix + 1, iz);
+  if (u + v <= 1) { const a = alturaCosta(ix, iz); return a + (d - a) * u + (b - a) * v; }
+  const c = alturaCosta(ix + 1, iz + 1);
+  return c + (b - c) * (1 - u) + (d - c) * (1 - v);
+}
+// pared de roca: a pie no se sube ni se mete el cuerpo en una cara empinada (se rodea por la rampa del sur)
+function paredRoca(x, z, y, dx, dz) {
+  const d = Math.hypot(dx, dz);
+  return d > 1e-5 && enRoca(x, z) && terrainH(x + (dx / d) * 0.45, z + (dz / d) * 0.45) > y + 0.75;
+}
+function alturaCosta(x, z) {
   let h = 0.3 + 4.4 * smoothstep(58, -96, x) + 0.9 * n2(x, z, 0.028) + 0.35 * n2(x, z, 0.09);
   h += smoothstep(100, 132, Math.max(-x, Math.abs(z))) * (10 + 6 * n2(x, z, 0.03));   // colinas del borde (oeste, norte y sur)
   if (x > 92) h = lerp(h, 0.45 + 0.25 * n2(x, z, 0.08), smoothstep(92, 97, x));       // barra de arena del puerto
@@ -335,6 +350,7 @@ export function build(K, { scene }) {
         { t: 6.5, p: [24, -46, 50], l: [-40, -40, 0] },
         { t: 8.0, p: [-8, -64, 50], l: [-20, 30, 0] },
       ] }),
+      muro: paredRoca,
       noDecor: (x, z) => onRunway(x, z), noSpawn: (x, z) => onRunway(x, z, 1),
       interior: faro, medals: [faro.medalla()], // el huevo, en la sala alta del faro
       seed, windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
