@@ -413,6 +413,15 @@ export const Audio3D = {
   get volume() { return masterVol; },
   // eventos dinámicos de los mundos: ev('rayo','boom') · bed('wave', 0..1) (capa continua)
   ev(tag, name) { try { evPlay(tag, name); } catch (e) { /* sin audio */ } },
+  // portón del castillo: cadenas, madera que cruje y golpe pesado al llegar al tope
+  porton() {
+    try {
+      for (let i = 0; i < 16; i++) { const d = i * 0.085 + Math.random() * 0.03; noise({ dur: 0.06, f0: 2600 + Math.random() * 1800, f1: 1500, q: 7, type: 'bandpass', vol: 0.22, delay: d }); }
+      noise({ dur: 1.9, f0: 320, f1: 170, q: 9, type: 'bandpass', vol: 0.4, attack: 0.3, delay: 1.3 });
+      osc({ f0: 110, f1: 62, dur: 1.8, type: 'sawtooth', vol: 0.05, attack: 0.3, delay: 1.3 });
+      osc({ f0: 90, f1: 36, dur: 0.6, vol: 0.45, delay: 3.2 }); noise({ dur: 0.45, f0: 300, f1: 60, vol: 0.4, delay: 3.2 });
+    } catch (e) { /* sin audio */ }
+  },
   cueva(on) { try { cuevaSet(on); } catch (e) { /* sin audio */ } },
   gota() { try { const f = 1200 + Math.random() * 600; osc({ f0: f, f1: f * 0.45, dur: 0.12, vol: 0.16 }); osc({ f0: f, f1: f * 0.45, dur: 0.16, vol: 0.06, delay: 0.23 }); } catch (e) { /* sin audio */ } },
   bed(name, lvl, pitch) { try { bedSet(name, lvl, pitch); } catch (e) { /* sin audio */ } },

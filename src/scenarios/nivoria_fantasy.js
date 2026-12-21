@@ -9,6 +9,7 @@ import { WIND } from '../wind.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { unitBox, unitCyl, unitCone, unitIco, M4 } from '../kit.js';
 import { terrainH, smoothstep, lerp, pathDist } from './common.js';
+import { Castillo, fosoCastillo } from '../castillo.js';
 import { makeRng } from '../utils.js';
 import { propModel } from '../props.js';
 import { modelBatch, placeModel, pieceInfo } from './modelos3d.js';
@@ -82,7 +83,7 @@ export function shapeTerrain(x, z, h) {
   const ramp = BRIDGE.y + (CASTLE.y - BRIDGE.y) * Math.min(1, Math.max(0, (-98.5 - z) / 11));
   h = lerp(h, ramp, smoothstep(2.5, 0, Math.max(dx - 6, Math.max(z + 98.5, -111 - z))));
   h = lerp(h, CASTLE.y, smoothstep(4, 0, Math.max(dx - 30, z + 109)));
-  return h;
+  return fosoCastillo(x, z, h);
 }
 
 /* ---------------------------------------------------------------- */
@@ -323,8 +324,9 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
       const CH = 34, cd = CI.d * CH, ccz = cz + 10.5 - 1.2 - cd / 2;      // fachada a 1,2 m del final de la escalinata
       flat(unitBox, M4(cx, cy - 3, ccz, CI.w * CH + 6, 3.1, cd + 6), 0x7896b8);              // basamento
       const MC = modelBatch();
-      placeModel(K, MC, 'castillo_nieve', 'castillo', { x: cx, z: ccz, h: CH, y: cy - 0.25, solidK: 0.84, topK: 0.55, tag: 'building' });
-      MC.flush(scene);
+      placeModel(K, MC, 'castillo_nieve', 'castillo', { x: cx, z: ccz, h: CH, y: cy - 0.25, solid: false }); // (colisiones: castillo.js)
+      const cascara = MC.flush(scene);
+      K.castillo = new Castillo(scene, K); K.castillo.recortar(cascara);
     } else {
     flat(unitBox, M4(cx, cy - 2, cz, 52, 2.6, 26), 0x7896b8);                                  // basamento
     const tower = (x, z, r, h, spire, crown = false) => {

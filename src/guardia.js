@@ -32,7 +32,7 @@ function zonas(game, n, egg) {
   return out;
 }
 
-class Guardian extends Orc {
+export class Guardian extends Orc {
   constructor(combat, spot, home, jefe, glb) {
     super(combat, spot.x, spot.z, home, jefe, glb);
     this.guard = true;
@@ -46,7 +46,9 @@ class Guardian extends Orc {
     if (this.dead) return;
     // pisa el suelo real (cima, plataforma, fondo de la laguna...) y no se aleja ni cae de la zona del huevo
     let y = p.floorY(this.pos.x, this.pos.z, floorY + 1.2);
-    if (Math.abs(y - floorY) > 1.3 || Math.abs(y - this.home.y) > DY + 1 || Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z) > LEASH) {
+    // dentro del castillo las paredes son sólidos: no se atraviesan
+    const pared = this.combat.game.world.sc.castillo && this.combat.game.world.solidsNear(this.pos.x - 0.3, this.pos.x + 0.3, this.pos.z - 0.3, this.pos.z + 0.3, []).some((s) => s.tag !== 'tree' && s.y0 < y + 1.5 && s.y1 > y + 0.8 && this.pos.x > s.x0 - 0.3 && this.pos.x < s.x1 + 0.3 && this.pos.z > s.z0 - 0.3 && this.pos.z < s.z1 + 0.3);
+    if (pared || Math.abs(y - floorY) > 1.3 || Math.abs(y - this.home.y) > DY + 1 || Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z) > LEASH) {
       this.pos.x = this.last.x; this.pos.z = this.last.z; y = floorY; this.vel.set(0, 0, 0);
       this.group.position.x = this.pos.x; this.group.position.z = this.pos.z;
     }

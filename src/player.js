@@ -560,7 +560,7 @@ export class Player {
 
     // límites del mundo
     pos.x = clamp(pos.x, -120, 120);
-    pos.z = clamp(pos.z, -120, 120);
+    pos.z = clamp(pos.z, this.world.sc.zMin ? this.world.sc.zMin(pos.x) : -120, 120); // (Nieve: el castillo llega más al norte)
 
     // animación
     if (this.model) {

@@ -241,6 +241,13 @@ export function generateRescues(world, params) {
       }
     }
   }
+  // sitios fijos del escenario (Nieve: donde estaba el huevo): se ocupan siempre con personas
+  for (const c of valid.filter((v) => v.fijo)) {
+    const i = resto.findIndex((k) => !ANY_ANIMALS.includes(k));
+    if (i < 0) break;
+    for (const list of zones.values()) { const j = list.indexOf(c); if (j >= 0) list.splice(j, 1); }
+    chosen.push({ ...c, kind: resto.splice(i, 1)[0] });
+  }
   let zi = 0;
   for (const kind of resto) {
     let got = null;

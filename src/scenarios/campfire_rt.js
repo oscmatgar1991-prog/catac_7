@@ -202,7 +202,7 @@ export class CampFireRuntime {
       const item = { ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0, egg: eggCfg && egg ? eggCfg : null };
       this.items.push(item);
       if (c.noria && egg) { root.scale.setScalar(0.72); }
-      if (c.kind === 'medal' && !c.noria && !c.interior) { // faro y Esfinge ya traen su propio soporte
+      if (c.kind === 'medal' && !c.noria && !c.interior && !c.castillo) { // faro y Esfinge ya traen su propio soporte
         const seatTop = this.throne(c);
         // el anillo va justo debajo de la medalla, centrado sobre el asiento del trono; la medalla se eleva lo justo
         // para que su borde inferior (con el vaivén) quede por encima del anillo

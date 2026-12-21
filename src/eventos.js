@@ -1263,7 +1263,10 @@ class Carambanos extends Base {
 }
 // varios eventos a la vez en un mundo (Nieve: bola de nieve y carámbanos)
 function juntos(list) {
-  return { list, reset: () => list.forEach((e) => e.reset()), update: (dt) => list.forEach((e) => e.update(dt)), dispose: () => list.forEach((e) => e.dispose()) };
+  // bajo techo (castillo de Nieve) no caen carámbanos ni ruedan bolas: los eventos se detienen
+  const techo = () => { const c = list[0] && list[0].ctx; const P = c && c.player.pos; return !!(c && c.world.sc.castillo && P.x > -10 && P.x < 22 && P.z < -114); };
+  let dentro = false;
+  return { list, reset: () => list.forEach((e) => e.reset()), update: (dt) => { if (techo()) { if (!dentro) list.forEach((e) => e.reset()); dentro = true; return; } dentro = false; list.forEach((e) => e.update(dt)); }, dispose: () => list.forEach((e) => e.dispose()) };
 }
 
 /* ---------------------------------------------------------------------- */
