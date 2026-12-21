@@ -52,6 +52,7 @@ export function cascada(K, scene, { floor, waterY }) {
   // (campfire_rt.js se lo pone al arrancar) con su mismo tinte por altura; cada vértice toma la textura del acantilado de
   // al lado a su misma altura. La vegetación es un verdín pintado sobre la propia roca, como en las laderas.
   const tinteTerreno = THREE.MathUtils.smoothstep;
+  const TONO = [1.16, 1.1, 1.08]; // ajustado midiendo en pantalla la ladera de al lado
   const uvAcantilado = (y, z) => {
     const zs = z < ZC ? 15 : 33;
     let x = -84; while (x > -104 && terrainH(x, zs) < y) x -= 0.25;
@@ -64,7 +65,7 @@ export function cascada(K, scene, { floor, waterY }) {
       P.push(x, y, z); U.push(...uvAcantilado(y, z));
       const k = tinteTerreno(y, 5, 15) * 0.7;
       const verde = THREE.MathUtils.clamp((ruido(z * 0.55 + 4, y * 1.05) + 0.45 * ruido(z * 1.8, y * 2.2) - 0.2) * 2.2 + (y < 1.6 ? 0.6 : 0), 0, 1);
-      C.push((1 - 0.34 * k) * (1 - 0.5 * verde), (1 - 0.38 * k) * (1 - 0.1 * verde), (1 - 0.44 * k) * (1 - 0.62 * verde));
+      C.push(TONO[0] * (1 - 0.34 * k) * (1 - 0.34 * verde), TONO[1] * (1 - 0.34 * k) * (1 - 0.06 * verde), TONO[2] * (1 - 0.34 * k) * (1 - 0.46 * verde));
     }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nz; i++) {
       const a = j * (nz + 1) + i, b = a + 1, c = a + nz + 1, d = c + 1;
@@ -75,7 +76,11 @@ export function cascada(K, scene, { floor, waterY }) {
     const g = new THREE.BufferGeometry(); g.setIndex(I);
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, roca); m.receiveShadow = true; m.castShadow = true; m.userData.terreno = true; G.add(m);
+    // la luz como en las laderas del mapa (menos verticales): se inclinan las normales hacia arriba, sin tocar la forma
+    const N = g.attributes.normal, v = new THREE.Vector3();
+    for (let i = 0; i < N.count; i++) { v.fromBufferAttribute(N, i); v.y += abierto ? 0.36 : 1.1; v.normalize(); N.setXYZ(i, v.x, v.y, v.z); } // el labio curvo mira a ratos hacia abajo: recibe más luz
+    const m = new THREE.Mesh(g, roca); m.receiveShadow = true; // no proyecta sombra, igual que el terreno
+    m.userData.terreno = true; G.add(m);
   };
   ladera(12.5, 35.5, -0.6, 16, frente, true);
   // labio de roca sobre el que salta el agua (antes una viga lisa)
