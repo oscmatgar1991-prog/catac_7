@@ -1544,14 +1544,14 @@ export class Game {
 
   // Daño de los peligros del escenario (réplicas, escombros, fuego, lava...). dot = daño continuo por segundo ya multiplicado por dt.
   // Devuelve true si el héroe ha recibido daño.
-  hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false, kind = '' } = {}) {
+  hurtHero(n, { from = null, label = '', sub = '', dot = false, fire = false, kind = '', amb = false } = {}) {
     if (this.state !== 'playing' || this.ended || n <= 0) return false;
     if (this.player.interior) return false; // en el faro o bajo la Esfinge tampoco
     if (this.player.noria) return false; // dentro de la cabina no le alcanzan los peligros del suelo
     if (this.dron && this.dron.active && !dot) this.dron.recall('El héroe ha recibido daño');
     if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
     if (!dot && this.playerHitT > 0) return false;
-    if (this.prem.intercept(n, { dot, label, fire })) return false; // premios: traje ignífugo, salvavidas
+    if (this.prem.intercept(n, { dot, label, fire, amb })) return false; // premios: traje ignífugo, salvavidas
     n = this.prem.mitigate(n, { dot, kind });                       // casco minero: reduce el daño de objetos que caen
     if (this.team.on && this.boss) {
       if (this.team.graceT > 0 || this.bossIntroT > 0) return false;

@@ -311,6 +311,8 @@ export function build(K, { scene }) {
     ...CRATERS.map((c) => ({ x: c.x, z: c.z, r: 1.8, y: T1Y - 0.7 })),
     ...PUDDLES.map(([px, pz, pr]) => ({ x: px, z: pz, r: pr, y: (px < UPPER_X ? T1Y : CITY_Y) - 0.18 })),
   ];
+  // el ascenso al volcán exige el traje ignífugo (ver zonas.js)
+  extra.zonas = [{ id: 'volcan', requiere: 'traje', dentro: (x, z) => (VM ? onVolcano(x, z) : volcR(x, z) < VOLC.R), titulo: '🧯 Calor extremo', aviso: 'Necesitas equipar el traje ignífugo para atravesar esta zona' }];
   extra.lights.push([VOLC.x, VOLC.lake + 4, VOLC.z, 0xff5a10, 60, 48], [0, 3, 14, 0xff6a20, 26, 30], [LAKE.x, T2Y + 2, LAKE.z, 0xff6a20, 22, 22], [-58, T1Y + 3, -14, 0xff5a10, 18, 20], [62, T1Y + 3, -14, 0xff5a10, 18, 20], [-40, 2, 14, 0xff6a20, 18, 22]);
 
   /* ================= PAREDES DE BASALTO ENTRE NIVELES ================= */

@@ -258,7 +258,7 @@ export class Equipo {
     };
     const fade = (id, on) => { const n = clamp01((this.vis[id] || 0) + (on ? 1 : -1) * dt * 3.4); this.vis[id] = n; return n; };
     const sparks = (id, obj) => { if (this.burst === id || this.burstOut === id) { this.burst = this.burstOut = null; const q = obj.getWorldPosition(new THREE.Vector3()); for (let n = 0; n < 18; n++) g.fx.sparkle(q.x + (Math.random() - 0.5) * 0.5, q.y + (Math.random() - 0.5) * 0.5, q.z + (Math.random() - 0.5) * 0.5, 0x9fe6ff, 2.2); } };
-    const on = (id) => prem.t[id] > 0;            // el premio está en uso (solo entonces existe en el personaje)
+    const on = (id) => (id === 'traje' ? prem.puesto(id) : prem.t[id] > 0);            // el premio está en uso (solo entonces existe en el personaje)
 
     // 🧭 brújula: en el cinturón solo mientras se usa
     const gb = fade('brujula', on('brujula'));

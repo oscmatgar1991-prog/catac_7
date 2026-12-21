@@ -106,6 +106,7 @@ export class Premios {
     if (this.g.brazos) this.g.brazos.reset();
     if (this.g.equipo) this.g.equipo.clear();
     this.casco = { hp: CASCO.max };
+    this.vestido = false; // traje ignífugo puesto (mundos con zonas de calor)
     this.hud(false);
     clearTimeout(this._tipT);
     if (level && Save.prizes.length) this._tipT = setTimeout(() => this.startTip(), 14000);
@@ -119,14 +120,35 @@ export class Premios {
   }
   has(id) { return Save.hasPrize(id); }
 
+  /* En el Volcán el traje es una prenda: se queda puesto hasta que se quita. `t.traje` pasa a ser la reserva térmica
+     frente a golpes de fuego (se gasta y recarga como siempre); la protección contra la lava dura mientras está puesto. */
+  prenda(id) { return id === 'traje' && !!(this.g.world && this.g.world.sc && this.g.world.sc.cenizara); }
+  puesto(id) { return this.prenda(id) ? this.vestido : this.t[id] > 0; }
+  ponerQuitar() {
+    if (this.vestido) {
+      const z = this.g.levelRt2 && this.g.levelRt2.zonas;
+      if (z && z.exige('traje')) return { ok: false, msg: 'Baja del volcán antes de quitarte el traje' };
+      this.vestido = false;
+      ui.banner('find', '🧯 Traje guardado', 'La lava y el calor vuelven a hacerte daño');
+      return { ok: true, closeBag: true };
+    }
+    this.vestido = true;
+    if (this.t.traje <= 0 && this.cd.traje <= 0) this.t.traje = DUR.traje;
+    if (this.g.equipo) this.g.equipo.deploy('traje');
+    ui.banner('good', '🧯 Traje ignífugo puesto', 'Puedes pisar la lava y subir al volcán · se queda puesto hasta que lo quites');
+    audio.power('surf');
+    return { ok: true, closeBag: true };
+  }
+
   /* ---------- estado que se enseña en el panel ---------- */
   stateOf(id) {
     if (!this.has(id)) return { k: 'locked', txt: 'Bloqueado' };
+    if (this.prenda(id)) return this.vestido ? { k: 'active', txt: 'Puesto' } : { k: 'ready', txt: 'Disponible' };
     if (this.isActive(id)) return { k: 'active', txt: id === 'paracaidas' ? `En vuelo · ${Math.ceil(this.t[id])} s` : `En uso · ${Math.ceil(this.t[id])} s` };
     if (this.cd[id] > 0) return { k: 'wait', txt: `Recarga · ${Math.ceil(this.cd[id])} s` };
     return { k: 'ready', txt: 'Disponible' };
   }
-  isActive(id) { return id === 'paracaidas' ? !!(this.g.dron && this.g.dron.active) : this.t[id] > 0; }
+  isActive(id) { return id === 'paracaidas' ? !!(this.g.dron && this.g.dron.active) : this.puesto(id); }
   /* fin del uso (por tiempo, por agotarse o por daño): el accesorio se retira y EMPIEZA la recarga */
   endUse(id) {
     if (this.cd[id] > 0 && this.t[id] <= 0 && !this.isActive(id)) return;
@@ -143,6 +165,7 @@ export class Premios {
     if (g.ended || g.state === 'ending' || g.state === 'done') return { ok: false, msg: 'La misión ya ha terminado' };
     if (g.state === 'idle') return { ok: false, msg: 'Empieza una misión para usarlo' };
     if (!this.has(id)) return { ok: false, msg: 'Aún no lo has conseguido' };
+    if (this.prenda(id)) return g.player.scripted || g.player.locked ? { ok: false, msg: 'Ahora no se puede usar' } : this.ponerQuitar();
     const st = this.stateOf(id);
     if (st.k === 'active') return { ok: false, msg: 'Ya está en uso' };
     if (st.k === 'wait') return { ok: false, msg: st.txt };
@@ -276,12 +299,16 @@ export class Premios {
   }
 
   /* ---------- daño: devuelve true si el premio lo anula ---------- */
-  intercept(n, { dot = false, label = '', fire = false } = {}) {
+  intercept(n, { dot = false, label = '', fire = false, amb = false } = {}) {
     const g = this.g;
-    if (this.t.traje > 0 && (fire || (FIRE_RE.test(label) && !NOT_FIRE_RE.test(label)))) {
+    if (amb && this.prenda('traje') && this.vestido) return true; // calor del entorno: no gasta reserva
+    if (this.puesto('traje') && this.t.traje > 0 && (fire || (FIRE_RE.test(label) && !NOT_FIRE_RE.test(label)))) {
       this.t.traje = Math.max(0, this.t.traje - (dot ? TRAJE_HIT * 0.25 : TRAJE_HIT));   // expuesto al calor, la resistencia térmica baja más deprisa
       this._trajeHit = 0.5;
-      if (this.t.traje <= 0) { ui.banner('find', '🧯 Traje agotado', 'La resistencia térmica se ha terminado'); this.endUse('traje'); }
+      if (this.t.traje <= 0) {
+        if (this.prenda('traje')) { this.cd.traje = CD.traje; ui.banner('find', '🧯 Reserva térmica agotada', 'El traje sigue protegiendo de la lava; los golpes de fuego vuelven a dañar un rato'); }
+        else { ui.banner('find', '🧯 Traje agotado', 'La resistencia térmica se ha terminado'); this.endUse('traje'); }
+      }
       return true;
     }
     if (this.t.salvavidas > 0 && !dot && label.includes('🌊')) return true;
@@ -332,6 +359,7 @@ export class Premios {
           else if (this.cd[k] > 0) this.cd[k] = Math.max(0, this.cd[k] - dt);
           continue;
         }
+        if (this.prenda(k)) { if (this.cd[k] > 0) { this.cd[k] = Math.max(0, this.cd[k] - dt); if (this.cd[k] <= 0) this.t[k] = DUR[k]; } continue; }
         if (k === 'gato' && this.t[k] > 0 && g.brazos.busy && this.t[k] - dt <= 0) { this.t[k] = 0.01; continue; } // no se retiran a mitad de una maniobra
         if (this.t[k] > 0) { this.t[k] = Math.max(0, this.t[k] - dt); if (this.t[k] <= 0) this.finish(k); }
         else if (this.cd[k] > 0) this.cd[k] = Math.max(0, this.cd[k] - dt);
@@ -385,6 +413,7 @@ export class Premios {
         if (id === 'casco') { f = Math.min(f, this.casco.hp / CASCO.max); txt = `${Math.round(this.casco.hp)} %`; c = this.casco.hp < 30 ? '#ff6a4a' : c; }
         if (id === 'gato') { const br = this.g.brazos; const hot = br.lock > 0 || br.heat > 70; txt = br.lock > 0 ? 'enfriando' : hot ? 'calor' : `presión ${Math.round(br.p)}`; f = hot ? Math.min(1, br.heat / 100) : br.p / 100; if (hot) c = '#ff5a2a'; }
         if (id === 'traje' && this.t.traje < 4) c = '#ff4a2a';
+        if (this.prenda(id)) txt = this.t.traje > 0 ? 'puesto' : 'puesto · sin reserva';
         if (id === 'salvavidas') txt = `${Math.ceil(this.t[id])} s · ${this.g.boya.throws} 🛟`;
         list.push({ id, icon: ICON[id], f, c, txt });
       } else if (this.cd[id] > 0) list.push({ id: id + 'c', icon: ICON[id], f: 1 - this.cd[id] / CD[id], c: '#7b8594', txt: `recarga ${Math.ceil(this.cd[id])} s` });
@@ -472,7 +501,8 @@ export class Premios {
     const KIND = { pasivo: 'PASIVO', contextual: 'CONTEXTUAL', manual: 'MANUAL' };
     const rows = PRIZES.map((p) => {
       const st = this.stateOf(p.id), lock = st.k === 'locked';
-      const use = !lock && p.kind === 'manual' ? `<button type="button" class="pz-use${st.k === 'ready' ? '' : ' off'}" data-use="${p.id}">${st.k === 'active' ? 'EN USO' : st.k === 'wait' ? 'RECARGA' : 'USAR'}</button>` : '';
+      const quitar = st.k === 'active' && this.prenda(p.id);
+      const use = !lock && p.kind === 'manual' ? `<button type="button" class="pz-use${st.k === 'ready' || quitar ? '' : ' off'}" data-use="${p.id}">${quitar ? 'QUITAR' : st.k === 'active' ? 'EN USO' : st.k === 'wait' ? 'RECARGA' : 'USAR'}</button>` : '';
       return `<div class="pz ${st.k}" style="--pc:${p.color}">
         <div class="pz-ic">${lock ? '<span class="pz-lock">🔒</span>' : p.icon}</div>
         <div class="pz-tx"><div class="pz-nm">${lock ? '???' : p.name}<i>${KIND[p.kind]}</i></div>
