@@ -115,9 +115,7 @@ export function construirEntrada(scene) {
     const g = brillo(0xffa640, t); g.position.set(p - 0.1, y, s); g.material.opacity = 0.75; F.add(g); llamas.push({ g, t });
   }
   const luz = new THREE.PointLight(0xffa24a, 22, 11, 1.6); luz.position.set(1.6, 2.5, 0); F.add(luz);
-  // CARTELES
-  const nombre = cartel('MINA DE PEDREGAL', '⛏  1887  ⛏', '#6a4628', '#f0d9a0', 2.9, 0.85); nombre.position.set(-1.12, 4.72, 0); nombre.rotation.y = -Math.PI / 2; F.add(nombre);
-  for (const s of [-1.2, 1.2]) caja(0.06, 0.95, 0.12, hierro, -1.06, 4.72, s);
+  // CARTEL de aviso
   caja(0.14, 2.6, 0.14, tabla, -1.6, 0.2, 3.3);
   const aviso = cartel('⚠ PELIGRO', 'DERRUMBES', '#d8a82a', '#2a1c08', 1.2, 0.8); aviso.position.set(-1.69, 1.3, 3.3); aviso.rotation.set(0, -Math.PI / 2, 0.06); F.add(aviso);
   // VAGONETA aparcada junto a la entrada

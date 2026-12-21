@@ -7,6 +7,7 @@ import { terrainH } from './terrain.js';
 import { ui } from './ui.js';
 import { Audio3D as audio } from './audio.js';
 import { damp, dampAngle, clamp } from './utils.js';
+import { construirFaro, haz } from './faro_fuera.js';
 
 const G = 24, SUBE = 0.5, TAU = Math.PI * 2;
 
@@ -156,7 +157,7 @@ export class Interior {
 }
 
 /* ------------------------------------ FARO ------------------------------------ */
-const ALTO_SALA = 22, PASOS = 20, DA = TAU / PASOS, DY = 0.22, ROTOS = new Set([52, 53]), BALCON = 0.4 * TAU;
+const ALTO_SALA = 26, PASOS = 20, VUELTAS = 6, DA = TAU / PASOS, DY = ALTO_SALA / (PASOS * VUELTAS), ROTOS = new Set([52, 53]), BALCON = 0.4 * TAU;
 const PUERTA_A = Math.PI; // la puerta mira al oeste (la casa del farero queda al sur)
 
 export class Faro extends Interior {
@@ -170,41 +171,44 @@ export class Faro extends Interior {
   }
   medalla() {
     const p = this.puerta().pos;
-    return { x: this.huevo.x, y: this.huevo.y + 0.95, z: this.huevo.z, kind: 'medal', secret: 'faro', solid: true, interior: true, guardAt: { x: p.x, y: p.y + 1.5, z: p.z } };
+    // los guardianes se reparten por la arena, delante y al sur de la entrada
+    return { x: this.huevo.x, y: this.huevo.y + 0.95, z: this.huevo.z, kind: 'medal', secret: 'faro', solid: true, interior: true, guardAt: { x: p.x - 3, y: p.y + 1.5, z: p.z + 13 } };
   }
   punto(f, r, h) { const a = PUERTA_A + f; return new THREE.Vector3(this.cx + Math.cos(a) * r, this.y0 + h, this.cz + Math.sin(a) * r); }
   fase(x, z) { return (((Math.atan2(z - this.cz, x - this.cx) - PUERTA_A) % TAU) + TAU) % TAU; }
   radio(h) { return THREE.MathUtils.lerp(3.0, 2.1, clamp(Math.floor(h / (26 / 6)), 0, 5) / 6) - 0.1; }
 
-  // EXTERIOR: la misma torre a franjas, la galería y la casa del farero (malla propia para poder apartarla al entrar)
+  // EXTERIOR (faro_fuera.js): malla propia para poder apartarla al entrar
   construirFuera(scene) {
-    const F = this.fuera = new THREE.Group(), y = this.y0;
-    const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true });
-    const pieza = (geo, c, px, py, pz) => { const m = new THREE.Mesh(geo, mat(c)); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; F.add(m); return m; };
-    const cil = (r, h, c, px, py, pz, sz = r) => { const m = pieza(new THREE.CylinderGeometry(1, 1, 1, 10), c, px, py + h / 2, pz); m.scale.set(r, h, sz); return m; };
-    const cono = (r, h, c, px, py, pz, sz = r) => { const m = pieza(new THREE.ConeGeometry(1, 1, 8), c, px, py + h / 2, pz); m.scale.set(r, h, sz); return m; };
-    const { cx, cz, torre } = this;
-    for (let i = 0; i < 6; i++) cil(THREE.MathUtils.lerp(3.0, 2.1, i / 6), torre / 6 + 0.02, i % 2 ? 0xc0392b : 0xf2efe6, cx, y + i * (torre / 6), cz);
-    cil(3.0, 0.4, 0x2a2a2e, cx, y + torre, cz);
-    cil(1.9, 0.3, 0x2a2a2e, cx, y + torre + 3.0, cz);
-    cono(2.1, 2.0, 0xa8322a, cx, y + torre + 3.3, cz);
-    cil(4.4, 3.6, 0xe8e2d4, cx, y - 0.5, cz + 5.5, 3.2);
-    cono(4.8, 1.6, 0x8a3a2a, cx, y + 3.1, cz + 5.5, 3.6);
-    // ventanas encendidas que anuncian el recorrido
-    for (let k = 1; k <= 5; k++) {
-      const h = k * 4.2, a = PUERTA_A + (k % 2 ? 0.45 : -0.45), r = THREE.MathUtils.lerp(3.0, 2.1, clamp(Math.floor(h / (26 / 6)), 0, 5) / 6) * 0.97;
-      const v = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.5), plano(0xffd98a));
-      v.position.set(cx + Math.cos(a) * r, y + h, cz + Math.sin(a) * r); v.rotation.y = -a; F.add(v);
-    }
+    const F = this.fuera = new THREE.Group(), y = this.y0, { cx, cz, torre } = this;
+    construirFaro(F, { cx, cz, y, torre });
     scene.add(F);
+    // linterna: lámpara y dos haces giratorios (coast.js hace girar el rotor)
+    const baliza = this.baliza = new THREE.Group(); baliza.name = 'faro'; baliza.position.set(cx, y + torre + 2.0, cz);
+    baliza.add(new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff2c0, fog: false })));
+    const halo = brillo(0xffd77a, 6); halo.material.opacity = 0.8; baliza.add(halo);
+    const rotor = this.rotor = new THREE.Group();
+    for (const s of [0, Math.PI]) { const b = haz(70, 4.5); b.rotation.y = s; rotor.add(b); }
+    baliza.add(rotor); scene.add(baliza);
     // puerta (queda fuera del grupo: se ve cerrada o abierta)
-    const P = new THREE.Group(); P.position.set(cx - 2.95, y, cz); scene.add(P); this.porton = P;
-    for (const [w, h, d, px, py, pz] of [[0.3, 2.7, 0.22, 0, 1.35, -0.85], [0.3, 2.7, 0.22, 0, 1.35, 0.85], [0.3, 0.25, 1.95, 0, 2.8, 0]]) { const m = caja(w, h, d, 0x6a6660); m.position.set(px, py, pz); P.add(m); }
-    const hueco = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.6), plano(0x17100a)); hueco.rotation.y = -Math.PI / 2; hueco.position.set(-0.03, 1.3, 0); P.add(hueco);
-    const hoja = new THREE.Group(); hoja.position.set(-0.1, 0, -0.74); P.add(hoja); this.hoja = hoja;
-    const tabla = caja(0.14, 2.6, 1.48, 0x7a4a24); tabla.position.set(0, 1.3, 0.74); hoja.add(tabla);
-    for (const h of [0.5, 2.0]) { const b = caja(0.18, 0.16, 1.4, 0x33302c); b.position.set(0, h, 0.74); hoja.add(b); }
-    const luz = brillo(0xffb24a, 1.6); luz.position.set(-0.3, 3.2, 0); P.add(luz);
+    const P = new THREE.Group(); P.position.set(cx - 2.95, y + 0.12, cz); scene.add(P); this.porton = P;
+    for (const [w, h, d, px, py, pz] of [[0.3, 2.45, 0.2, -0.06, 1.22, -0.82], [0.3, 2.45, 0.2, -0.06, 1.22, 0.82], [0.3, 0.22, 1.84, -0.06, 2.52, 0]]) { const m = caja(w, h, d, 0x6a6660); m.position.set(px, py, pz); P.add(m); }
+    const hueco = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 2.4), plano(0x17100a)); hueco.rotation.y = -Math.PI / 2; hueco.position.set(-0.08, 1.2, 0); P.add(hueco);
+    const hoja = new THREE.Group(); hoja.position.set(-0.18, 0, -0.72); P.add(hoja); this.hoja = hoja;
+    const tabla = caja(0.14, 2.4, 1.44, 0x7a4a24); tabla.position.set(0, 1.2, 0.72); hoja.add(tabla);
+    for (const h of [0.45, 1.85]) { const b = caja(0.18, 0.16, 1.36, 0x33302c); b.position.set(0, h, 0.72); hoja.add(b); }
+    for (const s of [-1.35, 1.35]) { const l = brillo(0xffb24a, 1.9); l.position.set(-1.72, 2.18, s); P.add(l); }
+    const luz = brillo(0xffb24a, 2.4); luz.position.set(-0.6, 2.9, 0); luz.material.opacity = 0.7; P.add(luz);
+  }
+  // colisiones: círculo para la torre (sin esquinas invisibles), cajas para la casa y el pórtico
+  colisiones(K) {
+    const { cx, cz, y0: y, torre } = this;
+    const t = K.solid(cx - 3.08, cx + 3.08, y - 1, y + torre + 5, cz - 3.08, cz + 3.08, 'building'); t.round = 3.08; t.noMantle = true;
+    const rect = (x, z, a, b, y0, y1) => { const s = K.solid(x - a, x + a, y0, y1, z - b, z + b, 'building'); s.rect = { cx: x, cz: z, fx: 0, fz: 1, a, b }; return s; };
+    for (const [a, b] of [[4.0, 1.3], [3.3, 2.4], [1.9, 3.1]]) rect(cx, cz + 5.5, a, b, y - 1, y + 3.1).noMantle = true;
+    rect(cx - 3.7, cz, 1.0, 1.85, y - 1, y + 0.12);
+    rect(cx - 4.92, cz, 0.275, 1.6, y - 1, y + 0.06);
+    for (const s of [-1.35, 1.35]) rect(cx - 4.3, cz + s, 0.3, 0.3, y - 1, y + 3.3).noMantle = true;
   }
 
   // INTERIOR: pared (solo se ve la mitad del fondo: corte de casa de muñecas), columna, 100 peldaños, sala alta
@@ -241,7 +245,7 @@ export class Faro extends Interior {
       g.add(mesh);
       return mesh;
     };
-    for (let k = 0; k < PASOS * 5; k++) {
+    for (let k = 0; k < PASOS * VUELTAS; k++) {
       if (ROTOS.has(k)) continue;
       const j = k % PASOS, top = (k + 1) * DY, roto = ROTOS.has(k + 1) || ROTOS.has(k - 1);
       sector(j * DA, (j + 1) * DA, this.rc, this.radio(top) - 0.02, top, 0.25, roto ? 0xc58a4a : k % 2 ? 0xc8a578 : 0xb8956a);
@@ -254,8 +258,22 @@ export class Faro extends Interior {
     const peana = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.45, 10), plano(0x9aa4b8));
     peana.position.set(this.huevo.x, this.huevo.y + 0.225, this.huevo.z); g.add(peana);
     const aro = brillo(0x5f86ff, 2.2); aro.position.set(this.huevo.x, this.huevo.y + 0.7, this.huevo.z); g.add(aro);
-    for (let k = 0; k < 9; k++) {
-      const h = 1.8 + k * 2.6, f = (k * 2.3) % TAU, r = this.radio(h) - 0.12, p = this.punto(f, r, h);
+    // pasamanos de latón junto a la pared
+    const curva = [];
+    for (let k = 0; k <= PASOS * VUELTAS; k += 2) curva.push(this.punto((k % PASOS) * DA + DA / 2, this.radio(k * DY) - 0.14, k * DY + 1.0));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curva), 360, 0.035, 5), plano(0xb08a3c)));
+    // SALA DE LA LINTERNA: cristalera abierta a la tormenta, montantes, cúpula y lámpara giratoria
+    const vidrio = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 3.2, 20, 1, true), plano(0xbfe0f5, { transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false }));
+    vidrio.position.set(cx, y0 + ALTO_SALA + 1.6, cz); g.add(vidrio);
+    for (let i = 0; i < 10; i++) { const p = this.punto((i / 10) * TAU, 2.27, ALTO_SALA + 1.6), m = caja(0.09, 3.2, 0.09, 0x2b2c31); m.position.copy(p); g.add(m); }
+    const techo = new THREE.Mesh(new THREE.SphereGeometry(2.4, 20, 6, 0, TAU, 0, Math.PI / 2), plano(0x6a2e24, { side: THREE.BackSide }));
+    techo.scale.y = 0.6; techo.position.set(cx, y0 + ALTO_SALA + 3.2, cz); g.add(techo);
+    const eje = caja(0.14, 1.4, 0.14, 0x2b2c31); eje.position.set(cx, y0 + ALTO_SALA + 3.9, cz); g.add(eje);
+    const lampara = this.lampara = new THREE.Group(); lampara.position.set(cx, y0 + ALTO_SALA + 3.0, cz); g.add(lampara);
+    lampara.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), plano(0xfff2c0)), brillo(0xffd77a, 3));
+    for (const s of [0, Math.PI]) { const b = haz(16, 1.5); b.rotation.y = s; lampara.add(b); }
+    for (let k = 0; k < 10; k++) {
+      const h = 1.8 + k * 2.55, f = (k * 2.3) % TAU, r = this.radio(h) - 0.12, p = this.punto(f, r, h);
       const farol = brillo(0xffa63a, 1.1); farol.position.copy(p); g.add(farol);
       const q = this.punto(f + Math.PI, this.radio(h + 1) - 0.08, h + 1);
       const v = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.95), plano(0x9fc4d8));
@@ -264,9 +282,9 @@ export class Faro extends Interior {
   }
 
   inicio() { return { pos: this.punto(0.12, 1.7, 0), facing: Math.PI / 2 }; }
-  puerta() { return { pos: new THREE.Vector3(this.cx - 3.9, terrainH(this.cx - 3.9, this.cz), this.cz), facing: -Math.PI / 2 }; }
-  mostrar(game) { super.mostrar(game); this.fuera.visible = false; this.porton.visible = false; }
-  ocultar(game) { super.ocultar(game); this.fuera.visible = true; this.porton.visible = true; }
+  puerta() { return { pos: new THREE.Vector3(this.cx - 3.9, Math.max(this.y0 + 0.12, terrainH(this.cx - 3.9, this.cz)), this.cz), facing: -Math.PI / 2 }; }
+  mostrar(game) { super.mostrar(game); this.fuera.visible = this.porton.visible = this.baliza.visible = false; }
+  ocultar(game) { super.ocultar(game); this.fuera.visible = this.porton.visible = this.baliza.visible = true; }
 
   dentroDe() { return true; }
   ajustar(x, z, y, P) {
@@ -278,7 +296,7 @@ export class Faro extends Interior {
   solidos(x, z, P) {
     const f = this.fase(x, z), y = this.y0, out = [{ top: y, bot: y - 1 }];
     const j = Math.min(PASOS - 1, Math.floor(f / DA));
-    for (let n = 0; n < 5; n++) {
+    for (let n = 0; n < VUELTAS; n++) {
       const k = n * PASOS + j;
       if (ROTOS.has(k)) continue;
       const top = y + (k + 1) * DY;
@@ -298,6 +316,10 @@ export class Faro extends Interior {
   animar(dt, game) {
     const abierta = this.libre(game);
     this.hoja.rotation.y = damp(this.hoja.rotation.y, abierta ? -1.75 : 0, 3, dt);
+    if (this.dentro) {
+      this.lampara.rotation.y += dt * 0.9;
+      if (game.world.rain && this.lluvia) game.world.rain.lines.visible = this.arriba(game.player); // arriba se ve llover
+    }
   }
   cercaPuerta(P) { const s = this.puerta().pos; return Math.hypot(P.pos.x - s.x, P.pos.z - s.z) < 2.2 && Math.abs(P.pos.y - s.y) < 2; }
   salida(P) { const h = P.pos.y - this.y0, f = this.fase(P.pos.x, P.pos.z); return h < 0.6 && (f < 0.7 || f > TAU - 0.5); }
@@ -312,7 +334,7 @@ export class Faro extends Interior {
     if (!this.cercaPuerta(P) || !this.puede(P)) return false;
     if (!this.libre(game)) { game.noriaAviso('🛡️ Vence antes a los guardianes para abrir el faro'); return true; }
     this.entrar(game);
-    ui.banner('find', '🗼 Dentro del faro', 'Sube por la escalera de caracol · salta el tramo roto');
+    ui.banner('find', '🗼 Dentro del faro', 'Sube por la escalera de caracol hasta la linterna · salta el tramo roto');
     return true;
   }
   prompt(game, KEY) {
@@ -320,7 +342,7 @@ export class Faro extends Interior {
     if (this.dentro) {
       if (this.salida(P)) return `${KEY('E', '🚪')} Salir del faro`;
       if (this.arriba(P)) return this.conHuevo(game) ? '🥚 ¡Acércate al huevo!' : `${KEY('E', '🪜')} Bajar y salir`;
-      return '🗼 Sube hasta la sala alta';
+      return '🗼 Sube hasta la linterna';
     }
     if (!this.cercaPuerta(P)) return null;
     return this.libre(game) ? `${KEY('E', '🚪')} Entrar al faro` : '🔒 Puerta del faro · vence a los guardianes';
@@ -328,7 +350,10 @@ export class Faro extends Interior {
 }
 
 /* ------------------------------------ ESFINGE ------------------------------------ */
-const PASILLO = { a: 2.2, largo: 12, h: 4.6 }, SALA = { a: 6.5, fin: 25, h: 6.2 }, ALTAR = 20;
+const PASILLO = { a: 2.2, largo: 12, h: 5.8 }, SALA = { a: 6.5, fin: 25, h: 6.2 }, ALTAR = 20;
+// escalera de bajada: rellano arriba (w < RELLANO) y peldaños hasta el suelo del pasadizo
+const RELLANO = 1.6, PELDANOS = 12, HUELLA = 0.42, ALZA = 0.25, ALTURA = PELDANOS * ALZA;
+const alturaEscalera = (w) => (w < RELLANO ? ALTURA : Math.max(0, ALTURA - (Math.floor((w - RELLANO) / HUELLA) + 1) * ALZA));
 
 export class Esfinge extends Interior {
   // entrada = punto del suelo entre las patas; (fx, fz) = hacia donde mira la esfinge; sellos = [{x, z}]
@@ -340,7 +365,7 @@ export class Esfinge extends Interior {
     this.d = { x: -fx, z: -fz };           // hacia el fondo del pasadizo
     this.l = { x: -fz, z: fx };            // lateral
     this.pilares = [[-3.8, 16], [3.8, 16], [-3.8, 22.5], [3.8, 22.5]];
-    this.abierta = 0; this.arena = 0;
+    this.abierta = 0; this.arena = 0; this.apertura = 0;
     this.construirLosa(scene);
     this.construirSellos(scene, sellos);
     this.construir(scene);
@@ -356,7 +381,7 @@ export class Esfinge extends Interior {
     const g = new THREE.Group(); g.position.set(this.ex, this.ey, this.ez); g.rotation.y = Math.atan2(this.fx, this.fz); scene.add(g);
     for (const [w, d, px, pz] of [[3.4, 0.35, 0, -1.55], [3.4, 0.35, 0, 1.55], [0.35, 2.75, -1.52, 0], [0.35, 2.75, 1.52, 0]]) { const m = caja(w, 0.34, d, 0xb98d52); m.position.set(px, -0.02, pz); g.add(m); }
     const hueco = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.75), plano(0x140b04)); hueco.rotation.x = -Math.PI / 2; hueco.position.y = 0.05; g.add(hueco);
-    for (let i = 0; i < 4; i++) { const e = caja(2.3 - i * 0.2, 0.04, 0.34, [0x8a6a3e, 0x6a5030, 0x4a3822, 0x2e2416][i]); e.position.set(0, 0.07, 0.9 - i * 0.55); g.add(e); }
+    this.gradas = [0, 1, 2, 3, 4].map((i) => { const e = caja(2.3 - i * 0.18, 0.05, 0.36, [0xc89c5c, 0xa87c46, 0x86643a, 0x644a2c, 0x45331f][i]); e.position.set(0, 0.075, 1.05 - i * 0.5); e.visible = false; g.add(e); return e; });
     const losa = caja(2.7, 0.22, 2.75, 0xc89c5c); losa.position.y = 0.14; g.add(losa); this.losa = losa;
     this.glifos = [];
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 6, i === 0 ? 3 : i === 1 ? 4 : 16), plano(0x6a4a26)); m.rotation.x = -Math.PI / 2; m.position.set((i - 1) * 0.75, 0.13, 0); losa.add(m); this.glifos.push(m); }
@@ -417,7 +442,7 @@ export class Esfinge extends Interior {
     for (const s of [-1, 1]) pano(A - a, H, s * (a + A) / 2, H / 2, largo, 0, 0, 0xb08850);
     pano(a * 2, H - h, 0, (H + h) / 2, largo, 0, 0, 0xb08850);
     // salida, pilares, altar y antorchas
-    const luzSalida = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.6), plano(0xfff0c0)); luzSalida.position.set(0, 1.3, 0.03); g.add(luzSalida);
+    const luzSalida = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.4), plano(0xfff0c0)); luzSalida.position.set(0, ALTURA + 1.2, 0.03); g.add(luzSalida);
     for (const [u, w] of this.pilares) {
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, H, 10), plano(0xb98d52, { map: texLadrillo(1.5, 2.5) })); c.position.set(-u, H / 2, w); g.add(c);
       for (const y of [0.3, H - 0.3]) { const b = caja(1.5, 0.6, 1.5, 0x8a6434); b.position.set(-u, y, w); g.add(b); }
@@ -430,11 +455,16 @@ export class Esfinge extends Interior {
     for (const [x, z] of [[-a + 0.25, 3], [a - 0.25, 3], [-a + 0.25, 9], [a - 0.25, 9], [-A + 0.3, 15], [A - 0.3, 15], [-A + 0.3, 21], [A - 0.3, 21], [-2.4, F - 0.3], [2.4, F - 0.3]]) {
       const palo = caja(0.14, 0.6, 0.14, 0x4a3420); palo.position.set(x, 2.1, z); g.add(palo);
       const f = brillo(0xff8a1e, 1.3); f.position.set(x, 2.6, z); g.add(f); this.llamas.push(f);
+      if (z === 3) { palo.position.y += 1.8; f.position.y += 1.8; }
     }
+    // LA ESCALERA: rellano y peldaños macizos, con zócalo lateral
+    const bloque = (w0, w1, alto) => { const m = caja(a * 2 - 0.04, alto, w1 - w0, 0xb98d52); m.position.set(0, alto / 2, (w0 + w1) / 2); g.add(m); };
+    bloque(0.02, RELLANO, ALTURA);
+    for (let i = 0; i < PELDANOS - 1; i++) bloque(RELLANO + i * HUELLA, RELLANO + (i + 1) * HUELLA, ALTURA - (i + 1) * ALZA);
     const noche = new THREE.Mesh(new THREE.SphereGeometry(34, 12, 8), plano(0x0a0603, { side: THREE.BackSide })); noche.position.set(0, 2, 12); g.add(noche);
   }
 
-  inicio() { return { pos: this.punto(0, 1.4), facing: Math.atan2(this.d.x, this.d.z) }; }
+  inicio() { return { pos: this.punto(0, 0.9, ALTURA), facing: Math.atan2(this.d.x, this.d.z) }; }
   puerta() { const x = this.ex + this.fx * 2.4, z = this.ez + this.fz * 2.4; return { pos: new THREE.Vector3(x, terrainH(x, z), z), facing: Math.atan2(this.fx, this.fz) }; }
   dentroDe(x, z, y, P) {
     const { u, w } = this.local(x, z), m = P.R;
@@ -442,17 +472,19 @@ export class Esfinge extends Interior {
     return ok && !this.pilares.some(([pu, pw]) => Math.abs(u - pu) < 0.75 + m && Math.abs(w - pw) < 0.75 + m) && Math.hypot(u, w - ALTAR) >= 0.75 + m;
   }
   ajustar(x, z) { return { x, z }; }
-  solidos() { return [{ top: this.suelo, bot: this.suelo - 1 }]; }
+  solidos(x, z) { return [{ top: this.suelo + alturaEscalera(this.local(x, z).w), bot: this.suelo - 1 }]; }
   yawCamara() { return Math.atan2(this.fx, this.fz); }
   colocarCamara(cam, P) {
     const { u, w } = this.local(P.pos.x, P.pos.z);
-    cam.position.copy(this.punto(u * 0.6, w - 6.2, 3.7));
-    const q = this.punto(u * 0.85, w + 1.5, 1.1); cam.lookAt(q.x, q.y, q.z);
+    const h = P.pos.y - this.suelo;
+    cam.position.copy(this.punto(u * 0.6, w - 6.2, Math.min(PASILLO.h - 0.2, 3.7 + h * 0.8)));
+    const q = this.punto(u * 0.85, w + 1.5, 1.1 + h * 0.6); cam.lookAt(q.x, q.y, q.z);
   }
   encendidos() { return this.sellos.filter((s) => s.on).length; }
   animar(dt, game) {
-    const lista = this.encendidos() === this.sellos.length, abre = lista && this.libre(game);
-    if (abre && !this.abierta) { audio.success(); ui.banner('good', '🏺 ¡La losa se ha abierto!', 'Entra por el hueco entre las patas de la Esfinge'); this.abierta = 1; this.arena = 2; }
+    // la losa NO se abre sola: hay que accionar el mecanismo con E (interact)
+    if (this.abierta) this.apertura += dt;
+    this.gradas.forEach((e, i) => { const k = clamp((this.apertura - 1.0 - i * 0.28) / 0.35, 0, 1); e.visible = k > 0; e.position.y = 0.075 + (1 - k) * 0.5; });
     this.losa.position.z = damp(this.losa.position.z, this.abierta ? -3.0 : 0, 1.6, dt);
     if (this.tapa) { this.tapa.rect.cx = this.ex + this.fx * this.losa.position.z; this.tapa.rect.cz = this.ez + this.fz * this.losa.position.z; }
     this.luzLosa.material.opacity = 0.2 + this.encendidos() * 0.2 + 0.1 * Math.sin(this.t * 3);
@@ -462,12 +494,13 @@ export class Esfinge extends Interior {
   }
   reset(game) {
     super.reset(game);
-    this.abierta = 0; this.arena = 0; this.losa.position.z = 0;
+    this.abierta = 0; this.arena = 0; this.apertura = 0; this.losa.position.z = 0;
     for (let i = 0; i < this.sellos.length; i++) { this.sellos[i].on = false; this.sellos[i].marca.material.color.set(0x5a3c1c); this.glifos[i].material.color.set(0x6a4a26); }
   }
   sello(P) { return this.sellos.find((s) => !s.on && Math.hypot(P.pos.x - s.x, P.pos.z - s.z) < 2.6 && Math.abs(P.pos.y - s.y) < 2.5); }
   enLosa(P) { return Math.hypot(P.pos.x - this.ex, P.pos.z - this.ez) < 2.6 && Math.abs(P.pos.y - this.ey) < 2; }
-  salidaCerca(P) { return this.local(P.pos.x, P.pos.z).w < 2.6; }
+  salidaCerca(P) { return this.local(P.pos.x, P.pos.z).w < 2.0; }
+  desplegada() { return this.apertura > 2.6; }
   interact(game) {
     const P = game.player;
     if (this.dentro) { if (this.salidaCerca(P)) this.salir(game); return true; }
@@ -479,13 +512,19 @@ export class Esfinge extends Interior {
       for (let k = 0; k < 14; k++) game.fx.sparkle(s.x + (Math.random() - 0.5), s.y + 1.6 + Math.random(), s.z + (Math.random() - 0.5), 0xffb21e, 2);
       audio.tip();
       const n = this.encendidos();
-      ui.banner('good', `☥ Sello despertado ${n}/3`, n < 3 ? 'Busca los demás alrededor de la Esfinge' : this.libre(game) ? '' : 'Ahora derrota a los guardianes de la entrada');
+      ui.banner('good', `☥ Sello despertado ${n}/3`, n < 3 ? 'Busca los demás alrededor de la Esfinge' : this.libre(game) ? 'Acércate a la losa y ábrela' : 'Ahora derrota a los guardianes de la entrada');
       return true;
     }
     if (!this.enLosa(P)) return false;
-    if (!this.abierta) { game.noriaAviso(this.encendidos() < 3 ? `☥ Losa sellada · despierta los sellos (${this.encendidos()}/3)` : '🛡️ Vence antes a los guardianes'); return true; }
+    if (!this.abierta) {
+      if (this.encendidos() < 3 || !this.libre(game)) { game.noriaAviso(this.encendidos() < 3 ? `☥ Losa sellada · despierta los sellos (${this.encendidos()}/3)` : '🛡️ Vence antes a los guardianes'); return true; }
+      this.abierta = 1; this.arena = 2; audio.success();
+      ui.banner('good', '🏺 ¡El mecanismo se activa!', 'La losa se corre y la escalera se despliega');
+      return true;
+    }
+    if (!this.desplegada()) return true;
     this.entrar(game);
-    ui.banner('find', '🏺 Bajo la Esfinge', 'Sigue el pasadizo hasta la cámara del huevo');
+    ui.banner('find', '🏺 Bajo la Esfinge', 'Baja la escalera y sigue el pasadizo hasta la cámara del huevo');
     return true;
   }
   prompt(game, KEY) {
@@ -493,7 +532,8 @@ export class Esfinge extends Interior {
     if (this.dentro) return this.salidaCerca(P) ? `${KEY('E', '🚪')} Salir a la superficie` : null;
     if (this.sello(P)) return `${KEY('E', '☥')} Despertar el sello`;
     if (!this.enLosa(P)) return null;
-    if (this.abierta) return `${KEY('E', '🏺')} Bajar al pasadizo`;
-    return this.encendidos() < 3 ? `🔒 Losa sellada · sellos ${this.encendidos()}/3` : '🔒 Vence a los guardianes para abrir la losa';
+    if (this.abierta) return this.desplegada() ? `${KEY('E', '🪜')} Bajar por la escalera` : null;
+    if (this.encendidos() < 3) return `🔒 Losa sellada · sellos ${this.encendidos()}/3`;
+    return this.libre(game) ? `${KEY('E', '🏺')} ABRIR PASADIZO` : '🔒 Vence a los guardianes para abrir la losa';
   }
 }

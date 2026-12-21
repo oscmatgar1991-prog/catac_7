@@ -17,7 +17,7 @@ import { freeSpot, slope } from './mundos_decor.js';
    ====================================================================== */
 const TAU = Math.PI * 2;
 
-export function decorTormenta(K, scene, { swamp, creekC, creekK, riverX, cape, isBlocked, nearRoute, inWater }) {
+export function decorTormenta(K, scene, { swamp, creekC, creekK, riverX, cape, meseta, isBlocked, nearRoute, inWater }) {
   const rng = K.rng, rr = (a, b) => a + rng.next() * (b - a);
   const group = new THREE.Group(); group.name = 'tormenta';
   scene.add(group);
@@ -44,10 +44,12 @@ export function decorTormenta(K, scene, { swamp, creekC, creekK, riverX, cape, i
     return true;
   };
   if (pieceInfo('rock', 'roca')) {
-    // el cabo del faro: rocas grandes alrededor del promontorio, fuera de la torre y la casa del farero
-    for (let i = 0, k = 0; i < 120 && k < (K.mobile ? 4 : 7); i++) {
-      const a = rr(0, TAU), d = rr(11, 17), x = cape.x + Math.cos(a) * d, z = cape.z + Math.sin(a) * d;
-      if (rockAt(x, z, rr(3.2, 5.5), { water: true, maxSlope: 6 })) k++;
+    // la roca del faro: bloques al pie del borde (fuera de la arena y de la rampa del sur)
+    for (let i = 0, k = 0; i < (K.mobile ? 9 : 16); i++) {
+      const a = Math.PI * 0.82 + (i / (K.mobile ? 9 : 16)) * Math.PI * 1.36;            // oeste, norte y este
+      const x = meseta.x + Math.cos(a) * (meseta.rx + 3.2), z = meseta.z + Math.sin(a) * (meseta.rz + 3.2);
+      if (Math.abs(x - riverX) < 5) continue;
+      if (placeModel(K, M, 'rock', 'roca', { x, z, h: rr(4, 6.5), ry: rr(0, TAU), sink: 1.2, solidK: 0.72, topK: 0.85, tag: 'mundo' })) { used.rock++; k++; }
     }
     // farallones en la barra de arena del puerto (la marejada los rodea de agua)
     for (let i = 0, k = 0; i < 160 && k < (K.mobile ? 5 : 9); i++) {

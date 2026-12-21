@@ -37,6 +37,14 @@ const creekC = (x) => -12 + 13 * Math.sin(x * 0.034 + 0.6);           // caño d
 const creekK = (x) => smoothstep(-52, -38, x) * smoothstep(84, 70, x);  // nace al oeste y desemboca en el estuario
 const CAPE = { x: 98, z: -96 };                                        // cabo del faro
 const ARENA = { x: -14, z: -48, r: 14 };
+// MESETA del faro: la roca ancha donde se combate. Rampa suave al sur; al oeste cae hacia el estuario
+export const MESETA = { x: 99, z: -89, rx: 13, rz: 19 };
+function meseta(x, z) {
+  const dx = (x - MESETA.x) / MESETA.rx, dz = (z - MESETA.z) / MESETA.rz;
+  const d = Math.pow(dx * dx * dx * dx + dz * dz * dz * dz, 0.25);                   // planta redondeada y amplia
+  const falda = z > MESETA.z ? 1.75 : 1.42;                                        // más tendida al sur
+  return smoothstep(falda, 1.0, d) * smoothstep(3.5, 7.5, Math.abs(x - RIVER_X));
+}
 
 function coastTerrain(x, z) {
   let h = 0.3 + 4.4 * smoothstep(58, -96, x) + 0.9 * n2(x, z, 0.028) + 0.35 * n2(x, z, 0.09);
@@ -47,6 +55,7 @@ function coastTerrain(x, z) {
   h = lerp(h, -2.6, smoothstep(9.5, 5, Math.abs(x - RIVER_X)));                         // estuario
   const cp = Math.hypot(x - CAPE.x, z - CAPE.z);
   h = lerp(h, 7.4 + 0.6 * n2(x, z, 0.2), smoothstep(15, 8, cp));                        // cabo rocoso del faro
+  h = lerp(h, 7.6 + 0.35 * n2(x, z, 0.16), meseta(x, z));                              // arena de combate sobre la roca
   h = refugeHeight(h, x, z);
   h = startFlat(h, x, z, 2.2);
   return h;
@@ -64,6 +73,7 @@ export function build(K, { scene }) {
   const nearRoute = (x, z, m) => Math.hypot(x - T.x, z - T.z) < 14 + m || Math.hypot(x - S.x, z - S.z) < 18 + m || Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + m;
   const inWater = (x, z) => terrainH(x, z) < 0.25;
   blocked.push({ x: ARENA.x, z: ARENA.z, hw: ARENA.r, hd: ARENA.r });
+  blocked.push({ x: MESETA.x, z: MESETA.z + 6, hw: MESETA.rx + 2, hd: MESETA.rz + 6 });   // la arena del faro, despejada
   // PISTA DE LA AVIONETA: franja de 30 m de ancho a lo largo de x = -20 (de z = 80 a z = -80, con la rodadura, el despegue y
   // el primer tramo de ascenso). Aquí no se coloca NADA: ni cabañas, ni árboles, ni rocas, ni decoración, ni coleccionables
   const RUNWAY = { x0: -35, x1: -5, z0: -80, z1: 80 };
@@ -186,21 +196,11 @@ export function build(K, { scene }) {
   const TOWER = 26;
   // (la torre, la galería y la casa del farero las dibuja interiores.js: así se pueden apartar al entrar)
   const faro = new Faro(scene, { x: CAPE.x, z: CAPE.z, y: lg, torre: TOWER });
-  K.solid(CAPE.x - 2.8, CAPE.x + 2.8, lg - 1, lg + TOWER + 5, CAPE.z - 2.8, CAPE.z + 2.8, 'building');
-  K.solid(CAPE.x - 4, CAPE.x + 4, lg - 1, lg + 3.1, CAPE.z + 2.4, CAPE.z + 8.6, 'building');
+  faro.colisiones(K);
   K.cand('ledge', CAPE.x + 2.6, lg + TOWER + 0.42, CAPE.z, { zone: 'faro', needsTool: 'rope' });
   for (let k = 0; k < 3; k++) { const a = rr(-1.2, 1.2) - Math.PI / 2, x = CAPE.x + Math.cos(a) * 9, z = CAPE.z + Math.sin(a) * 9; K.cand('street', x, terrainH(x, z), z, { zone: 'cabo del faro', type: 'ground' }); }
   blocked.push({ x: CAPE.x, z: CAPE.z + 2, hw: 6, hd: 9 });
-  const beacon = new THREE.Group(); beacon.name = 'faro';
-  beacon.position.set(CAPE.x, lg + TOWER + 1.6, CAPE.z);
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 2.8, 12), new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffd77a, emissiveIntensity: 1.4, roughness: 0.3, fog: false }));
-  beacon.add(glass);
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff0b8, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-  const beamGeo = new THREE.ConeGeometry(4.5, 70, 16, 1, true); beamGeo.translate(0, -35, 0); beamGeo.rotateZ(Math.PI / 2);
-  const rotor = new THREE.Group();
-  for (const s of [0, Math.PI]) { const b = new THREE.Mesh(beamGeo, beamMat); b.rotation.y = s; rotor.add(b); }
-  beacon.add(rotor);
-  scene.add(beacon);
+  const beacon = faro.baliza, rotor = faro.rotor;
 
   /* ---- PALMERA_AZUL y ARBOL_AZUL2 (carpeta MUNDOS) en las orillas del caño y la playa (sustituyen a los manglares) ---- */
   const BM = modelBatch(), BR = makeRng(3939), br = (a, b) => a + BR.next() * (b - a);
@@ -284,12 +284,16 @@ export function build(K, { scene }) {
   placeSigns(K, [[5, 50], [6, 30], [6, 8], [7, -24], [6, -66], [5, -82]]);
 
   // la tormenta: rocas batidas, árboles caídos, casa del pantano, restos, pared de nubes y escombros en el horizonte
-  const deco = decorTormenta(K, scene, { swamp, creekC, creekK, riverX: RIVER_X, cape: CAPE, isBlocked, nearRoute, inWater });
+  const deco = decorTormenta(K, scene, { swamp, creekC, creekK, riverX: RIVER_X, cape: CAPE, meseta: MESETA, isBlocked, nearRoute, inWater });
 
   const paint = () => K.paintGround({
     colorAt: (x, z, h, sl) => {
       const v = n2(x, z, 0.07);
-      if (Math.hypot(x - CAPE.x, z - CAPE.z) < 13 && h > 3) return [112 + 12 * v, 110 + 10 * v, 104 + 8 * v];     // roca del cabo
+      if ((meseta(x, z) > 0.04 || Math.hypot(x - CAPE.x, z - CAPE.z) < 13) && h > 1.6) {                                // roca del cabo: estratos y vetas
+        const w = n2(x, z, 0.45), veta = Math.abs(n2(x + 31, z - 17, 0.19)) < 0.05 ? -30 : 0;
+        const k = 16 * w + veta + (sl > 0.7 ? -18 + 9 * Math.sin(h * 3.4) : 0);
+        return [112 + 12 * v + k, 108 + 10 * v + k, 100 + 8 * v + k];
+      }
       if (h < -0.4) return [92 + 10 * v, 84 + 8 * v, 64];                                                         // fondo fangoso
       if (h < 0.6) return [150 + 10 * v, 132 + 8 * v, 96 + 6 * v];                                                // arena mojada y barro del manglar
       if (h < 1.6 || x > 50) return [222 + 10 * v, 204 + 8 * v, 152 + 6 * v];                                     // playa
@@ -303,6 +307,16 @@ export function build(K, { scene }) {
       g.beginPath(); g.moveTo(px(0), px(70)); for (let z = 70; z >= -96; z -= 8) g.lineTo(px(2 + 2.5 * Math.sin(z * 0.06)), px(z)); g.stroke();
       g.strokeStyle = 'rgba(120,104,74,.25)'; g.lineWidth = sz(0.3);
       for (let i = 0; i < 70; i++) { const z = rr(-104, 104), x = rr(52, 70); g.beginPath(); g.moveTo(px(x), px(z)); g.quadraticCurveTo(px(x + 3), px(z + 4), px(x), px(z + 8)); g.stroke(); }
+      // grietas y lajas de la roca del faro
+      let s = 977; const az = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 46; i++) {
+        let x = MESETA.x + (az() - 0.5) * MESETA.rx * 2.5, z = MESETA.z + (az() - 0.5) * MESETA.rz * 2.5, a = az() * 6.28;
+        if (meseta(x, z) < 0.2) continue;
+        g.strokeStyle = i % 3 ? 'rgba(44,40,36,.6)' : 'rgba(176,170,158,.5)'; g.lineWidth = sz(i % 3 ? 0.16 : 0.34);
+        g.beginPath(); g.moveTo(px(x), px(z));
+        for (let k = 0; k < 6; k++) { a += (az() - 0.5) * 1.5; x += Math.cos(a) * 1.1; z += Math.sin(a) * 1.1; g.lineTo(px(x), px(z)); }
+        g.stroke();
+      }
       paintRefugeAndStart(g, px, sz, '#e0d0a0');
     },
   });
