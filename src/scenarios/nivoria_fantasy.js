@@ -46,6 +46,23 @@ export function linkDist(x, z, ROAD, pathPoint) {
 
 // la zona de combate junto al huevo es más ancha (2,6 m por lado); el resto del desfiladero no cambia
 export const ancho = (x) => 2.6 * smoothstep(-44, -38, x) * smoothstep(2, -6, x);
+// CÁMARA junto al huevo: las paredes del desfiladero son relieve (no sólidos) y la cámara podía meterse en la nieve,
+// con lo que se veía a través. Si va a quedar dentro, gira alrededor del héroe hacia el eje del desfiladero (sin perder
+// distancia); si aún no cabe, se arrima al centro y solo al final se acerca.
+const enNieve = (p) => [[0, 0], [0, 0.7], [0, -0.7], [0.7, 0], [-0.7, 0]].some(([ox, oz]) => terrainH(p.x + ox, p.z + oz) > p.y - 0.55);
+export function camDesfiladero(t, d) {
+  if (t.x < -46 || t.x > 14 || Math.abs(t.z - GORGE.z) > 10 || t.y > 9 || !enNieve(d)) return;
+  const r = Math.hypot(d.x - t.x, d.z - t.z), a0 = Math.atan2(d.z - t.z, d.x - t.x), eje = d.x >= t.x ? 0 : Math.PI;
+  const giro = Math.atan2(Math.sin(eje - a0), Math.cos(eje - a0));
+  for (let k = 1; k <= 18; k++) {
+    const a = a0 + (giro * k) / 18; d.x = t.x + Math.cos(a) * r; d.z = t.z + Math.sin(a) * r;
+    if (!enNieve(d)) return;
+  }
+  for (let i = 0; i < 60 && enNieve(d); i++) {
+    if (Math.abs(d.z - GORGE.z) > 0.2) d.z += Math.sign(GORGE.z - d.z) * Math.min(0.2, Math.abs(d.z - GORGE.z));
+    else { d.x += (t.x - d.x) * 0.1; d.y += (t.y + 1.2 - d.y) * 0.1; }
+  }
+}
 // Relieve propio: desfiladero ante el castillo, rellanos a los dos lados del puente y meseta del castillo.
 // Solo actúa en la cresta norte (z < -86): no toca la zona jugable del valle ni sus puntos de rescate.
 export function shapeTerrain(x, z, h) {
@@ -475,15 +492,18 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
           float a = 0.9 * smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
           gl_FragColor = vec4(c, a);
         }` });
-    const icefall = (x, z, top, bottom, width, face = 1) => {
+    // la de la zona del huevo es una pared maciza: opaca y escribiendo profundidad
+    const fallSolido = new THREE.ShaderMaterial({ uniforms: fallMat.uniforms, vertexShader: fallMat.vertexShader,
+      fragmentShader: fallMat.fragmentShader.replace('gl_FragColor = vec4(c, a);', 'gl_FragColor = vec4(c, 1.0);') });
+    const icefall = (x, z, top, bottom, width, face = 1, mat = fallMat) => {
       const geo = new THREE.PlaneGeometry(width, top - bottom, 8, 6), p = geo.attributes.position;
       for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin((p.getX(k) / width + 0.5) * Math.PI) * 0.8 + (p.getY(k) / (top - bottom) + 0.5) * -0.6);
-      const m = new THREE.Mesh(geo, fallMat); m.position.set(x, (top + bottom) / 2, z); m.rotation.y = face > 0 ? 0 : Math.PI; tick(m); group.add(m);
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, (top + bottom) / 2, z); m.rotation.y = face > 0 ? 0 : Math.PI; tick(m); group.add(m);
       // base de hielo acumulado
       cryst.add(unitIco, M4(x, bottom, z + face * 0.8, width * 0.55, 1.4, 2.2), 0xb8e0f6);
       K.solid(x - width * 0.45, x + width * 0.45, bottom - 1, bottom + 1.1, z + face * 0.8 - 1.7, z + face * 0.8 + 1.7, 'static');
     };
-    icefall(bx - 14, GORGE.z - 4.2 - ancho(bx - 14), BRIDGE.y + 2, GORGE.bottom, 7, 1);
+    icefall(bx - 14, GORGE.z - 4.2 - ancho(bx - 14), BRIDGE.y + 2, GORGE.bottom, 7, 1, fallSolido);
     icefall(bx + 18, GORGE.z - 4.2, BRIDGE.y + 2, GORGE.bottom, 6, 1);
     icefall(CASTLE.x - 33, CASTLE.z + 4, CASTLE.y + 16, CASTLE.y - 2, 6, 1);
     icefall(CASTLE.x + 34, CASTLE.z + 4, CASTLE.y + 16, CASTLE.y - 2, 6, 1);

@@ -3,7 +3,7 @@ import { unitIco, unitCone, unitBox, M4, portalFront } from '../kit.js';
 import { modelBatch, placeModel, pieceInfo, clearSpot } from './modelos3d.js';
 import { makeRng } from '../utils.js';
 import { propModel } from '../props.js';
-import { shapeTerrain, buildFantasy, drawVillagePaths, reserved, linkDist } from './nivoria_fantasy.js';
+import { shapeTerrain, buildFantasy, drawVillagePaths, reserved, linkDist, camDesfiladero } from './nivoria_fantasy.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 export const seed = 7707;
@@ -273,7 +273,7 @@ export function build(K, { scene }) {
     noDecor: (x, z) => reserved(x, z) || pathDist(x, z, ROAD).d < 9 || onLake(x, z, 6), // cristales y torre: fuera de aldeas, monumentos, carretera y lago
     id: 'ice', look, paint, refugeStyle: 'nivoria', groundDetail: 'snow', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
     // noCae: en la zona de combate del huevo no caen bloques de hielo (se quedaban como obstáculos en medio)
-    extra: { warmSpots: hogueras, lake: LAKE, medals: iglu ? [iglu] : [], noCae: [{ x: -26, z: -94, r: 17 }] },
+    extra: { camCaja: camDesfiladero, warmSpots: hogueras, lake: LAKE, medals: iglu ? [iglu] : [], noCae: [{ x: -26, z: -94, r: 17 }] },
   });
 }
 
