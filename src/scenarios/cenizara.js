@@ -684,8 +684,7 @@ export function build(K, { scene }) {
   // paso estrecho entre rocas cerrado por un tronco quemado: detrás, un escondite con piñas
   {
     const x = 44, z = -9;
-    K.box(x - 2.6, T1Y, z, 2.2, 4.2, 6, 0x2c2624, { tag: 'rock' });
-    K.box(x + 2.6, T1Y, z, 2.2, 4.2, 6, 0x2c2624, { tag: 'rock' });
+    // (los dos pilares marrones de los lados se retiraron a petición: ni se dibujan ni tienen colisión)
     K.box(x, T1Y, z - 4, 7.4, 4.2, 2, 0x2c2624, { tag: 'rock' });
     extra.obstacles.push({ kind: 'trunk', x, z: z + 3.4, y: T1Y, ry: 0, size: 0.8 });
     for (const dz of [-1.6, 0, 1.6]) cone(x, T1Y, z + dz);
@@ -851,6 +850,7 @@ export function build(K, { scene }) {
     for (const [x, z, h, ry] of [[-20, riverZ(-20) + BANK + 3, 2.4, 0.5], [32, riverZ(32) + BANK + 3, 2.2, 2.1], [-88, riverZ(-88) + BANK + 3, 2.6, 4.0], [-28, -8.5, 2.0, 1.4], [32, 1.5, 2.2, 3.6], [-26, -92, 2.8, 0.2], [26, -94, 2.6, 5.0], [86, -30, 2.4, 2.8]]) {
       const p = spot(x, z, 2.6, 2.6, { pad: 0.4, road: 3 });
       if (!p || onVolcano(p[0], p[1])) continue;
+      if (x === 32 && z === 1.5) continue; // (la roca con llamas junto al cráter este se retiró a petición; se consume el mismo `spot`)
       const g = G(p[0], p[1]);
       if (prop('rocas', h, p[0], g - 0.15, p[1], ry)) { K.solid(p[0] - h * 0.42, p[0] + h * 0.42, g - 1, g + h * 0.38, p[1] - h * 0.42, p[1] + h * 0.42, 'rock'); extra.lights.push([p[0], g + h * 0.7, p[1], 0xff6a20, 7, 10]); }
     }
