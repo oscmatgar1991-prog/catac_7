@@ -1,6 +1,7 @@
 import { montarNoria } from './scenarios/noria.js';
 import * as THREE from 'three';
 import { Esfinge } from './interiores.js';
+import { Mina } from './mina.js';
 import { terrainH, CFG } from './terrain.js';
 import { portalFront } from './kit.js';
 import { makeRng } from './utils.js';
@@ -254,7 +255,7 @@ const PLANS = {
   // repartidos por el mapa. Las casas del pueblo (CASA_ROCA_AZUL, CASA_ROCA, CASA_CALAVERA, CASA_MEDIEVAL) las coloca rockslide.js
   rockslide: {
     need: ['trono_roca', 'rock_pile'],
-    run({ K, sc, placed, fits }) {
+    run({ K, sc, scene, placed }) {
       // (las dos torres de roca ya no van en lo alto: las coloca rockslide.js en el fondo del valle)
       // EL TRONO, a un lado del camino y mirando hacia él, en un sitio FIJO (igual en PC y en móvil), con la medalla
       // secreta del mundo encima: se sube trepando por delante. El dibujo (teñido) lo pone campfire_rt.js
@@ -267,20 +268,18 @@ const PLANS = {
       placed.push({ x, z, r: 6 });
       // ningún punto de rescate pegado al trono
       for (const list of new Set([sc.cands, K.cands])) if (list) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - seatX, list[i].z - seatZ) < 4) list.splice(i, 1);
-      // el trono del valle se queda como pieza de decorado (decor); el huevo secreto va en la cima de la montaña este
+      // el trono del valle se queda como pieza de decorado (decor); el huevo secreto está en la mina
       sc.medals = [{ x: seatX, y: seatY + 1.0, z: seatZ, kind: 'medal', decor: true, secret: 'trono', throne: { x, y, z, h, yaw } }];
-      let best = null;
-      for (let px = 54; px <= 84; px += 1.5) for (let pz = -72; pz <= 72; pz += 1.5) {
-        const g = terrainH(px, pz);
-        if (best && g <= best.g) continue;
-        let lo = g;
-        for (let k = 0; k < 8; k++) lo = Math.min(lo, terrainH(px + Math.cos(k * 0.785) * 3.4, pz + Math.sin(k * 0.785) * 3.4));
-        if (g - lo > 1.1) continue;
-        if (!fits(px, pz, 3.4, 3, 1)) continue;
-        best = { x: px, z: pz, g };
-      }
-      if (best) { sc.medals.push({ x: best.x, y: best.g + 1.5, z: best.z, kind: 'medal', secret: 'cima', solid: true }); sc.eggPeak = best; }
-      sc.rockClear = [{ x: x + 1.5, z, r: 8 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
+      // EL HUEVO, escondido en la MINA de la pared sureste (mina.js): se entra con el dron tras vencer a los guardianes
+      const mx = 34.9, mz = 70;
+      const mina = new Mina(scene, { x: mx, z: mz, fx: -1, fz: 0 });
+      sc.interior = mina;
+      sc.medals.push(mina.medalla());
+      const antes = sc.despues;
+      sc.despues = () => { if (antes) antes(); mina.colisiones(K); };
+      placed.push({ x: mx, z: mz, r: 6 });
+      for (const list of new Set([sc.cands, K.cands])) if (list) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - mx, list[i].z - mz) < 6) list.splice(i, 1);
+      sc.rockClear = [{ x: x + 1.5, z, r: 8 }, { x: mx - 2, z: mz, r: 7 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
       // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)
     },
   },

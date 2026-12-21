@@ -139,9 +139,25 @@ export class Dron {
     if (this.g.torch) this.g.torch.intensity = 0;
   }
 
+  /* ---------- acompañante (mina de Rockslide): el mismo dron sigue al héroe e ilumina; no gasta tiempo ni se pilota ---------- */
+  acompanar(pos) { this.compa = pos; this.obj.visible = true; this.obj.userData.setFold(0); this.obj.position.copy(pos); }
+  seguir(pos, yaw, t) {
+    if (!this.compa) return;
+    this.obj.position.copy(pos); this.obj.rotation.set(0.12, yaw, 0, 'YXZ');
+    const O = this.obj.userData;
+    O.spin(t, 1); O.cone.visible = true; O.led.material.emissiveIntensity = 3.2; O.gim.rotation.x = 0.3;
+  }
+  guardar() {
+    if (!this.compa) return;
+    this.compa = null; this.obj.visible = false; this.obj.userData.cone.visible = false; this.obj.userData.setFold(1);
+    if (this.g.torch) this.g.torch.intensity = 0;
+  }
+
   /* ---------- arranque / regreso ---------- */
   launch() {
     const g = this.g, p = g.player;
+    if (this.compa) return { ok: false, msg: 'El dron ya te está acompañando' };
+    if (p.interior) return { ok: false, msg: 'Aquí dentro no se puede desplegar' };
     if (this.state !== 'idle') return { ok: false, msg: 'El dron ya está en vuelo' };
     if (g.vehicles && g.vehicles.driving) return { ok: false, msg: 'No puedes usarlo mientras conduces' };
     if (p.swimming || p.fly) return { ok: false, msg: 'Ahora no se puede desplegar' };
@@ -380,6 +396,12 @@ export class Dron {
 
   /* ---------- 3. foco LED: reutiliza la linterna del juego (número fijo de luces) ---------- */
   applyLight(torch, target, real) {
+    if (this.compa) { // alumbra al héroe desde el dron (la roca tiene su propio sombreado en mina.js)
+      const h = this.g.player.pos;
+      torch.position.copy(this.compa); target.position.set(h.x, h.y + 0.6, h.z);
+      torch.intensity = THREE.MathUtils.damp(torch.intensity, 28, 8, real);
+      return true;
+    }
     if (!this.led) return false;
     const fx = Math.sin(this.yaw) * Math.cos(this.pitch), fy = Math.sin(this.pitch), fz = Math.cos(this.yaw) * Math.cos(this.pitch);
     torch.position.copy(this.pos);

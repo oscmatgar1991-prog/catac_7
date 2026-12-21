@@ -37,7 +37,7 @@ const caja = (w, h, d, color) => {
   return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tono.map((t) => plano(c.clone().multiplyScalar(t))));
 };
 let brilloTex = null;
-function brillo(color, s) {
+export function brillo(color, s) {
   if (!brilloTex) {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
@@ -61,7 +61,7 @@ function fundido() {
 }
 
 /* ------------------------------------ base ------------------------------------ */
-class Interior {
+export class Interior {
   constructor() { this.dentro = false; this.t = 0; }
   libre(game) { return !game.guard || game.guard.cleared; }
   puede(P) { return !P.locked && !P.scripted && !P.driving && !P.fly && P.rescueT <= 0; }
