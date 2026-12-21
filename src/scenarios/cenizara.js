@@ -311,8 +311,12 @@ export function build(K, { scene }) {
     ...CRATERS.map((c) => ({ x: c.x, z: c.z, r: 1.8, y: T1Y - 0.7 })),
     ...PUDDLES.map(([px, pz, pr]) => ({ x: px, z: pz, r: pr, y: (px < UPPER_X ? T1Y : CITY_Y) - 0.18 })),
   ];
-  // el ascenso al volcán exige el traje ignífugo (ver zonas.js)
-  extra.zonas = [{ id: 'volcan', requiere: 'traje', dentro: (x, z) => (VM ? onVolcano(x, z) : volcR(x, z) < VOLC.R), titulo: '🧯 Calor extremo', aviso: 'Necesitas equipar el traje ignífugo para atravesar esta zona' }];
+  // zonas de calor que exigen el traje ignífugo activo (ver zonas.js): el ascenso al volcán y las pasarelas calientes
+  const calientes = []; // se rellena al construir las pasarelas sobre los ríos de lava
+  extra.zonas = [
+    { id: 'volcan', requiere: 'traje', subida: true, dentro: (x, z) => (VM ? onVolcano(x, z) : volcR(x, z) < VOLC.R), titulo: '🧯 Calor extremo', aviso: 'Necesitas equipar el traje ignífugo para atravesar esta zona' },
+    { id: 'pasarelas', requiere: 'traje', dentro: (x, z, y) => calientes.some((q) => Math.abs(x - q.x) < 3.5 && Math.abs(z - q.z) < 1.45 && y > q.y - 0.45), titulo: '🔥 Puente caliente', aviso: 'Necesitas equipar el traje ignífugo para cruzar' },
+  ];
   extra.lights.push([VOLC.x, VOLC.lake + 4, VOLC.z, 0xff5a10, 60, 48], [0, 3, 14, 0xff6a20, 26, 30], [LAKE.x, T2Y + 2, LAKE.z, 0xff6a20, 22, 22], [-58, T1Y + 3, -14, 0xff5a10, 18, 20], [62, T1Y + 3, -14, 0xff5a10, 18, 20], [-40, 2, 14, 0xff6a20, 18, 22]);
 
   /* ================= PAREDES DE BASALTO ENTRE NIVELES ================= */
@@ -735,6 +739,7 @@ export function build(K, { scene }) {
     let px = null; for (let t = 0; t < 1; t += 0.002) { const p = pathPoint(s, t); if (p[1] > zc) { px = p[0]; break; } }
     if (px === null) continue;
     const y = terraceY(zc);
+    calientes.push({ x: px, z: zc, y });
     for (let i = -3; i <= 3; i++) K.box(px + i * 0.95, y - 0.12, zc + rr(-0.1, 0.1), 0.85, 0.2, 2.4, rng.pick([0x8a6440, 0x6a4a2e, 0x2a1e18]), { tag: 'plank' });
     for (const s2 of [-1.15, 1.15]) K.box(px, y + 0.1, zc + s2, 6.6, 0.12, 0.12, 0x4a3424, { tag: 'rail' });
     cone(px, y, zc);

@@ -633,7 +633,6 @@ export class Player {
   /* ------------------------ colisiones ------------------------ */
   floorY(x, z, feet) {
     let y = terrainH(x, z);
-    if (this.world.sueloProtegido) { const s = this.world.sueloProtegido(x, z); if (s !== null && s > y && s <= feet + 1.3) y = s; }
     const near = this.world.solidsNear(x - this.R * 0.8, x + this.R * 0.8, z - this.R * 0.8, z + this.R * 0.8, this.tmp);
     for (const s of near) {
       if (s.rect && !enRect(s, x, z, this.R * 0.8)) continue; // caja girada (losa y sellos de la Esfinge)
@@ -743,7 +742,6 @@ export class Player {
     const prevFeet = pos.y;
     pos.y += this.vy * dt;
     let floor = terrainH(pos.x, pos.z);
-    if (w.sueloProtegido) { const s = w.sueloProtegido(pos.x, pos.z); if (s !== null && s > floor && s <= prevFeet + 1.3) floor = s; } // lava con traje ignífugo
     let sup = null;
     const near = w.solidsNear(pos.x - this.R * 0.8, pos.x + this.R * 0.8, pos.z - this.R * 0.8, pos.z + this.R * 0.8, this.tmp);
     for (const s of near) {

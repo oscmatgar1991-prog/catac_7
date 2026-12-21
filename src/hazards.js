@@ -203,7 +203,9 @@ class FireHazard {
         // calor
         const dp = Math.hypot(player.pos.x - z.x, player.pos.z - z.z);
         const flying = player.pos.y > z.y + 3.2;
-        if (dp < z.r && !immune && !flying) {
+        // traje ignífugo activo en el Volcán: se atraviesan las llamas sin daño ni empujón
+        const conTraje = !!(ctx.game.prem && ctx.game.prem.volcan('traje') && ctx.game.prem.puesto('traje'));
+        if (dp < z.r && !immune && !flying && !conTraje) {
           ctx.game.hurtHero(HEALTH.fireDps * dt, { dot: true, fire: true });
           const nx = (player.pos.x - z.x) / (dp || 1), nz = (player.pos.z - z.z) / (dp || 1);
           player.pos.x += nx * 7 * dt;

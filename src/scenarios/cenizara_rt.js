@@ -100,8 +100,6 @@ export class CenizaraRuntime {
     this.lavaHop = 0;
     this.fxAcc = 0;
     this.zonas = new ZonasAmbientales(game, cfg.zonas);
-    // con el traje ignífugo puesto, la lava del río, el lago y los charcos sostiene: se camina por encima sin hundirse
-    W.sueloProtegido = (x, z) => { if (!game.prem.puesto('traje')) return null; const s = this.lavaSurface(x, z); return s && s.solid ? s.y : null; };
     // la erupción del volcán: fuente de lava, bombas, columna de humo, resplandor y luz
     this.eruption = cfg.eruption ? new Eruption(game, cfg.eruption) : null;
   }
@@ -386,7 +384,7 @@ export class CenizaraRuntime {
       const dx = p.x - B.x, dz = p.z - B.z;
       const near = dx * dx + dz * dz < (B.len + 1) ** 2;
       if (near && Math.random() < dt * 8) { const s = Math.random() < 0.5 ? 1 : -1; fx.flame(B.x + Math.cos(B.a) * B.len * s, B.y + B.h, B.z + Math.sin(B.a) * B.len * s, 0.7, 0.05); }
-      if (!playing || !near || B.cd > 0 || P.scripted) continue;
+      if (!playing || !near || B.cd > 0 || P.scripted || g.prem.puesto('traje')) continue; // con el traje activo se atraviesan
       const c = Math.cos(B.a), s = Math.sin(B.a);
       const along = dx * c + dz * s, perp = Math.abs(dx * s - dz * c);
       if (perp < 0.6 && Math.abs(along) < B.len + 0.3 && p.y < B.y + B.h + 0.3 && p.y + P.H > B.y + B.h - 0.2) {
@@ -437,16 +435,16 @@ export class CenizaraRuntime {
     // lava: quema al pisarla y empuja hacia fuera
     this.lavaHop = Math.max(0, this.lavaHop - dt);
     this.zonas.update(dt, playing);
-    if (playing && !P.scripted && !g.prem.puesto('traje')) {
+    if (playing && !P.scripted) {
       const out = this.lavaAt(p);
       if (out) {
-        g.hurtHero(HEALTH.lavaDps * dt, { dot: true, fire: true });
+        g.hurtHero(HEALTH.lavaDps * dt, { dot: true, fire: true, lava: true });
         p.x += out.x * 7 * dt; p.z += out.z * 7 * dt;
         P.vx = out.x * 5; P.vz = out.z * 5;
         if (this.lavaHop <= 0) { this.lavaHop = 0.55; P.vy = Math.max(P.vy, 6.5); P.grounded = false; }
         if (Math.random() < dt * 20) fx.flame(p.x + rnd(-0.3, 0.3), p.y + 0.2, p.z + rnd(-0.3, 0.3), 0.9, 0.05);
         g.tip('lava');
-        this.banner('lava', '🔥 ¡La lava quema!', 'Necesitas equipar el traje ignífugo para atravesar esta zona (mochila B → Premios), o usa los puentes y las balsas');
+        this.banner('lava', '🔥', '¡La lava quema! Usa los puentes, las balsas y las plataformas');
       }
     }
     if (this.eruption) this.eruption.update(dt);
