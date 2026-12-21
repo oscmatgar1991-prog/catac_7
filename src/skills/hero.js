@@ -29,6 +29,7 @@ import { ANIMESP_CLASSES, attachNiloExtras } from './animesp.js'; // animaciones
 import { AstralRingSkill, SaturnOrbitSkill, SaturnCrownSkill, GravityRiftSkill, LegendaryRegenSkill } from './voya.js';
 import { GroundSwirl } from './swirl.js';
 import { SandStorm, WaterGate, SpringWard, puddle, takeGate, returnGate } from './fx3.js';
+import { PCT_ATRAPADO, categoria } from '../combat.js';
 import { RainbowSlideSkill } from './rainbowslide.js';
 import { RockPillarSkill } from './rockpillar.js';
 import { smotherFires } from './envreact.js';
@@ -488,6 +489,7 @@ class HaboobSkill extends Skill {
     this.storm = new SandStorm(d.width, 5.2);
     if (this.blueStorm) this.storm.fusion = 1; // la del clon nace azul
     this.storm.group.position.copy(this.pos);
+    this.drenado = new Map(); // vida ya quitada a cada soldado en ESTE haboob
     this.prop(this.storm.group);
     this.prop(this.storm.link);
     this.track({ kill: () => this.storm.dispose() });
@@ -565,8 +567,9 @@ class HaboobSkill extends Skill {
       const { dx, dz } = this.awayFrom(t, this.pos.x, this.pos.z);
       this.shove(t, this.dir.x * 2 + dx * 0.2, this.dir.z * 2 + dz * 0.2, d.push, dt);
       this.combat.blind(t, d.blindT);
-      if (this.dmgMul !== 0) this.dot(t, d.damage * (this.dmgMul ?? 1), dt);
+      if (this.dmgMul !== 0) { this.dot(t, d.damage * (this.dmgMul ?? 1), dt); this.atrapar(t); }
     }
+    this.sofocar(dt);
     this.combat.deflect(this.pos.x, this.pos.z, d.deflectRadius); // desvía proyectiles ligeros
     if (d.clearsObstacles) this.clearObstacles(this.pos.x, this.pos.z, r);
     // la tormenta de arena cubre las llamas y apaga los focos de incendio por los que pasa
@@ -609,6 +612,22 @@ class HaboobSkill extends Skill {
     }
   }
   // IMPACTO DEL HABOOB FUSIONADO al llegar al objetivo: estallido de arena, onda, relámpagos y daño de golpe
+  // SOLDADOS Y SUS JEFES: un haboob quita el 100 % de la vida a un soldado y el 50 % a un jefe de soldados (el fusionado,
+  // el doble), repartido en 1,2 s dentro de la tormenta. El jefe de zona sigue con su tabla (dot, arriba)
+  atrapar(t) {
+    if (t.heavy || t.prop || t.dead || !(t.hpMax > 0) || this.drenado.has(t)) return;
+    this.drenado.set(t, { queda: Math.min(1, PCT_ATRAPADO[categoria(t)] * (this.dmgMul ?? 1)) * t.hpMax, total: 0 });
+  }
+  // una vez atrapado recibe el porcentaje completo, aunque la tormenta lo despida (`fin`: lo que falte, de golpe)
+  sofocar(dt, fin = false) {
+    for (const [t, v] of this.drenado || []) {
+      if (t.dead || !(v.queda > 0)) continue;
+      v.total = v.total || v.queda;
+      const n = fin ? v.queda : Math.min(v.queda, (v.total * dt) / 1.2);
+      v.queda -= n;
+      this.combat.drain(t, v.queda <= 1e-6 ? n + 1e-6 : n);
+    }
+  }
   finalImpact() {
     this.impacted = true;
     const d = this.def, P = this.pos, R = d.width * 0.5 * this.big + 1;
@@ -627,6 +646,7 @@ class HaboobSkill extends Skill {
     }
   }
   exitStorm() {
+    this.sofocar(0, true);
     for (let i = 0; i < 8; i++) this.g.fx.mist(this.pos.x + rnd(-2, 2), this.pos.y + rnd(0.5, 3), this.pos.z + rnd(-2, 2), 0xe0c890, 1.8); // la arena se dispersa en el aire
     if (this.doused) ui.banner('good', `🌪️ ¡El Haboob apaga ${this.doused} ${this.doused > 1 ? 'focos' : 'foco'}!`, `+${30 * this.doused} puntos`);
   }
