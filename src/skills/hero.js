@@ -1703,6 +1703,8 @@ export class HeroSkills {
       return false;
     }
     sk.role = (HERO_BUTTONS[hero] || []).find(([k]) => k === key)?.[1] || null; // papel del botón (solo para animar al héroe)
+    // Voya intercambió de botón Saturno y los látigos: cada uno conserva su propia animación de cuerpo
+    if (hero === 'voya' && (key === 'saturn' || key === 'trenzas')) sk.role = key === 'saturn' ? 'especial' : null;
     if (hero === 'nilo') { try { attachNiloExtras(sk); } catch (e) { console.warn('Nilo: animación extra', e); } } // golpe de cola (Tsunami) y mejillas (Maelstrom)
     if (Cls.background) this.bg.push(sk); else this.cur = sk;
     // CLON AZUL de Bada: los poderes de fondo pueden reaccionar a un poder recién lanzado (lo copia a su lado)

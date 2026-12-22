@@ -399,8 +399,8 @@ HERO_SKILLS.kyra.fusion = {
   frozenMul: 1.6, // los enemigos congelados por la Aurora Polar se fracturan y reciben más daño
 };
 
-// VOYA · PODER (2 clics): LÁTIGOS DE LA MELENA CELESTIAL — sus DOS trenzas se alargan, atrapan, levantan, se tensan,
-// azotan contra el suelo y lanzan (skills/trenzas.js). 1 clic sigue siendo la Distorsión Dimensional.
+// VOYA · ESPECIAL: LÁTIGOS DE LA MELENA CELESTIAL — sus DOS trenzas se alargan, atrapan, levantan, se tensan,
+// azotan contra el suelo y lanzan (skills/trenzas.js). En el botón PODER: 1 clic Distorsión, 2 clics Corona de Saturno.
 HERO_SKILLS.voya.trenzas = {
   id: 'trenzas', name: 'Látigos de la Melena Celestial', icon: '🦁', cd: 16,
   range: 11, blastR: 3,
@@ -410,7 +410,7 @@ HERO_SKILLS.voya.trenzas = {
   throwDamage: { soldado: 24, capitan: 10, jefe: 8 },  // lanzamiento
 };
 
-HERO_SKILLS.voya.rift.doubleTap = { window: 0.9, double: 'trenzas', variant: true, ownCd: true };
+HERO_SKILLS.voya.rift.doubleTap = { window: 0.9, double: 'saturn', variant: true, ownCd: true };
 
 // TIEMPOS DE LOS BOTONES (temporizadores independientes; nunca pausan el juego ni bloquean el movimiento).
 // act = segundos que dura activa · rec = recarga que empieza al terminar. ARMA y ESPECIAL conservan su propia recarga.
@@ -472,7 +472,7 @@ export const HERO_BUTTONS = {
   kyra: [['fusion', 'poder'], ['solstice', 'poder'], ['leafward', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']], // VELOCIDAD: patinar (1 clic) · Tobogán Arcoíris (2 clics, SPEED_DOUBLE)
   lira: [['blood', 'poder'], ['umbra', 'escudo'], ['penumbra', 'escudo'], ['scythe', 'arma'], ['vision', 'especial']],
   ambar: [['storm', 'poder'], ['overload', 'escudo'], ['disc', 'arma'], ['fusion', 'especial']],
-  voya: [['rift', 'poder'], ['regen', 'escudo'], ['staff', 'arma'], ['saturn', 'especial']], // el Anillo Astral y la Órbita de Saturno siguen definidos arriba
+  voya: [['rift', 'poder'], ['regen', 'escudo'], ['staff', 'arma'], ['trenzas', 'especial']], // PODER con 2 clics = Corona de Saturno · el Anillo Astral y la Órbita de Saturno siguen definidos arriba
 };
 export const ROLE_LABEL = { velocidad: 'VEL', poder: 'PODER', escudo: 'ESCUDO', arma: 'ARMA', especial: 'ESPECIAL' };
 
