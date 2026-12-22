@@ -10,71 +10,114 @@ import * as THREE from 'three';
 import { ui } from './ui.js';
 import { Audio3D as audio } from './audio.js';
 import { terrainH } from './terrain.js';
+import { PAL, Bag, rbox, cyl, ball, torus } from './gear/kit.js';
 
 export const BRAZOS = { press: 100, liftCost: 34, cutCost: 22, regen: 5, heatPer: 34, cool: 9, lock: 8, reach: 3.3, near: 3.7 };
 
-const mat = (color, { metal = 0.1, rough = 0.6, emissive = 0, ei = 0 } = {}) => new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough, emissive, emissiveIntensity: ei });
-const add = (geo, m, parent, o = {}) => {
-  const x = new THREE.Mesh(geo, m);
-  x.position.set(o.x || 0, o.y || 0, o.z || 0); x.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0); x.scale.set(o.sx || 1, o.sy || 1, o.sz || 1);
-  parent.add(x);
-  return x;
-};
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-/* un tramo: cilindro de acero a lo largo de +Z con pistón (barril + vástago) y juntas */
-function segment(len, r, STEEL, ORANGE, DARK) {
-  const g = new THREE.Group();
-  add(new THREE.CylinderGeometry(r, r * 1.08, len, 12), STEEL, g, { z: len / 2, rx: Math.PI / 2 });
-  add(new THREE.BoxGeometry(r * 2.4, r * 0.7, len * 0.55), ORANGE, g, { z: len * 0.42, y: r * 1.05 });                   // carcasa industrial
-  // pistón hidráulico paralelo al tramo
-  const barrel = add(new THREE.CylinderGeometry(r * 0.52, r * 0.52, len * 0.5, 10), DARK, g, { z: len * 0.32, y: -r * 1.35, rx: Math.PI / 2 });
-  const rod = add(new THREE.CylinderGeometry(r * 0.26, r * 0.26, len * 0.5, 8), STEEL, g, { z: len * 0.7, y: -r * 1.35, rx: Math.PI / 2 });
+/* un tramo de longitud 1 a lo largo de +Z (la pose lo estira): carcasa, raíles, pistón y línea de luz */
+function segment(r, M) {
+  const g = new THREE.Group(), bag = new Bag();
+  bag.add(rbox(r * 1.25, r * 1.25, 0.9, r * 0.45), M.GR, { z: 0.5 });
+  bag.add(rbox(r * 1.95, r * 0.75, 0.5, r * 0.3), M.S, { z: 0.48, y: r * 0.78 });                       // coraza protectora
+  bag.add(rbox(r * 0.34, r * 0.16, 0.4, r * 0.08), M.LUZ, { z: 0.48, y: r * 1.2 });                      // conducto luminoso
+  for (const x of [-1, 1]) {
+    bag.add(rbox(r * 0.3, r * 1.35, 0.6, r * 0.12), M.B, { x: x * r * 0.82, z: 0.46 });                 // placas laterales
+    bag.add(cyl(r * 0.17, r * 0.17, 0.72, 8).rotateX(Math.PI / 2), M.K, { x: x * r * 1.12, y: -r * 0.55, z: 0.45 });   // conductos
+  }
+  for (const z of [0.14, 0.82]) bag.add(rbox(r * 1.8, r * 1.8, 0.07, r * 0.5), M.G, { z });
+  bag.into(g);
+  // pistón hidráulico bajo el tramo
+  const barrel = new THREE.Mesh(cyl(r * 0.34, r * 0.34, 0.42, 10).rotateX(Math.PI / 2), M.K); barrel.position.set(0, -r * 1.2, 0.34); g.add(barrel);
+  const rod = new THREE.Mesh(cyl(r * 0.18, r * 0.18, 0.4, 8).rotateX(Math.PI / 2), M.S); rod.position.set(0, -r * 1.2, 0.6); g.add(rod);
   g.userData = { barrel, rod };
   return g;
 }
 
-/* modelo: módulo dorsal + dos brazos articulados con garra y cizalla intercambiables */
-export function buildBrazos() {
-  const g = new THREE.Group();
-  const STEEL = mat(0xaab4c0, { metal: 0.95, rough: 0.3 }), DARK = mat(0x23272e, { metal: 0.85, rough: 0.4 }), ORANGE = mat(0xe8801a, { metal: 0.5, rough: 0.45, emissive: 0x3a1a00, ei: 0.2 });
-  const pack = new THREE.Group(); g.add(pack);
-  add(new THREE.BoxGeometry(0.34, 0.26, 0.12), DARK, pack);
-  add(new THREE.BoxGeometry(0.3, 0.1, 0.05), ORANGE, pack, { y: 0.06, z: -0.06 });
-  add(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 14), STEEL, pack, { x: 0, y: -0.14, z: -0.04, rz: Math.PI / 2 });         // depósito hidráulico
-  const gauge = add(new THREE.CircleGeometry(0.028, 16), mat(0x111111, { emissive: 0x2cff88, ei: 1.2 }), pack, { x: 0.09, y: 0.0, z: -0.062, ry: Math.PI });
-  const heat = add(new THREE.CircleGeometry(0.02, 12), mat(0x111111, { emissive: 0xff5a1a, ei: 0.2 }), pack, { x: -0.09, y: 0.0, z: -0.062, ry: Math.PI });
-  const arms = [];
-  for (const s of [-1, 1]) {
-    const root = new THREE.Group(); root.position.set(s * 0.2, 0.06, 0.04); g.add(root);
-    add(new THREE.SphereGeometry(0.052, 14, 10), STEEL, root);
-    const seg1 = segment(1, 0.058, STEEL, ORANGE, DARK), seg2 = segment(1, 0.05, STEEL, ORANGE, DARK);
-    root.add(seg1); // seg1 y seg2 cuelgan de la raíz (el tipo de IK los coloca en coordenadas del módulo)
-    const elbow = new THREE.Group(); g.add(elbow); elbow.add(seg2);
-    add(new THREE.SphereGeometry(0.048, 14, 10), DARK, elbow);
-    // cabezal con herramientas intercambiables: garra (2 mandíbulas) y cizalla (2 hojas)
-    const head = new THREE.Group(); head.visible = true;
-    const wrist = new THREE.Group(); wrist.add(head); g.add(wrist);
-    add(new THREE.CylinderGeometry(0.04, 0.05, 0.1, 12), STEEL, head, { z: 0.05, rx: Math.PI / 2 });
-    const claw = new THREE.Group(); head.add(claw);
-    const jaws = [-1, 1].map((j) => { const p = new THREE.Group(); p.position.set(0, 0, 0.1); claw.add(p); add(new THREE.BoxGeometry(0.035, 0.05, 0.26), DARK, p, { x: j * 0.06, z: 0.13 }); add(new THREE.BoxGeometry(0.035, 0.07, 0.06), ORANGE, p, { x: j * 0.06 - j * 0.02, z: 0.26 }); return p; });
-    const cutter = new THREE.Group(); head.add(cutter); cutter.visible = false;
-    const blades = [-1, 1].map((j) => { const p = new THREE.Group(); p.position.set(0, 0, 0.1); cutter.add(p); add(new THREE.BoxGeometry(0.02, 0.09, 0.24), STEEL, p, { x: j * 0.03, z: 0.12 }); add(new THREE.BoxGeometry(0.012, 0.1, 0.05), mat(0xe8e8e8, { metal: 1, rough: 0.15 }), p, { x: j * 0.03, z: 0.25 }); return p; });
-    arms.push({ s, root, seg1, seg2, elbow, wrist, claw, jaws, cutter, blades });
+/* articulación: eje dorado con tapas y piloto */
+function joint(r, M) {
+  const g = new THREE.Group(), bag = new Bag();
+  bag.add(cyl(r, r, r * 2.1, 18).rotateZ(Math.PI / 2), M.K);
+  for (const x of [-1, 1]) {
+    bag.add(cyl(r * 0.72, r * 0.82, r * 0.34, 18).rotateZ(Math.PI / 2), M.S, { x: x * r * 1.14 });
+    bag.add(torus(r * 0.5, r * 0.1, 6, 20), M.G, { x: x * r * 1.33, ry: Math.PI / 2 });
+    bag.add(ball(r * 0.26, 10, 8), M.LUZ, { x: x * r * 1.3, sx: 0.5 });
   }
-  g.userData = { pack, arms, gauge, heat, L1: 0.55, L2: 0.55 };
+  bag.add(torus(r * 1.02, r * 0.13, 6, 22), M.G, { ry: Math.PI / 2 });
+  return bag.into(g);
+}
+
+/* modelo: base dorsal compacta + dos brazos articulados que asoman sobre los hombros, con pinza y cizalla intercambiables.
+   `fit` = medidas del héroe: todo se construye a su tamaño, con la base pegada a la espalda (el módulo se ancla a `chest`). */
+export function buildBrazos(fit) {
+  const g = new THREE.Group();
+  const M = { S: PAL.plata(), GR: PAL.grafito(), K: PAL.negro(), G: PAL.oro(), B: PAL.azul(), LUZ: PAL.eter() };
+  const T = fit.torso, s = Math.max(0.62, Math.min(1.2, fit.hand)), r = 0.04 * s;
+  const pack = new THREE.Group(); g.add(pack);
+  const bag = new Bag(), h = (T.top - T.bottom);
+  bag.add(rbox(T.w * 0.95, h * 0.5, 0.045 * s), M.K, { y: -h * 0.02, z: 0.012 * s });
+  bag.add(rbox(T.w * 0.62, h * 0.4, 0.05 * s), M.GR, { y: -h * 0.02, z: -0.012 * s });
+  for (let i = 0; i < 5; i++) bag.add(rbox(T.w * 0.26, h * 0.068, 0.028 * s), i % 2 ? M.S : M.B, { y: h * 0.17 - i * h * 0.09, z: -0.043 * s });   // vértebras
+  for (const x of [-1, 1]) {
+    bag.add(rbox(T.w * 0.34, h * 0.14, 0.055 * s), M.S, { x: x * T.w * 0.428, y: h * 0.16, z: -0.008 * s, rz: -x * 0.35 });            // torretas de hombro
+    bag.add(cyl(0.014 * s, 0.014 * s, h * 0.3, 10), M.G, { x: x * T.w * 0.42, y: -h * 0.09, z: -0.032 * s });
+    bag.add(torus(0.017 * s, 0.004 * s, 6, 16), M.S, { x: x * T.w * 0.42, y: -h * 0.02, z: -0.032 * s, rx: Math.PI / 2 });
+  }
+  bag.into(pack);
+  const gauge = new THREE.Mesh(rbox(T.w * 0.16, 0.016 * s, 0.008), PAL.luz(0x2cff88, 1.2)); gauge.position.set(0, h * 0.02, -0.062 * s); pack.add(gauge);
+  const heat = new THREE.Mesh(rbox(T.w * 0.16, 0.012 * s, 0.008), PAL.luz(0xff5a1a, 0.2)); heat.position.set(0, -h * 0.2, -0.062 * s); pack.add(heat);
+  const arms = [], rest = [];
+  const fuera = Math.max(T.w, fit.casco.w), techo = T.top * 0.55;            // T.top respecto al módulo
+  for (const side of [-1, 1]) {
+    const root = new THREE.Group(); root.position.set(side * T.w * 0.62, h * 0.18, -0.02 * s); g.add(root);
+    root.add(joint(r * 1.5, M));
+    const seg1 = segment(r, M), seg2 = segment(r * 0.86, M);
+    root.add(seg1);
+    const elbow = new THREE.Group(); g.add(elbow); elbow.add(seg2); elbow.add(joint(r * 1.2, M));
+    // cabezal: muñeca, pinza de tres dedos y cizalla
+    const head = new THREE.Group(), wrist = new THREE.Group(); wrist.add(head); g.add(wrist); wrist.add(joint(r * 0.8, M));
+    const hb = new Bag();
+    hb.add(cyl(r * 0.9, r * 1.2, r * 2, 14).rotateX(Math.PI / 2), M.GR, { z: r * 1.7 });
+    hb.add(torus(r * 1.15, r * 0.2, 6, 22), M.G, { z: r * 2.5 });
+    hb.add(ball(r * 0.42, 10, 8), M.LUZ, { z: r * 2.9, sz: 0.5 });
+    hb.into(head);
+    const claw = new THREE.Group(); head.add(claw);
+    const finger = (parent, x, y) => {
+      const fb = new Bag();
+      fb.add(rbox(r * 0.55, r * 0.75, r * 2.5, r * 0.2), M.S, { x, y, z: r * 1.2, ry: (x / r) * 0.12 });
+      fb.add(cyl(r * 0.36, r * 0.36, r * 0.75, 10), M.K, { x: x * 1.12, y, z: r * 2.45 });
+      fb.add(rbox(r * 0.45, r * 0.6, r * 1.9, r * 0.15), M.GR, { x: x * 0.82, y, z: r * 3.3, ry: -(x / r) * 0.22 });
+      fb.add(rbox(r * 0.3, r * 0.5, r * 0.6, r * 0.1), M.G, { x: x * 0.55, y, z: r * 4.3 });
+      return fb.into(parent);
+    };
+    const jaws = [-1, 1].map((j) => { const p = new THREE.Group(); p.position.set(0, 0, r * 2.4); claw.add(p); finger(p, j * r * 1.0, 0); return p; });
+    const cutter = new THREE.Group(); head.add(cutter); cutter.visible = false;
+    const blades = [-1, 1].map((j) => {
+      const p = new THREE.Group(); p.position.set(0, 0, r * 2.4); cutter.add(p);
+      const cb = new Bag();
+      cb.add(rbox(r * 0.35, r * 1.5, r * 3.6, r * 0.1), M.S, { x: j * r * 0.5, z: r * 1.8 });
+      cb.add(cyl(0.001, r * 0.72, r * 1.6, 4).rotateX(Math.PI / 2), M.S, { x: j * r * 0.5, z: r * 4.3, sx: 0.3 });
+      cb.add(rbox(r * 0.4, r * 0.25, r * 3, r * 0.08), M.G, { x: j * r * 0.5, y: r * 0.72, z: r * 1.8 });
+      cb.into(p);
+      return p;
+    });
+    arms.push({ s: side, root, seg1, seg2, elbow, wrist, claw, jaws, cutter, blades });
+    rest.push({ E: new THREE.Vector3(side * (fuera + 0.24 * s), techo + 0.23 * s, -0.09 * s), T: new THREE.Vector3(side * (fuera + 0.2 * s), techo + 0.32 * s, 0.13 * s) });
+  }
+  g.userData = { pack, arms, gauge, heat, rest, LUZ: M.LUZ };
   return g;
 }
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
-/* coloca los brazos para que cada punta llegue a su objetivo (coordenadas locales del módulo); ext = 0 (plegados) … 1 (extendidos) */
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _f = new THREE.Vector3(), _m = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
+/* coloca los brazos: en reposo (ext = 0) asoman sobre los hombros con un leve movimiento mecánico; extendidos (ext = 1) cada punta llega a
+   su objetivo (coordenadas locales del módulo) */
 export function poseBrazos(model, tips, ext, tool, grip, t) {
-  const U = model.userData, L = (0.42 + 0.62 * ext);
+  const U = model.userData, L = (0.42 + 0.62 * ext), e = ext * ext * (3 - 2 * ext);
+  U.LUZ.emissiveIntensity = 1.2 + 0.4 * Math.sin(t * 2.6) + ext;
   U.arms.forEach((A, i) => {
-    const R = A.root.position;
-    let tip = tips[i];
-    // plegados: la punta queda junto al módulo
-    if (ext < 0.02) tip = _a.set(R.x * 1.2, R.y + 0.14, R.z - 0.22);
+    const R = A.root.position, Q = U.rest[i];
+    const tip = tips[i];
     const to = _b.copy(tip).sub(R), dist = clamp(to.length(), 0.16, 2 * L - 0.02), dir = to.normalize();
     const cosA = (L * L + dist * dist - L * L) / (2 * L * dist), a = Math.acos(clamp(cosA, -1, 1));
     // el codo se dobla hacia arriba y hacia fuera
@@ -82,20 +125,22 @@ export function poseBrazos(model, tips, ext, tool, grip, t) {
     side.normalize();
     const E = _d.copy(R).addScaledVector(dir, Math.cos(a) * L).addScaledVector(side, Math.sin(a) * L);
     const T = _a.copy(R).addScaledVector(dir, dist);
-    // tramo 1: de la raíz al codo (el hijo seg1 está en la raíz, que ya está en R: se orienta en local)
-    const q1 = new THREE.Quaternion().setFromRotationMatrix(_m.lookAt(R, E, _up));
-    A.seg1.position.set(0, 0, 0); A.seg1.quaternion.copy(q1); A.seg1.scale.set(1, 1, R.distanceTo(E));
+    // mezcla con la postura de reposo (con un balanceo suave, distinto en cada brazo)
+    const idle = _e.set(0, Math.sin(t * 1.3 + i * 2.1) * 0.012, Math.sin(t * 0.9 + i) * 0.01);
+    E.lerp(_f.copy(Q.E).addScaledVector(idle, 0.6), 1 - e);
+    T.lerp(_f.copy(Q.T).add(idle), 1 - e);
+    A.seg1.position.set(0, 0, 0); A.seg1.quaternion.setFromRotationMatrix(_m.lookAt(E, R, _up)); A.seg1.scale.set(1, 1, R.distanceTo(E));
     A.elbow.position.copy(E);
-    const q2 = new THREE.Quaternion().setFromRotationMatrix(_m.lookAt(E, T, _up));
+    const q2 = new THREE.Quaternion().setFromRotationMatrix(_m.lookAt(T, E, _up));
     A.seg2.position.set(0, 0, 0); A.seg2.quaternion.copy(q2); A.seg2.scale.set(1, 1, E.distanceTo(T));
     A.wrist.position.copy(T); A.wrist.quaternion.copy(q2);
     A.claw.visible = tool === 'garra'; A.cutter.visible = tool === 'cizalla';
-    const open = 0.55 * (1 - grip);               // grip 1 = cerrada
+    const open = 0.55 * (1 - grip) * (0.35 + 0.65 * e);               // grip 1 = cerrada
     A.jaws.forEach((p, k) => { p.rotation.y = (k ? 1 : -1) * open; });
     const cut = 0.45 * (0.5 + 0.5 * Math.sin(t * 22)) * (grip > 0.5 ? 1 : 0.1);
     A.blades.forEach((p, k) => { p.rotation.y = (k ? 1 : -1) * (0.05 + cut); });
     // los pistones se alargan con la extensión
-    for (const sg of [A.seg1, A.seg2]) sg.userData.rod.position.z = 1 * (0.55 + 0.25 * ext);
+    for (const sg of [A.seg1, A.seg2]) sg.userData.rod.position.z = 0.55 + 0.2 * ext;
   });
 }
 
@@ -183,7 +228,7 @@ export class Brazos {
     // indicadores del módulo
     const U = model.userData; U.gauge.material.emissiveIntensity = 0.3 + 1.4 * (this.p / BRAZOS.press); U.gauge.material.emissive.setHex(this.p < 30 ? 0xff4a2a : 0x2cff88);
     U.heat.material.emissiveIntensity = 0.2 + 2.2 * Math.min(1, this.heat / 100);
-    if (!this.busy) { this.ext = Math.max(0, this.ext - dt * 3); this.grip = 0; if (this.ext > 0.001) this.pose(model, null); return; }
+    if (!this.busy) { this.ext = Math.max(0, this.ext - dt * 3); this.grip = 0; this.pose(model, null); return; }
     // ---- máquina de estados ----
     this.st += dt;
     const J = this.job;

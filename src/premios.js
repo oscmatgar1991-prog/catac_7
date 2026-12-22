@@ -348,7 +348,7 @@ export class Premios {
         if (this.t[k] > 0) { this.t[k] = Math.max(0, this.t[k] - dt); if (this.t[k] <= 0) this.finish(k); }
         else if (this.cd[k] > 0) this.cd[k] = Math.max(0, this.cd[k] - dt);
       }
-      if (this._drink > 0 && this.t.cantimplora < DUR.cantimplora - 1.1) {   // a mitad de la animación de beber sube la energía
+      if (this._drink > 0 && ((g.equipo && g.equipo.drunk) || this.t.cantimplora < 0.1)) {   // la energía entra justo cuando bebe (una sola vez)
         this._drink = 0;
         const en = g.energy, before = en.v;
         en.gain(ENERGY.max);

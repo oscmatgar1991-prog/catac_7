@@ -1,5 +1,4 @@
-/* ROPA TÉCNICA DE LOS PREMIOS: piezas del traje ignífugo (Terremoto), chaleco salvavidas con flotador (Volcán) y la boya de rescate con cuerda.
-   Todo se construye con geometría y materiales PBR propios; equipo.js las ancla a los huesos del héroe sin tocar su modelo. */
+/* BOYA DE RESCATE con cuerda (se lanza desde el chaleco salvavidas). El traje, el chaleco y el resto del equipo están en src/gear/. */
 import * as THREE from 'three';
 import { ui } from './ui.js';
 import { Audio3D as audio } from './audio.js';
@@ -11,75 +10,6 @@ const mesh = (geo, mat, parent, o = {}) => {
   parent.add(m);
   return m;
 };
-
-/* ---------- TRAJE IGNÍFUGO: negro grafito, detalles rojos y bandas reflectantes ---------- */
-const GRAF = () => M(0x1c1d21, { metal: 0.55, rough: 0.42 });
-const RED = () => M(0xd2231a, { metal: 0.3, rough: 0.4, emissive: 0x4a0500, ei: 0.5 });
-const REFL = () => M(0xe9edf2, { metal: 0.9, rough: 0.2, emissive: 0x777777, ei: 0.35 });
-
-export function buildTrajePieza(kind) {
-  const g = new THREE.Group(), G = GRAF(), R = RED(), F = REFL();
-  if (kind === 'pecho') {
-    mesh(new THREE.BoxGeometry(0.4, 0.34, 0.11), G, g);
-    mesh(new THREE.BoxGeometry(0.11, 0.34, 0.118), R, g, { x: 0.0 });                                  // franja central roja
-    mesh(new THREE.BoxGeometry(0.41, 0.035, 0.122), F, g, { y: -0.08 });                               // banda reflectante
-    mesh(new THREE.BoxGeometry(0.41, 0.035, 0.122), F, g, { y: 0.07 });
-    mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 12), M(0x9aa3ad, { metal: 1, rough: 0.2 }), g, { x: 0.14, y: 0.11, z: 0.062, rx: Math.PI / 2 }); // remache
-  } else if (kind === 'hombro') {
-    mesh(new THREE.SphereGeometry(0.095, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), G, g, { y: 0.0 });
-    mesh(new THREE.TorusGeometry(0.095, 0.012, 8, 20), R, g, { rx: Math.PI / 2 });
-  } else if (kind === 'brazal') {
-    mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.2, 14), G, g);
-    mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 14), R, g, { y: 0.07 });
-    mesh(new THREE.CylinderGeometry(0.0735, 0.0735, 0.02, 14), F, g, { y: -0.05 });
-  } else if (kind === 'guante') {
-    mesh(new THREE.CylinderGeometry(0.066, 0.06, 0.1, 12), G, g);
-    mesh(new THREE.CylinderGeometry(0.069, 0.069, 0.022, 12), R, g, { y: 0.045 });
-  } else if (kind === 'greba') {
-    mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.26, 14), G, g);
-    mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.03, 14), R, g, { y: 0.09 });
-    mesh(new THREE.CylinderGeometry(0.0965, 0.0965, 0.02, 14), F, g, { y: -0.06 });
-  } else if (kind === 'bota') {
-    mesh(new THREE.BoxGeometry(0.15, 0.1, 0.27), G, g, { z: 0.04 });
-    mesh(new THREE.BoxGeometry(0.152, 0.03, 0.28), R, g, { y: -0.04, z: 0.04 });
-  }
-  g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-  return g;
-}
-
-/* ---------- CHALECO SALVAVIDAS: naranja y blanco, bandas reflectantes, hebillas, flotador que se infla y luces de emergencia ---------- */
-export function buildChaleco() {
-  const g = new THREE.Group();
-  const OR = M(0xff6a14, { metal: 0.05, rough: 0.7, emissive: 0x401400, ei: 0.2 }), WH = M(0xf4f1ea, { rough: 0.7 }), RF = REFL(), MT = M(0xa7b0ba, { metal: 1, rough: 0.2 });
-  const body = new THREE.Group(); g.add(body);
-  mesh(new THREE.BoxGeometry(0.4, 0.3, 0.07), OR, body, { z: 0.14 });                                    // panel delantero
-  mesh(new THREE.BoxGeometry(0.4, 0.3, 0.07), OR, body, { z: -0.14 });                                   // panel trasero
-  mesh(new THREE.BoxGeometry(0.405, 0.035, 0.075), RF, body, { y: 0.03, z: 0.14 });                       // bandas reflectantes
-  mesh(new THREE.BoxGeometry(0.405, 0.035, 0.075), RF, body, { y: 0.03, z: -0.14 });
-  mesh(new THREE.BoxGeometry(0.09, 0.3, 0.078), WH, body, { z: 0.14 });                                   // franja blanca central
-  for (const s of [-1, 1]) {
-    mesh(new THREE.BoxGeometry(0.07, 0.05, 0.3), OR, body, { x: s * 0.15, y: 0.15 });                    // tirantes sobre los hombros
-    mesh(new THREE.BoxGeometry(0.03, 0.045, 0.02), MT, body, { x: s * 0.07, y: -0.04, z: 0.182 });       // hebillas metálicas
-  }
-  // flotador de collar (se infla): toro a la altura de los hombros
-  const collar = new THREE.Group(); collar.position.y = 0.16; g.add(collar);
-  const tor = mesh(new THREE.TorusGeometry(0.2, 0.06, 12, 26), OR, collar, { rx: Math.PI / 2 });
-  mesh(new THREE.TorusGeometry(0.2, 0.062, 8, 26, 0.9), WH, collar, { rx: Math.PI / 2, rz: -0.45 });
-  collar.scale.setScalar(0.12);
-  // luces de emergencia
-  const lm = M(0x111111, { emissive: 0xffe9a0, ei: 0 });
-  const lights = [-1, 1].map((s) => mesh(new THREE.SphereGeometry(0.022, 10, 8), lm.clone(), body, { x: s * 0.17, y: 0.13, z: 0.18 }));
-  g.userData = {
-    /* infl: 0 plegado … 1 inflado · lights: parpadeo de emergencia */
-    tick(t, infl, light) {
-      const k = infl * infl * (3 - 2 * infl);
-      collar.scale.setScalar(0.12 + 0.88 * k);
-      body.scale.set(1 + 0.08 * k, 1, 1 + 0.12 * k);
-      lights.forEach((l, i) => { l.material.emissiveIntensity = light ? 0.2 + 2.6 * (0.5 + 0.5 * Math.sin(t * 9 + i * Math.PI)) : 0.0; });
-    },
-  };
-  return g;
-}
 
 /* ---------- BOYA DE RESCATE: aro naranja y blanco con cuerda; se lanza, rescata y vuelve ---------- */
 function buildBoya() {
@@ -172,25 +102,4 @@ export class Boya {
     a.needsUpdate = true;
     this.obj.userData.lamp.material.emissiveIntensity = 1 + 1.5 * Math.sin(g.clock ? g.clock.elapsedTime * 10 : this.t * 10);
   }
-}
-
-/* ---------- CÁPSULA DE RESURRECCIÓN PORTÁTIL: cilindro blanco y turquesa a la espalda; al desplegarse proyecta un panel holográfico ---------- */
-export function buildCapsulaDev() {
-  const g = new THREE.Group();
-  const WH = M(0xe8f2f0, { metal: 0.4, rough: 0.35 }), TQ = M(0x2fe6b8, { metal: 0.3, rough: 0.3, emissive: 0x0a8f70, ei: 1.1 }), DK = M(0x23303a, { metal: 0.8, rough: 0.4 });
-  mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 16), WH, g);
-  mesh(new THREE.SphereGeometry(0.07, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), WH, g, { y: 0.15 });
-  mesh(new THREE.SphereGeometry(0.07, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), DK, g, { y: -0.15 });
-  const ring = mesh(new THREE.TorusGeometry(0.072, 0.011, 8, 20), TQ, g, { rx: Math.PI / 2, y: 0.05 });
-  mesh(new THREE.BoxGeometry(0.03, 0.14, 0.03), TQ, g, { z: 0.068 });                                  // cruz de vida
-  mesh(new THREE.BoxGeometry(0.1, 0.03, 0.03), TQ, g, { z: 0.068, y: 0.02 });
-  // holograma: disco proyectado sobre la cápsula con un anillo giratorio
-  const holo = new THREE.Group(); holo.position.y = 0.55; holo.visible = false; g.add(holo);
-  const hm = new THREE.MeshBasicMaterial({ color: 0x7affc8, transparent: true, opacity: 0.35, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const disc = mesh(new THREE.CircleGeometry(0.34, 32), hm, holo); disc.renderOrder = 20;
-  const hr = mesh(new THREE.RingGeometry(0.3, 0.34, 40), hm.clone(), holo); hr.material.opacity = 0.9; hr.renderOrder = 21;
-  const cross = new THREE.Group(); holo.add(cross); cross.renderOrder = 22;
-  for (const [w, h] of [[0.08, 0.3], [0.3, 0.08]]) { const c = mesh(new THREE.PlaneGeometry(w, h), hm.clone(), cross); c.material.opacity = 0.85; c.renderOrder = 22; }
-  g.userData = { tick(t, open) { holo.visible = open > 0.02; holo.scale.setScalar(Math.max(0.01, open)); cross.rotation.z = t * 1.5; hr.rotation.z = -t * 0.8; ring.material.emissiveIntensity = 0.8 + 0.6 * Math.sin(t * 4) + open * 1.5; holo.rotation.y = t * 0.6; } };
-  return g;
 }
