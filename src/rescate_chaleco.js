@@ -12,7 +12,7 @@ import { twoBoneIK } from './gear/cantimplora.js';
 import { fitOf } from './gear/fit.js';
 import { dispose } from './gear/kit.js';
 
-const KINDS = ['mujer', 'bombero', 'nina_rizos'];
+const KINDS = ['hombre', 'nina_rizos', 'nino_rojo'];      // los que se ven limpios manoteando: en los demás, al mover los brazos se estira la ropa como un velo
 const REACH = 3.1;                                        // distancia máxima para poder entregarlo
 const DEEP = 2.6, MARGIN = 12;                            // fondo mínimo bajo quien se ahoga (m) y distancia mínima a cualquier bajío u orilla
 const T_TAKE = 0.7, T_HOLD = 1.7, T_OFFER = 2.8, T_ON = 3.9; // tocar el chaleco · quitárselo · tenderlo · puesto
