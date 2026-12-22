@@ -42,7 +42,7 @@ import { SEE, enableSeeThrough } from './seethrough.js';
 import { ledgePos } from './ledge.js';
 import { spawnOrcs } from './orcs.js';
 import { EggGuard } from './guardia.js';
-import { Energy, ENERGY } from './energy.js';
+import { Energy, ENERGY, CLONE_MIN, FLIGHT_COST } from './energy.js';
 import { BlobDrops } from './blobdrops.js';
 import { addExtra } from './skills/animesp.js';
 import { HeroReveal, hasReveal } from './intro/reveal.js';
@@ -453,6 +453,7 @@ export class Game {
     }
     if (a.hs) { // habilidad propia del héroe (skills/hero.js)
       let cost = this.energy.cost(this.hero.id, a.key, a.role, a.variant);
+      if (a.key === 'mirage' && !this.energy.require(CLONE_MIN)) return false; // abrirla no cuesta, pero hay que poder pagar un clon
       if (a.role === 'arma' && this.weapons) cost = ENERGY.armaCombo[this.weapons.peekStep(this.hero.id)] ?? cost; // cada golpe del combo cobra su parte: 3 · 3 · 4
       if (!this.energy.require(cost)) return false;
       const res = this.skills.use(a.key);
@@ -943,10 +944,17 @@ export class Game {
           if (!this.energy.require(cost)) break;
           const r = this.skills.use('flight');
           if (r) this.energy.spend(cost);
+          if (r && this.player.fly) this.player.fly.paid = 1;
           if (r) this.toolCd['hs:flight'] = (this.hero && HERO_SKILLS_CD(this.hero.id)) * this.player.cdMul;
           break;
         }
         case 'flyLevel': { // ÁMBAR: cambio de nivel de vuelo
+          const f = this.player.fly;
+          if (!ev.ears && f && ev.level > (f.paid || 1)) { // subir a una altura nueva cuesta la diferencia
+            const extra = FLIGHT_COST[ev.level - 1] - FLIGHT_COST[(f.paid || 1) - 1];
+            if (!this.energy.require(extra)) { f.level = f.paid || 1; break; }
+            this.energy.spend(extra); f.paid = ev.level;
+          }
           const NAMES = ev.ears ? ['', '👂 Nivel 1 · vuelo bajo', '👂 Nivel 2 · vuelo alto'] : ['🛬 Aterrizando…', '🦅 Nivel 1 · vuelo bajo', '🦅 Nivel 2 · vuelo medio', '🦅 Nivel 3 · vuelo alto'];
           ui.alert(NAMES[ev.level] || NAMES[0], 900);
           audio.whoosh && audio.whoosh();
@@ -2709,7 +2717,7 @@ export class Game {
       ui.setCarry(player.carrying, player.capacity);
       const act = this.abilities.map((ab) => Math.max(this.abilityActive(ab), ab.alt ? this.abilityActive(ab.alt) : 0, ab.dbl && ab.dbl.variant ? this.abilityActive({ ...ab, key: ab.dbl.key }) : 0));
       ui.setAbilityStates(this.abilities.map((ab) => ({
-        noen: !ab.tool && this.energy.cost(this.hero.id, ab.key || 'power', ab.role) > this.energy.v, // agotada: falta energía
+        noen: !ab.tool && (ab.key === 'mirage' ? CLONE_MIN : this.energy.cost(this.hero.id, ab.key || 'power', ab.role)) > this.energy.v, // agotada: falta energía
         altCd: !!ab.dbl && (this.toolCd['hs:' + ab.dbl.key] || 0) > 0,
         altLive: !!ab.dbl && this.skills.isActive(ab.dbl.key),
       })));

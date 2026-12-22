@@ -3,6 +3,7 @@ import { terrainH, CFG } from '../terrain.js';
 import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
 import { HERO_SKILLS, BUTTON_TIMES } from './config.js';
+import { CLONE_COST } from '../energy.js';
 
 /* ======================================================================
    FATA MORGANA — CLONES ESPECIALIZADOS DE BADA
@@ -161,6 +162,7 @@ export function chooseClone(sk, id) {
   if (!sk.selecting || sk.phase !== 'clone') return false;
   const m = sk.ward.alive.find((q) => q.role && q.role.id === id);
   if (!m) return false;
+  if (!sk.g.energy.require(CLONE_COST[id])) return true; // no alcanza para ese clon: se sigue eligiendo
   if (id === 'power') { // solo queda PREPARADO: el jugador decide cuándo fusionar (botón de Fata Morgana)
     keepOnly(sk, m);
     sk.phase = 'ready'; sk.picked = m; sk.selT = 0; sk.readyT = 0; m.job = 'aim'; m.st = 0; m.jobStarted = false;
@@ -195,6 +197,7 @@ function fireFusion(sk) {
   const m = sk.picked, key = heroKeyOf(sk, 'haboob');
   if (!m || !key) return false;
   if (sk.p.fly || sk.p.scripted || sk.p.locked || sk.hs.cur) { ui.banner('find', '🔵', 'Termina lo que estás haciendo y vuelve a pulsar'); return true; }
+  if (!sk.g.energy.require(CLONE_COST.power)) return true; // pudo gastarse mientras esperaba
   m.job = 'power'; m.st = 0; m.jobStarted = false; m.jobT = 0; m.wait = 3; m.face = sk.p.facing;
   sideSpot(sk, m, true);
   finish(sk);
@@ -202,6 +205,7 @@ function fireFusion(sk) {
   let ok = false;
   try { ok = sk.hs.use(key); } finally { sk.hs.fusionNext = false; }
   if (!ok || !m.copy) { sk.ward.vanish(m); return true; }
+  sk.g.energy.spend(CLONE_COST.power);
   sk.p.powerBuffT = Math.max(sk.p.powerBuffT, BUTTON_TIMES.poder.act); // igual que al lanzar el Haboob con su botón
   return true;
 }
@@ -210,6 +214,8 @@ function finish(sk) { closeSelect(sk); sk.picked = null; sk.decided = true; }
 function castSand(sk) {
   const m = sk.picked, at = sk.spot;
   if (!m || !at) return true;
+  if (!sk.g.energy.require(CLONE_COST.sand)) return true;
+  sk.g.energy.spend(CLONE_COST.sand);
   finish(sk);
   startJob(sk, m, 'sand', at);
   return true;
@@ -217,8 +223,10 @@ function castSand(sk) {
 function goRescue(sk) {
   const m = sk.picked, v = sk.victim, g = sk.g;
   if (!m || !v) return true;
+  if (!g.energy.require(CLONE_COST.rescue)) return true;
   if (g.isBlocked(v)) { ui.banner('find', '🔴', `${v.info.label} está atrapado: libéralo o elige a otro`); return true; }
   if (v.thirsty) { ui.banner('find', '🔴', `${v.info.label} necesita agua: dásela o elige a otro`); return true; }
+  g.energy.spend(CLONE_COST.rescue); // se cobra al salir de verdad a rescatar
   finish(sk);
   m.x = sk.p.pos.x + Math.sin(sk.p.facing) * 1.2; m.z = sk.p.pos.z + Math.cos(sk.p.facing) * 1.2; m.y = sk.p.pos.y;
   startJob(sk, m, 'rescue', v);

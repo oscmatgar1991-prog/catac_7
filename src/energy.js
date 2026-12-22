@@ -16,12 +16,18 @@ export const HERO_COST = {
   jago: { rock: 30, obsidian: 30, giant: 30, skill: 10, pillar: 10 },
   kairo: { power: 10, lava: 30, geyser: 30, skill: 10, atrapacola: 10 },
   kyra: { power: 10, fusion: 40, leafward: 20, aurora: 40, slide: 10, solstice: 30, skill: 20 },
-  halley: { power: 10, skill: 20, mirage: 20, ears: 10, vueloarena: 30 },
+  halley: { power: 10, skill: 20, mirage: 0, ears: 10, vueloarena: 30 }, // Fata Morgana: se paga según el clon (CLONE_COST)
   lira: { power: 10, blood: 30, umbra: 20, vision: 20, spring: 10, penumbra: 20 },
-  ambar: { power: 20, storm: 40, overload: 20, fusion: 30 },
+  ambar: { power: 20, storm: 40, overload: 20, fusion: 30, flight: 10 }, // flight: despegue (vuelo bajo)
   nilo: { power: 10, tsunami: 30, maelstrom: 30, skill: 10, blinkonda: 40 },
   voya: { power: 5, rift: 30, regen: 30, saturn: 40, fists: 5, trenzas: 30 }, // power: 5 por cada salto de Éter
 };
+
+// FATA MORGANA: coste de cada clon (power = azul, haboob combinado · sand = amarillo, arena movediza · rescue = rojo, rastreador)
+export const CLONE_COST = { power: 10, sand: 10, rescue: 50 };
+export const CLONE_MIN = Math.min(...Object.values(CLONE_COST));
+// VUELO DE ÁMBAR: coste total según la altura más alta alcanzada en ese vuelo (bajo · medio · alto)
+export const FLIGHT_COST = [10, 20, 30];
 
 export class Energy {
   constructor(ui, audio) { this.ui = ui; this.audio = audio; this.v = ENERGY.max; }
