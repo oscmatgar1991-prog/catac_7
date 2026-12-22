@@ -372,7 +372,7 @@ export class Player {
       if (this.model) {
         this.model.root.position.copy(pos);
         this.model.root.rotation.y = this.facing;
-        this.model.update(dt, this.voidAnim ? { speed: 0, grounded: false, vy: -22, power: 0, carrying: 0 } : { speed: 0, grounded: false, vy: 4, power: 0.6, carrying: 0 }); // (caída al vacío: pose de caída libre, brazos abiertos) // los rescatados van en burbujas: el héroe no los lleva encima
+        this.model.update(dt, this.scriptAnim ? this.scriptAnim : this.voidAnim ? { speed: 0, grounded: false, vy: -22, power: 0, carrying: 0 } : { speed: 0, grounded: false, vy: 4, power: 0.6, carrying: 0 }); // (caída al vacío: pose de caída libre, brazos abiertos) // los rescatados van en burbujas: el héroe no los lleva encima
         this.applyPose();
       }
       return;

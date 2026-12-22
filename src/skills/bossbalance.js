@@ -15,6 +15,7 @@ export const DANO_JEFE = {
   obsidian: R(18, 18 / 36),
   giant: R(20, 12 / 24),          // 12 % (pisotón + golpe final) + 2 % por choque
   tail: R(10, 10 / 14),
+  rockpillar: R(14, 14 / 30),     // Roca Emergente: el latigazo de cola desde lo alto
   // Kairo
   blacklava: R(20, 12 / 10, 2 / 4), // 12 % el golpe + 2 % por segundo dentro de la lava
   geyser: R(14, 14 / 14),

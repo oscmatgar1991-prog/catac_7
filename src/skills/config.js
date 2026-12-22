@@ -19,8 +19,10 @@ export const HERO_SKILLS = {
     // ROCA EMERGENTE (doble pulsación del botón de la roca; antes era de Dona): una roca sale del suelo y lo eleva
     pillar: {
       id: 'rockpillar', name: 'Roca emergente', icon: '🪨',
-      quakeT: 0.35, riseT: 0.65, settleT: 0.45, // temblor y grietas · la roca emerge progresivamente · se yergue encima
-      height: 3, life: 20,            // altura sobre el suelo (m) y cuánto dura antes de hundirse
+      height: 8,                      // altura a la que lo sube la roca (m)
+      range: 16, leap: 7,             // alcance del salto hacia un enemigo · salto al frente si no hay ninguno (m)
+      reach: 2,                       // distancia a la que la cola golpea por delante del punto de caída (m)
+      radius: 4.5, damage: 30, force: 16, stun: 0.9, // latigazo: zona, daño, empuje y aturdimiento
       rec: 8,                         // recarga tras usarla (s)
     },
     skill: {

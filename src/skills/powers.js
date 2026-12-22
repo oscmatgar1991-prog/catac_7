@@ -8,6 +8,7 @@ import { douseFires, smotherFires, propsNear, captureProp, dropFlung, wetGround 
 import { propModel } from '../props.js';
 import { auroraShield, frostArea } from './magicfx.js';
 import { MirageWard, TsunamiWave, WaterVortex, FoamPool, WaterShield, MagmaGeyser, ObsidianSpikes, CrystalDebris } from './fx4.js';
+import { ObsidianaTK, cristal } from './obsidiana_tk.js';
 import { envSpeedMul } from './config.js';
 import { crackDecal } from './powers3.js';
 import { GroundSwirl } from './swirl.js';
@@ -2112,75 +2113,28 @@ export class ObsidianSkill extends Skill {
       { name: 'recuperacion', dur: d.recover, enter: () => { this.tkEnd(); this.lock(false); this.finale(); this.shatter(); this.crumbleArmor(); }, tick: (dt, k) => { const u = d.prep + (d.fistT || 0.3) + d.exec; this.heroPose(u + k * d.recover); } },
     ];
   }
-  /* ---------- TELEQUINESIS DE OBSIDIANA: cientos de fragmentos se alzan del suelo, orbitan en anillos concéntricos
-     (lanzas, escudos y bloques gigantes), se detienen al cerrar el puño y salen despedidos con el barrido del brazo ---------- */
+  /* ---------- TELEQUINESIS DE OBSIDIANA: el aspecto está en obsidiana_tk.js (fragmentos que brotan, quedan
+     suspendidos, apuntan y salen disparados con la mente) ---------- */
   tkCrear() {
-    const d = this.def, N = this.g.fx && navigator.maxTouchPoints > 0 ? 110 : 220;
-    this.tk = this.track(this.v2.shards(N + 8, { obsidian: true, life: d.prep + (d.fistT || 0.3) + d.exec + d.recover + 0.5 }));
-    const M = this.tk.mesh.material; M.emissive.setHex(0x6a2aff); M.emissiveIntensity = 0.75; // grietas violeta incandescentes
-    this.tkp = Array.from({ length: N + 8 }, (_, i) => {
-      const big = i >= N, ring = big ? 3 : i % 3;
-      return { big, ring, a: rnd(0, TAU), R: big ? 3.6 + Math.random() * 1.2 : 1.8 + ring * 1.3 + Math.random() * 0.5, h: big ? 2.2 + Math.random() * 1.6 : 0.4 + ring * 0.55 + Math.random() * 1.2,
-        sp: (big ? 0.35 : 1.0 + ring * 0.25) * (ring % 2 ? -1 : 1), size: big ? rnd(0.28, 0.45) : rnd(0.05, 0.13), delay: Math.random() * 0.6, rot: new THREE.Euler(rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)), spin: rnd(1, 4),
-        kind: big ? 'bloque' : i % 7 === 0 ? 'lanza' : i % 5 === 0 ? 'escudo' : 'frag', pos: new THREE.Vector3(), scl: new THREE.Vector3(), t0: rnd(0, 0.35), end: null };
-    });
-    this.tkK = 0; this.tkLuz = new THREE.PointLight(0x9a5aff, 0, 14, 1.7); this.prop(this.tkLuz);
+    this.tk = new ObsidianaTK(this, ease);
+    this.track(this.tk);
+    this.tkLuz = new THREE.PointLight(0x9a5aff, 0, 14, 1.7); this.prop(this.tkLuz);
   }
   tkCentro() { const p = this.p; return V(p.pos.x, p.pos.y + p.H * 0.5, p.pos.z); }
-  // órbita: modo 'sube' (crecen desde el suelo), 'orbita' (giran), 'quieto' (congelados al cerrar el puño)
-  tkOrbitar(dt, k, modo) {
-    const c = this.tkCentro(), p = this.p, tmp = this._tkT || (this._tkT = new THREE.Vector3());
-    for (let i = 0; i < this.tkp.length; i++) {
-      const q = this.tkp[i];
-      if (modo !== 'quieto') q.a += q.sp * dt * (1 + 1.5 * (modo === 'orbita' ? k : 0.5));
-      const e = modo === 'sube' ? ease(clamp((k * 1.5 - q.delay) / 0.8, 0, 1)) : 1;
-      const R = q.R * (modo === 'quieto' ? 0.92 : 1);
-      const x = c.x + Math.cos(q.a) * R, z = c.z + Math.sin(q.a) * R, gy = terrainH(x, z);
-      q.pos.set(x, gy + 0.15 + (q.h + (modo === 'quieto' ? 0 : Math.sin(this.t * 2 + i) * 0.12)) * e, z);
-      if (modo !== 'quieto') { q.rot.x += dt * q.spin; q.rot.z += dt * q.spin * 0.6; }
-      const s = q.size * e;
-      if (q.kind === 'lanza') { q.scl.set(s * 0.35, s * 0.35, s * 2.6); q.rot.set(0, -q.a, 0); } // apunta hacia fuera: lanza
-      else if (q.kind === 'escudo') q.scl.set(s * 1.5, s * 1.1, s * 0.25); // placa
-      else if (q.kind === 'bloque') q.scl.set(s * 1.3, s * 1.0, s * 1.1);
-      else q.scl.set(s * 0.7, s * 1.3, s * 0.8);
-      this.tk.setAt(i, q.pos, q.rot, q.scl);
-    }
-    this.tk.commit();
-    if (this.tkLuz) { this.tkLuz.position.set(c.x, c.y + 1.2, c.z); this.tkLuz.intensity = (3 + 2 * Math.sin(this.t * 25)) * (modo === 'sube' ? k : 1); }
-    void p;
+  tkMover(dt, T) {
+    if (this.tk) this.tk.update(dt, T);
+    if (this.tkLuz) { const c = this.tkCentro(); this.tkLuz.position.set(c.x, c.y + 1.2, c.z); this.tkLuz.intensity = 4 * clamp(T / 0.25, 0, 1) * clamp(1.6 - T * 0.6, 0.2, 1); }
   }
   enterFist() {
     const c = this.tkCentro();
-    this.vfx.orb(V(c.x, c.y + 0.3, c.z), { r: 0.6, color: 0xe6d0ff, opacity: 0.8, life: 0.25, grow: 3 });
-    this.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 5.5, dur: 0.4, color: 0x8a4aff, opacity: 0.85 });
-    this.shake(0.25); this.sfx('crack');
-    this.tkp.forEach((q) => { q.fa = q.a; });
+    this.vfx.ring(c.x, null, c.z, { r0: 4.2, r1: 0.6, dur: 0.3, color: 0x8a4aff, opacity: 0.7 }); // la energía se recoge hacia él
+    this.sfx('crack');
   }
-  tickFist(dt, k) {
+  tickFist(dt) {
     this.heroPose(this.def.prep + this.t);
-    this.tkOrbitar(dt, 1, 'quieto');
-    for (let i = 0; i < 2; i++) { const q = this.tkp[Math.floor(Math.random() * this.tkp.length)]; this.vfx.sparks(q.pos.x, q.pos.y, q.pos.z, 0xc8a0ff, 2, 1.2); }
+    this.tkMover(dt, this.def.prep + this.t);
   }
-  // lanzamiento: los fragmentos salen disparados hacia delante, en oleada, siguiendo el frente de la avalancha
-  tkLanzar(front) {
-    const d = this.def, ux = this.dir.x, uz = this.dir.z, k = this.t / d.exec;
-    for (let i = 0; i < this.tkp.length; i++) {
-      const q = this.tkp[i];
-      if (!q.end) { q.from = q.pos.clone(); q.end = { al: rnd(0.4, 1) * d.length, s: rnd(-0.55, 0.55) * d.width, h: rnd(0, 1.8) }; }
-      const u = ease(clamp((this.t - q.t0) / 0.7, 0, 1));
-      const x0 = q.from.x, z0 = q.from.z, x1 = this.o.x + ux * q.end.al - uz * q.end.s, z1 = this.o.z + uz * q.end.al + ux * q.end.s;
-      const y1 = terrainH(x1, z1) + 0.3 + q.end.h;
-      q.pos.set(lerp(x0, x1, u), lerp(q.from.y, y1, u) + Math.sin(u * Math.PI) * 1.4, lerp(z0, z1, u));
-      q.rot.x += 0.25; q.rot.z += 0.2;
-      const s = q.size * (q.kind === 'bloque' ? 1.2 : 1) * (1 - ease(clamp((k - 0.75) / 0.25, 0, 1)));
-      q.scl.set(s * 0.8, s * 1.4, s * (q.kind === 'lanza' ? 2.6 : 0.9));
-      this.tk.setAt(i, q.pos, q.rot, q.scl);
-    }
-    this.tk.commit();
-    if (this.tkLuz) this.tkLuz.intensity *= 0.96;
-    void front;
-  }
-  tkEnd() { if (this.tk && this.tk.kill) this.tk.kill(); this.tk = null; if (this.tkLuz) this.tkLuz.intensity = 0; }
+  tkEnd() { if (this.tk) this.tk.kill(); this.tk = null; if (this.tkLuz) this.tkLuz.intensity = 0; }
   // 1) POSTURA DE COMBATE: se agacha, adelanta el cuerpo y sube los puños en guardia
   // 2) Mientras tanto los brazos se recubren de enormes placas de roca (del hombro al puño)
   // 3) Cuando la armadura está completa, golpea el suelo y brotan las estalactitas
@@ -2191,14 +2145,14 @@ export class ObsidianSkill extends Skill {
     const d = this.def;
     this.hk = null;
     this.tkCrear();
-    ui.banner('find', '🖤 Telequinesis de Obsidiana', 'La obsidiana se alza del suelo y gira a su alrededor…');
+    ui.banner('find', '🖤 Telequinesis de Obsidiana', 'Jaglion levanta la obsidiana con la mente…');
     this.strip = this.track(this.vfx.telegraph('strip', { x: this.o.x, z: this.o.z, x2: this.o.x + this.dir.x * d.length, z2: this.o.z + this.dir.z * d.length, width: d.width, color: 0x6a40a0, opacity: 0.3 }));
     this.armor = this.buildArmor();
     this.setBones((B, dt, t, fx) => this.stanceBones(B, fx));
   }
   tickCall(dt, k) {
     const pose = this.pose;
-    this.tkOrbitar(dt, k, k < 0.7 ? 'sube' : 'orbita');
+    this.tkMover(dt, this.t);
     this.heroPose(this.t);
     this.strip.setProgress(k);
     this.shake(0.03 + 0.06 * k);
@@ -2316,7 +2270,7 @@ export class ObsidianSkill extends Skill {
     this.spikes.add(tx, tz, { h: 4.6, w: 1.15, tiltX: 0, tiltZ: 0 });
     if (this.g.cores) this.g.cores.obsidian(tx, ty, tz); // núcleo de magma bajo el pincho final (solo dibujo)
     for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + rnd(0, 1); this.spikes.add(tx + Math.cos(a) * 1.1, tz + Math.sin(a) * 1.1, { h: rnd(1.6, 2.6), w: rnd(0.4, 0.6), tiltX: Math.sin(a) * 0.35, tiltZ: -Math.cos(a) * 0.35 }); }
-    this.debris.burst(tx, ty + 0.3, tz, 18, 1.6, 0.2);
+    this.debris.burst(tx, ty + 0.3, tz, 18, 1.5, 0.13);
     this.vfx.ring(tx, null, tz, { r0: 0.4, r1: 6.5, dur: 0.6, color: 0x8a4aff, opacity: 0.85 });
     this.vfx.ring(tx, null, tz, { r0: 0.2, r1: 3.5, dur: 0.4, color: 0xf0e0ff, opacity: 0.8 });
     this.vfx.orb(V(tx, ty + 1.2, tz), { r: 1.2, color: 0xc8a0ff, opacity: 0.6, life: 0.25, grow: 2.4 });
@@ -2352,36 +2306,22 @@ export class ObsidianSkill extends Skill {
     this.vfx.ring(hx, null, hz, { r0: 0.2, r1: 4.2, dur: 0.35, color: 0xe6d0ff, opacity: 0.7 });
     for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU, v = rnd(5, 11); fx.spark.emit(hx, hy + 0.3, hz, Math.cos(a) * v, rnd(2, 6), Math.sin(a) * v, rnd(0.4, 0.8), 0.09, 0.015, i % 3 ? 0xb890ff : 0xffffff, 0x3a1a7a, 0.95, 0, -9, 1); }
     this.obsLight = new THREE.PointLight(0x9a5aff, 0, 15, 1.7); this.prop(this.obsLight);
-    this.sh = this.track(this.v2.shards(d.shards, { obsidian: true, life: d.exec + d.recover + 0.5 }));
     // ESTALACTITAS: púas de obsidiana que brotan del suelo al paso del frente, y fragmentos que saltan
     this.spikes = this.track(new ObsidianSpikes(this.g, 72, d.exec + d.recover + 0.6));
     this.debris = this.track(new CrystalDebris(this.g, 200, d.exec + d.recover + 2));
+    { // las esquirlas son astillas de la misma obsidiana (antes triángulos planos)
+      const geo = cristal(), M = this.debris.mesh.material; this.debris.mesh.geometry = geo;
+      M.vertexColors = true; M.color.setHex(0x241c3a);
+      this.debris.mesh.addEventListener('removed', () => geo.dispose());
+    }
     this.nextRow = 1.5;
-    // cada fragmento: posición lateral, retraso, tamaño, giro
-    this.parts = Array.from({ length: d.shards }, () => ({
-      s: rnd(-0.5, 0.5) * d.width, lag: rnd(0, 3.2), h: rnd(0, 1.6), size: rnd(0.25, 0.9),
-      rot: new THREE.Euler(rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)), spin: rnd(2, 7), scl: new THREE.Vector3(),
-    }));
     this.hitSet = new Set();
-    this.tmpP = new THREE.Vector3();
   }
   tickRun(dt, k) {
     const d = this.def, ux = this.dir.x, uz = this.dir.z;
     this.heroPose(d.prep + (d.fistT || 0.3) + this.t);
     const front = d.length * ease(k) + 1;
-    for (let i = 0; i < this.parts.length; i++) {
-      const q = this.parts[i];
-      const along = Math.max(0, front - q.lag);
-      const x = this.o.x + ux * along - uz * q.s, z = this.o.z + uz * along + ux * q.s;
-      const bounce = Math.abs(Math.sin(along * 0.9 + q.lag * 3)) * 0.9 * (1 - q.lag / 3.2);
-      this.tmpP.set(x, terrainH(x, z) + q.size * 0.6 + q.h * (1 - q.lag / 3.2) + bounce, z);
-      q.rot.x += dt * q.spin; q.rot.z += dt * q.spin * 0.7;
-      const grow = clamp(along / 2, 0, 1);
-      q.scl.set(q.size * 0.7, q.size * 1.4, q.size * 0.8).multiplyScalar(grow);
-      this.sh.setAt(i, this.tmpP, q.rot, q.scl);
-    }
-    this.sh.commit();
-    if (this.tk) this.tkLanzar(front);
+    this.tkMover(dt, d.prep + (d.fistT || 0.3) + this.t);
     // frente: polvo, destellos cristalinos y vibración
     const fx = this.o.x + ux * front, fz = this.o.z + uz * front, fy = terrainH(fx, fz);
     // filas de estalactitas que brotan inclinadas hacia delante, con grieta violeta y esquirlas
@@ -2390,8 +2330,8 @@ export class ObsidianSkill extends Skill {
       for (let j = 0; j < n; j++) {
         const s = ((j + rnd(0.15, 0.85)) / n - 0.5) * d.width * 0.95, x = this.o.x + ux * r - uz * s, z = this.o.z + uz * r + ux * s;
         const tilt = rnd(0.25, 0.55), side = rnd(-0.25, 0.25);
-        this.spikes.add(x, z, { h: rnd(1.3, 2.9) * (1 - Math.abs(s) / d.width * 0.55), w: rnd(0.34, 0.6), tiltX: tilt * (uz >= 0 ? 1 : -1) * Math.abs(uz) + side * ux, tiltZ: -tilt * ux + side * uz });
-        this.debris.burst(x, terrainH(x, z) + 0.2, z, 2, 0.8, 0.14);
+        this.spikes.add(x, z, { h: rnd(0.7, 1.6) * (1 - Math.abs(s) / d.width * 0.55), w: rnd(0.34, 0.6), tiltX: tilt * (uz >= 0 ? 1 : -1) * Math.abs(uz) + side * ux, tiltZ: -tilt * ux + side * uz });
+        this.debris.burst(x, terrainH(x, z) + 0.2, z, 2, 0.8, 0.08);
       }
       this.track(this.v2.crack(this.o.x + ux * (r - 1.1), this.o.z + uz * (r - 1.1), 1.3, Math.atan2(ux, uz) + rnd(-0.3, 0.3), { life: d.exec - this.t + d.recover + 0.4, width: 0.16, color: 0x8a50ff }));
       this.nextRow += rnd(0.9, 1.3);
@@ -2420,7 +2360,7 @@ export class ObsidianSkill extends Skill {
         this.shake(0.3); this.sfx('crack');
         this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.5, r1: 3, dur: 0.4, color: 0xb080ff });
         this.vfx.sparks(t.pos.x, t.pos.y + 0.8, t.pos.z, 0xe0d0ff, 12, 3.5);
-        this.debris.burst(t.pos.x, t.pos.y + 0.8, t.pos.z, 26, 1.5, 0.22); // impacto: estalla en esquirlas
+        this.debris.burst(t.pos.x, t.pos.y + 0.8, t.pos.z, 22, 1.3, 0.11); // impacto: estalla en esquirlas
         this.g.fx.dustPuff(t.pos.x, t.pos.y + 0.3, t.pos.z, 2.6);
         // PESO Y DESTRUCCIÓN: onda doble, corona de esquirlas oscuras y rayos que salen del enemigo; sacudida fuerte
         this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: 5, dur: 0.45, color: 0x6a2aff, opacity: 0.75 });
@@ -2439,16 +2379,8 @@ export class ObsidianSkill extends Skill {
       const r = rnd(0, d.length), s = rnd(-0.5, 0.5) * d.width, x = this.o.x + ux * r - uz * s, z = this.o.z + uz * r + ux * s;
       this.vfx.sparks(x, terrainH(x, z) + 0.6, z, i % 2 ? 0xd8c8ff : 0x8a60c0, 2, 2.4);
     }
-    const sh = this.sh, parts = this.parts, tmp = new THREE.Vector3();
-    // las estalactitas estallan en fragmentos y los bloques sueltan esquirlas
+    // las estalactitas estallan en fragmentos
     if (this.spikes) this.spikes.shatterAll(this.debris);
-    if (this.debris) for (let i = 0; i < parts.length; i += 4) { sh.mesh.getMatrixAt(i, sh.dummy.matrix); tmp.setFromMatrixPosition(sh.dummy.matrix); this.debris.spawn(tmp.x, tmp.y, tmp.z, rnd(-3, 3), rnd(2, 6), rnd(-3, 3), parts[i].size * 0.35); }
-    let t = 0;
-    this.linger({ life: 0.5, update: (dt) => { // los fragmentos se hunden y encogen
-      t += dt;
-      for (let i = 0; i < parts.length; i++) { parts[i].scl.multiplyScalar(Math.max(0, 1 - dt * 3)); sh.mesh.getMatrixAt(i, sh.dummy.matrix); sh.dummy.matrix.decompose(tmp, sh.dummy.quaternion, sh.dummy.scale); sh.setAt(i, tmp, parts[i].rot, parts[i].scl); }
-      sh.commit();
-    }, end: () => {} });
   }
 }
 

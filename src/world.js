@@ -418,13 +418,13 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   /* ---------- pilares de roca y placas de hielo ---------- */
   const pillars = [];
   // ROCA EMERGENTE: el aspecto está en rocagfx.js; aquí solo el sólido (2,3 m de lado) que eleva a quien está encima
-  W.spawnPillar = (x, z, standingY, { rise = 12, height = 2.4, life = 26 } = {}) => {
+  W.spawnPillar = (x, z, standingY, { rise = 12, height = 2.4, life = 26, manual = false } = {}) => {
     const base = Math.min(terrainH(x, z), standingY) - 0.4;
     const topY = Math.max(standingY + height, W.waterY + 2.0);
     const gfx = crearRoca(scene, x, z, base, topY - base);
     const solid = { x0: x - 1.15, x1: x + 1.15, y0: base - 1, y1: base + 0.1, z0: z - 1.15, z1: z + 1.15, tag: 'pillar', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
     W.dynSolids.push(solid);
-    const p = { gfx, solid, base, height: 0.1, target: topY - base, life, sinking: false, rise };
+    const p = { gfx, solid, base, height: 0.1, target: topY - base, life, sinking: false, rise, manual, sinkSpeed: 2 };
     pillars.push(p);
     if (pillars.length > 3) removePillar(pillars[0]);
     return p;
@@ -617,14 +617,15 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     for (let i = pillars.length - 1; i >= 0; i--) {
       const p = pillars[i];
       const prev = p.height;
+      if (p.manual) continue; // Roca Emergente: la altura la lleva la habilidad mientras el héroe está encima
       p.life -= dt;
       if (p.life <= 0) p.sinking = true;
       if (!p.sinking) p.height = Math.min(p.target, p.height + dt * (p.height < p.target ? p.rise : 0));
-      else p.height = Math.max(0.05, p.height - dt * 2);           // se recoge despacio
+      else p.height = Math.max(0.05, p.height - dt * p.sinkSpeed); // se recoge despacio
       if (p.height <= 0.05 && p.sinking) { p.gone = (p.gone || 0) + dt; if (p.gone > 0.9) { removePillar(p); continue; } } // deja posarse el polvo
       p.solid.dy = p.height - prev;
       p.solid.y1 = p.base + p.height;
-      p.gfx.update(prev, p.sinking, dt);   // el héroe se mueve con un fotograma de retraso: así sus pies coinciden con la cima
+      p.gfx.update(p.sinking ? p.height : prev, p.sinking, dt);   // el héroe se mueve con un fotograma de retraso: así sus pies coinciden con la cima
     }
     for (let i = iceSheets.length - 1; i >= 0; i--) {
       const s = iceSheets[i];
