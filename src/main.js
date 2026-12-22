@@ -1,3 +1,4 @@
+import { abrirManual } from './guia_manual.js';
 import { dialogo } from './voces/director.js';
 import { crearLuces } from './luces.js';
 import { heroTheme } from './herothemes.js';
@@ -778,6 +779,7 @@ function bindUi() {
   $('btn-sound').onclick = toggleSound;
   $('btn-guia').onclick = toggleGuia;
   $('btn-guia2').onclick = toggleGuia;
+  $('btn-manual').onclick = () => { audio.click(); abrirManual(game); };
   $('btn-voces').onclick = () => { audio.click(); const i = NIVELES_VOZ.findIndex(([n]) => n === dialogo.ajustes.vol); dialogo.volumen(NIVELES_VOZ[(i + 1) % NIVELES_VOZ.length][0]); labelVoces(); };
   $('btn-subs').onclick = () => { audio.click(); dialogo.subtitulos(!dialogo.ajustes.sub); labelVoces(); };
   labelVoces();

@@ -40,6 +40,7 @@ export function chip(g, id) {
     case 'bajar': return IS_TOUCH ? gt('▼', 'bajar') : kbd('Shift');
     case 'subir': return IS_TOUCH ? gt('▲', 'subir') : kbd('Espacio');
     case 'omitir': return IS_TOUCH ? '' : kbd('H');
+    case 'bucear': return IS_TOUCH ? gt('🤿', 'bucear') : kbd('V');
     case 'slot': { // habilidad por función (poder, arma…)
       const i = huecoDe(g, (a) => a.role === arg);
       return i === null ? null : slot(g, i);
@@ -77,6 +78,7 @@ export function elementoDe(g, id) {
   const [k, arg] = id.split(':');
   const barra = () => [...document.querySelectorAll('#skillbar .skill')];
   const hueco = (i) => (i === null ? null : barra()[i] || null);
+  if (k === 'css') return document.querySelector(id.slice(4)); // un elemento de la interfaz (vida, energía, objetivos)
   switch (k) {
     case 'saltar': return IS_TOUCH ? document.querySelector('#touch .tbtn[data-act="jump"]') : null;
     case 'poderTactil': return IS_TOUCH ? document.querySelector('#touch .tbtn[data-act="power"]') : null;
