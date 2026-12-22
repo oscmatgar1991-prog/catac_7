@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { guardianKairo } from './guardian_kairo.js';
 import { BUTTON_TIMES, recharge } from './config.js';
 import { rnd, TAU } from './attack.js';
 import { Skill, DEG, ease, lerp, clamp, V, boneWorld } from './base.js';
@@ -72,14 +73,17 @@ export class GeyserSkill extends Skill {
   }
   build() {
     const d = this.def, pose = this.pose;
+    let G = null; // postura de guardián volcánico (solo animación corporal)
     return [
-      { name: 'preparacion', dur: d.prep, enter: () => { this.lock(true); this.sfx('rumble'); }, tick: (dt, k) => {
-        pose.dy = 0.35 * Math.sin(k * Math.PI * 0.5); pose.rx = -0.35 * k; pose.sy = 1 + 0.08 * k; // se alza sobre las patas traseras
+      { name: 'preparacion', dur: d.prep, enter: () => { this.lock(true); this.sfx('rumble'); G = this.guardian = guardianKairo(this); }, tick: (dt) => {
+        if (G) G.tick(dt);
         if (Math.random() < 0.4) this.vfx.fire(this.p.pos.x, this.p.pos.y + 0.2, this.p.pos.z, 1, 0.8);
       } },
       { name: 'golpe-y-grietas', dur: d.crackT, enter: this.enterSlam, tick: this.tickCracks },
       { name: 'erupcion', dur: d.exec, enter: this.enterErupt, tick: this.tickErupt },
-      { name: 'recuperacion', dur: d.recover, enter: () => this.lock(false), tick: (dt, k) => { pose.sy = lerp(0.92, 1, k); pose.rx = lerp(0.2, 0, k); } },
+      // la postura aguanta lo mismo que la protección del botón (el géiser y sus tiempos no cambian)
+      { name: 'guardia', dur: Math.max(0, BUTTON_TIMES.escudo.act - d.prep - d.crackT - d.exec - d.recover * 0.5), enter: () => this.lock(false), tick: (dt) => { if (G) G.tick(dt); } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { if (G) G.salir(); }, tick: (dt) => { if (G) G.tick(dt); }, exit: () => { if (G) G.fin(); } },
     ];
   }
   enterSlam() {
@@ -103,7 +107,7 @@ export class GeyserSkill extends Skill {
     }
   }
   tickCracks(dt, k) {
-    this.pose.sy = lerp(1.08, 0.9, Math.min(1, k * 4)); this.pose.rx = lerp(-0.35, 0.2, Math.min(1, k * 4)); this.pose.dy = 0;
+    if (this.guardian) this.guardian.tick(dt);
     for (const h of this.handles) if (h && h.setProgress) h.setProgress(0.2 + 0.8 * k);
     if (Math.random() < 0.5) { const s = this.spots[Math.floor(Math.random() * this.spots.length)]; this.g.fx.ember(s.x, terrainH(s.x, s.z), s.z, 1); this.g.fx.smokePuff(s.x, terrainH(s.x, s.z) + 0.2, s.z, 0.6, 0x3a2a22); }
   }
@@ -111,13 +115,14 @@ export class GeyserSkill extends Skill {
     for (const h of this.handles) if (h && h.shape === 'disc') h.kill();
     this.shake(this.def.shake);
     this.sfx('eruption');
+    if (this.guardian) this.guardian.golpe(); // encaja la fuerza de la erupción
     this.hitSet = new Set();
   }
   tickErupt(dt, k) {
     const d = this.def, t = this.t;
     this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: las columnas de magma lo protegen
     this.combat.deflect(this.p.pos.x, this.p.pos.z, d.ring); // y frenan los proyectiles
-    this.pose.sy = 0.92; this.pose.rx = 0.2;
+    if (this.guardian) this.guardian.tick(dt);
     for (const s of this.spots) {
       const lt = t - s.delay;
       if (lt < 0) continue;
