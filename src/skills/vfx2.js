@@ -295,13 +295,13 @@ export class Vfx2 {
     }
     geo.setIndex(idx);
     const mat = new THREE.MeshStandardMaterial({ color: map ? 0xffffff : color, map, roughness: rough, metalness: 0.05, emissive, emissiveIntensity: 0.6 });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, mat); mesh.userData.noAgarre = true; // la cuerda no es escenario
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     const grp = new THREE.Group();
     grp.add(mesh);
     let tip = null;
-    if (tipR > 0) { tip = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), tipColor != null ? new THREE.MeshStandardMaterial({ color: tipColor, roughness: 0.9 }) : mat); grp.add(tip); }
+    if (tipR > 0) { tip = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), tipColor != null ? new THREE.MeshStandardMaterial({ color: tipColor, roughness: 0.9 }) : mat); tip.userData.noAgarre = true; grp.add(tip); }
     own(grp);
     const T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3();
     const h = { group: grp, mesh, mat, n, visible: true, radius: (u) => r0 + (r1 - r0) * u };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Skill, DEG, ease, lerp, clamp, V, boneWorld, makeElastic } from './base.js';
 import { findSwingAnchor, swingStages, SwingMixin } from './swing.js';
+import { dosManos } from '../agarre.js';
 import { rnd, TAU } from './attack.js';
 
 /* ======================================================================
@@ -217,7 +218,7 @@ export class TelescopicFistsSkill extends Skill {
     else if (this.target) this.mode = this.target.heavy ? 'hit' : 'pull';
     else {
       const web = findSwingAnchor(this, d.swingRange, d.swingCone);
-      if (web) { this.anchor = web; this.mode = 'web'; this.cdFactor = 0.3; this.swingColor = 0xbfd4ff; } // recarga corta: se encadena
+      if (web) { this.anchor = web; this.manos = dosManos(this.g.scene, V(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z), web); this.mode = 'web'; this.cdFactor = 0.3; this.swingColor = 0xbfd4ff; } // recarga corta: se encadena
       else this.mode = 'punch';
     }
     // dos brazos de goma (piel clara de Voya, puño más grueso al final)
@@ -283,7 +284,8 @@ export class TelescopicFistsSkill extends Skill {
     const side = V(dir.z, 0, -dir.x); // izquierda del héroe
     this.arms.forEach((a, i) => {
       const sh = this.shoulder(a.S) || mid, sg = a.S === 'L' ? 1 : -1;
-      const end = b.clone().addScaledVector(side, sg * 0.22);
+      // colgada del escenario, cada puño termina en su propio punto de la superficie
+      const end = this.mode === 'web' && this.manos ? b.clone().add(this.manos[i]).sub(this.anchor) : b.clone().addScaledVector(side, sg * 0.22);
       this.ropes[i].set(sh, end, { wobble: wobble * (i ? -1 : 1), phase: phase + i * 1.3, sag, waves });
       this.armSegs(i, sh, end, this._dt);
     });

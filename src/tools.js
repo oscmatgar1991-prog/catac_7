@@ -1,4 +1,5 @@
 import { findLedge } from './ledge.js';
+import { puntoAgarre, agarreBorde } from './agarre.js';
 import * as THREE from 'three';
 import { clamp } from './utils.js';
 import { Audio3D as audio } from './audio.js';
@@ -52,7 +53,8 @@ function rope(G) {
   const { player: p, world } = G;
   // 0) delante hay una PLATAFORMA: la cuerda sube al héroe hasta arriba
   const led = findLedge(world, p, 16, 18);
-  if (led) { G.startRope(led.to, led); audio.whoosh(); return true; }
+  const pecho = p.pos.clone().setY(p.pos.y + p.H * 0.75);
+  if (led) { G.startRope(led.to, led, agarreBorde(G.scene, pecho, led)); audio.whoosh(); return true; }
   // 1) bajar a alguien que está en un lugar alto
   let vt = null, bd = 1e9;
   for (const v of G.victims) {
@@ -72,9 +74,9 @@ function rope(G) {
   // 2) gancho a un saliente elevado
   const fx_ = Math.sin(p.facing), fz_ = Math.cos(p.facing);
   const near = world.solidsNear(p.pos.x - 16, p.pos.x + 16, p.pos.z - 16, p.pos.z + 16, []);
-  let best = null, bs = 1e9;
+  const lista = [];
   for (const s of near) {
-    if (s.tag === 'tree' || s.tag === 'rail' || s.tag === 'fence' || s.tag === 'obstacle') continue;
+    if (s.tag === 'tree' || s.tag === 'rail' || s.tag === 'fence' || s.tag === 'obstacle' || s.tag === 'dome' || s.tag === 'abyss_wall') continue;
     const rise = s.y1 - p.pos.y;
     if (rise < 2.6 || rise > 13) continue;
     if (s.x1 - s.x0 < 1.6 || s.z1 - s.z0 < 1.6) continue;
@@ -85,14 +87,22 @@ function rope(G) {
     const dot = (dx * fx_ + dz * fz_) / dist;
     if (dot < 0.25) continue;
     const sc = dist + Math.abs(rise - 6) * 0.3 - dot * 4;
-    if (sc < bs) { bs = sc; best = s; }
+    lista.push({ sc, s });
+  }
+  // se prueba por orden hasta dar con un saliente que tenga superficie visible donde sujetar el gancho
+  lista.sort((a, b) => a.sc - b.sc);
+  let best = null, punto = null;
+  for (const { s } of lista.slice(0, 4)) {
+    const tx = clamp(p.pos.x, s.x0 + 0.9, s.x1 - 0.9), tz = clamp(p.pos.z, s.z0 + 0.9, s.z1 - 0.9);
+    punto = puntoAgarre(G.scene, pecho, s, pecho.clone().set(tx, s.y1, tz), { minY: p.pos.y + 1.8 });
+    if (punto) { best = s; break; }
   }
   if (!best) {
     ui.banner('find', '🪢', 'No hay ningún saliente al que enganchar delante');
     return false;
   }
   const tx = clamp(p.pos.x, best.x0 + 0.9, best.x1 - 0.9), tz = clamp(p.pos.z, best.z0 + 0.9, best.z1 - 0.9);
-  G.startRope({ x: tx, y: best.y1 + 0.05, z: tz });
+  G.startRope({ x: tx, y: best.y1 + 0.05, z: tz }, null, punto);
   audio.whoosh();
   return true;
 }

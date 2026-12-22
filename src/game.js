@@ -40,6 +40,7 @@ import { Allies } from './allies.js';
 import { AimSystem } from './aim.js';
 import { SEE, enableSeeThrough } from './seethrough.js';
 import { ledgePos } from './ledge.js';
+import { agarreSuelo, seguir } from './agarre.js';
 import { spawnOrcs } from './orcs.js';
 import { EggGuard } from './guardia.js';
 import { Energy, ENERGY, CLONE_MIN, FLIGHT_COST } from './energy.js';
@@ -690,9 +691,10 @@ export class Game {
     for (let i = 0; i < 6; i++) fx.sparkle(o.x, o.y + 1, o.z, o.breakBy === 'wind' ? 0xdff2ff : 0xd8b878, 2.4);
   }
 
-  startRope(to, ledge = null) {
+  startRope(to, ledge = null, agarre = null) {
     const p = this.player;
-    this.rope = { from: p.pos.clone(), to: new THREE.Vector3(to.x, to.y, to.z), t: 0, dur: ledge ? Math.max(0.95, (to.y - p.pos.y) / 10) : 0.95, ledge };
+    agarre = agarre || agarreSuelo(this.scene, to); // donde el gancho toca de verdad
+    this.rope = { from: p.pos.clone(), to: new THREE.Vector3(to.x, to.y, to.z), t: 0, dur: ledge ? Math.max(0.95, (to.y - p.pos.y) / 10) : 0.95, ledge, agarre };
     p.scripted = true;
     p.facing = Math.atan2(to.x - p.pos.x, to.z - p.pos.z);
     this.ropeLine.visible = true;
@@ -2114,7 +2116,8 @@ export class Game {
       player.vy = 0;
       const pos = this.ropeLine.geometry.attributes.position;
       pos.setXYZ(0, player.pos.x, player.pos.y + player.H * 0.75, player.pos.z);
-      pos.setXYZ(1, r.to.x, r.to.y + 0.6, r.to.z);
+      seguir(r.agarre);
+      pos.setXYZ(1, r.agarre.x, r.agarre.y, r.agarre.z);
       pos.needsUpdate = true;
       if (k >= 1) {
         this.rope = null;

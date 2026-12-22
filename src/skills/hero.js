@@ -24,6 +24,7 @@ import { findLedge, ledgePos, ledgeVictim } from '../ledge.js';
 import { POWER_CLASSES, AIM_MAX, aimPoint, aimShow, aimHide } from './powers.js';
 import { POWER2_CLASSES, WindClawsSkill } from './powers2.js';
 import { findSwingAnchor, swingStages, SwingMixin } from './swing.js';
+import { puntoAgarre, agarreBorde, seguir } from '../agarre.js';
 import { POWER3_CLASSES } from './powers3.js';
 import { ANIMESP_CLASSES, attachNiloExtras } from './animesp.js'; // animaciones especiales de Dona, Voya y Nilo
 import { AstralRingSkill, SaturnOrbitSkill, SaturnCrownSkill, GravityRiftSkill, LegendaryRegenSkill } from './voya.js';
@@ -72,7 +73,7 @@ function ledgeClimb(sk, origin) {
     enter: () => { sk.from = p.pos.clone(); sk.script(true); sk.face(led.to.x, led.to.z); },
     tick: (dt, k) => {
       ledgePos(sk.from, led, k, p.pos);
-      if (k < 0.85) sk.rope.set(origin(), led.to, { wobble: 0.02, phase: sk.t * 8 }); else sk.rope.kill();
+      if (k < 0.85) sk.rope.set(origin(), sk.anchor, { wobble: 0.02, phase: sk.t * 8 }); else sk.rope.kill();
       sk.pose.rx = lerp(-0.4, 0, k); sk.pose.sy = lerp(1.1, 1, k); sk.pose.rz = 0;
     },
     exit: () => { p.pos.copy(led.to); sk.release(0, 0, 0); sk.rope.kill(); sk.vfx.dust(led.to.x, led.to.y + 0.1, led.to.z, 6, 1.4); },
@@ -91,7 +92,7 @@ class TailSkill extends Skill {
       const ledge = this.findAnchor(), web = findSwingAnchor(this, d.range + 4, 60);
       const ledgeNear = ledge && Math.hypot(ledge.x - p.pos.x, ledge.z - p.pos.z) < 6;
       this.led = findLedge(this.g.world, p, d.range, d.anchorMaxRise); // plataforma delante: subir arriba tiene prioridad
-      if (this.led) { this.anchor = this.led.to.clone(); this.mode = 'swing'; this.cdFactor = 0.5; }
+      if (this.led) { this.anchor = agarreBorde(this.g.scene, this.origin(), this.led); this.mode = 'swing'; this.cdFactor = 0.5; }
       else if (ledge && (ledgeNear || !web)) { this.anchor = ledge; this.mode = 'swing'; }
       else if (web) { this.anchor = web; this.mode = 'web'; this.cdFactor = 0.3; this.swingColor = 0xffd080; } // recarga corta: se encadena
       else this.mode = 'whiff';
@@ -111,9 +112,9 @@ class TailSkill extends Skill {
   findAnchor() {
     const d = this.def, p = this.p, w = this.g.world, f = this.fwd, minDot = Math.cos(d.coneDeg * DEG);
     const near = w.solidsNear(p.pos.x - d.range, p.pos.x + d.range, p.pos.z - d.range, p.pos.z + d.range, []);
-    let best = null, bs = Infinity;
+    const lista = [];
     for (const s of near) {
-      if (SKIP_TAGS.has(s.tag) || s.x1 - s.x0 < 1.2 || s.z1 - s.z0 < 1.2) continue;
+      if (SKIP_TAGS.has(s.tag) || s.tag === 'dome' || s.x1 - s.x0 < 1.2 || s.z1 - s.z0 < 1.2) continue;
       const rise = s.y1 - p.pos.y;
       if (rise < d.anchorMinRise || rise > d.anchorMaxRise) continue;
       const tx = clamp(p.pos.x, s.x0 + 0.5, s.x1 - 0.5), tz = clamp(p.pos.z, s.z0 + 0.5, s.z1 - 0.5);
@@ -121,9 +122,15 @@ class TailSkill extends Skill {
       if (dist < d.anchorMinDist || dist > d.range) continue;
       if ((dx * f.x + dz * f.z) / dist < minDot) continue;
       const sc = dist - ((dx * f.x + dz * f.z) / dist) * 4 + Math.abs(rise - 6) * 0.2;
-      if (sc < bs) { bs = sc; best = V(tx, s.y1 + 0.05, tz); }
+      lista.push({ sc, s, ideal: V(tx, s.y1, tz) });
     }
-    return best;
+    lista.sort((a, b) => a.sc - b.sc);
+    const desde = V(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z);
+    for (const c of lista.slice(0, 4)) {
+      const q = puntoAgarre(this.g.scene, desde, c.s, c.ideal, { minY: p.pos.y + d.anchorMinRise - 0.8 });
+      if (q) return q;
+    }
+    return null;
   }
   // la cola sale de la GRUPA: del segundo hueso de la cola, que está en la superficie del cuerpo
   // (tail_1 queda dentro de la cadera); en el modelo de reserva, de detrás del cuerpo
@@ -146,7 +153,7 @@ class TailSkill extends Skill {
   }
   hookPoint() {
     const p = this.p, d = this.def;
-    if (this.mode === 'swing') return this.anchor;
+    if (this.mode === 'swing') return seguir(this.anchor);
     if (this.target) return V(this.target.pos.x, this.target.pos.y + (this.target.heavy ? this.target.S.height * 0.45 : 0.6), this.target.pos.z);
     const f = this.fwd;
     return V(p.pos.x + f.x * d.range * 0.7, p.pos.y + p.H * 0.5, p.pos.z + f.z * d.range * 0.7);
@@ -1186,7 +1193,7 @@ class TongueSkill extends Skill {
       // PLATAFORMA delante: la lengua se pega a ella y sube a Kairo hasta arriba. Si no, BALANCEO en un punto alto
       this.led = findLedge(this.g.world, p, Math.max(d.range, 16), 18);
       const a = this.led ? null : findSwingAnchor(this, d.swingRange || 22, d.swingConeDeg || 65);
-      if (this.led) { this.anchor = this.led.to.clone(); this.mode = 'climb'; this.cdFactor = 0.5; }
+      if (this.led) { this.anchor = agarreBorde(this.g.scene, V(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z), this.led); this.mode = 'climb'; this.cdFactor = 0.5; }
       else if (a) { this.anchor = a; this.mode = 'swing'; this.cdFactor = d.swingCdFactor || 0.35; this.swingColor = 0xff7aa0; }
       else {
         const s = this.findSurface();
@@ -1240,6 +1247,9 @@ class TongueSkill extends Skill {
       const s = near.find((q) => !SKIP_TAGS.has(q.tag) && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && ym > q.y0 && ym < q.y1);
       if (s && prev) {
         if (r < d.surfaceMinDist) return null;
+        // la lengua se pega a la pared REAL, no a la caja de colisión; si ahí no hay nada visible, no hay agarre
+        this.contacto = puntoAgarre(this.g.scene, V(p.pos.x, ym, p.pos.z), s, V(x, Math.min(ym, s.y1 - 0.1), z));
+        if (!this.contacto) return null;
         const rise = s.y1 - p.pos.y;
         if (rise > 0.9 && rise < 7 && s.x1 - s.x0 > 1 && s.z1 - s.z0 > 1) { // sube encima
           return V(clamp(x, s.x0 + 0.5, s.x1 - 0.5), s.y1 + 0.05, clamp(z, s.z0 + 0.5, s.z1 - 0.5));
@@ -1253,7 +1263,7 @@ class TongueSkill extends Skill {
   tip() {
     const p = this.p, d = this.def, f = this.fwd;
     if (this.mode === 'pull') return V(this.target.pos.x, this.target.pos.y + 0.6, this.target.pos.z);
-    if (this.mode === 'propel') return this.target ? V(this.target.pos.x, this.target.pos.y + this.target.S.height * 0.45, this.target.pos.z) : V(this.dest.x, this.dest.y + 0.4, this.dest.z);
+    if (this.mode === 'propel') return this.target ? V(this.target.pos.x, this.target.pos.y + this.target.S.height * 0.45, this.target.pos.z) : seguir(this.contacto);
     return V(p.pos.x + f.x * d.range * 0.6, p.pos.y + p.H * 0.45, p.pos.z + f.z * d.range * 0.6);
   }
   // BOCA DEL DRAGÓN: el hueso de la cabeza apunta hacia arriba (head_end es la coronilla), así que la boca

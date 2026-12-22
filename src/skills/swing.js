@@ -3,6 +3,7 @@ import { Skill, DEG, ease, lerp, clamp, V, makeElastic, boneWorld } from './base
 import { terrainH } from '../terrain.js';
 import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
+import { puntoAgarre } from '../agarre.js';
 
 /* ======================================================================
    BALANCEO AL ESTILO ARAÑA (cola de Jaglion y lengua de Kairo)
@@ -17,7 +18,7 @@ import { Audio3D as audio } from '../audio.js';
    · Si choca con una pared o llega al suelo, se suelta de inmediato (nunca atraviesa el escenario).
    ====================================================================== */
 const G = 24;                       // gravedad del héroe (player.js)
-const SKIP = new Set(['rail', 'fence', 'obstacle', 'log']);
+const SKIP = new Set(['rail', 'fence', 'obstacle', 'log', 'dome', 'abyss_wall']); // 'dome' es un campo de energía: no hay donde agarrarse
 const _d = new THREE.Vector3(), _n = new THREE.Vector3();
 
 // Punto de anclaje alto por delante (o en la dirección en la que vuela el héroe): borde superior de un sólido
@@ -28,7 +29,7 @@ export function findSwingAnchor(skill, range = 20, coneDeg = 60) {
   if (!p.grounded && hs > 4) { fx = p.vx / hs; fz = p.vz / hs; } // en el aire: hacia donde va
   const minDot = Math.cos(coneDeg * DEG);
   const near = w.solidsNear(p.pos.x - range, p.pos.x + range, p.pos.z - range, p.pos.z + range, []);
-  let best = null, bs = Infinity;
+  const lista = [];
   for (const s of near) {
     if (SKIP.has(s.tag) || s.dyn) continue;
     const top = s.y1 + (s.tag === 'tree' ? 1.5 : 0); // en los árboles se agarra a la copa
@@ -41,9 +42,16 @@ export function findSwingAnchor(skill, range = 20, coneDeg = 60) {
     const dot = (dx * fx + dz * fz) / dist;
     if (dot < minDot) continue;
     const sc = dist * 0.35 - dot * 7 - Math.min(rise, 12) * 0.45;
-    if (sc < bs) { bs = sc; best = V(ax, top, az); }
+    lista.push({ sc, s, ideal: V(ax, top, az) });
   }
-  return best;
+  // la caja solo elige el objeto: el punto exacto se busca en su superficie visible; si no la hay, se prueba con el siguiente
+  lista.sort((a, b) => a.sc - b.sc);
+  const pecho = V(p.pos.x, p.pos.y + p.H * 0.75, p.pos.z), minY = p.pos.y + (p.grounded ? 2.5 : 1.4);
+  for (const c of lista.slice(0, 4)) {
+    const q = puntoAgarre(skill.g.scene, pecho, c.s, c.ideal, { minY });
+    if (q && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > 2.5) return q;
+  }
+  return null;
 }
 
 // Péndulo con cuerda elástica entre el héroe y el anclaje
