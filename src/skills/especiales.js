@@ -1,5 +1,6 @@
 // VARIANTES DE DOBLE CLIC de las habilidades especiales. No sustituyen nada: el clic simple sigue lanzando la
 // habilidad original y estas clases la EXTIENDEN. Se registran desde hero.js (especiales(SKILLS, ...)).
+import { corrientesNilo, prisionAgua } from './aguagfx.js';
 import * as THREE from 'three';
 import { OjoDesierto } from './ojodesierto.js';
 import { mkSplashFront } from '../eventos.js';
@@ -53,29 +54,6 @@ export function retener(combat, t, secs, { lift = 0.9, giro = 0, onUpdate, onRel
   return h; // poner h.life = 0 lo suelta antes
 }
 
-/* ---------- BURBUJA de agua: borde brillante, cáusticas que se mueven y grietas luminosas al romperse ---------- */
-const BUBBLE_GEO = new THREE.SphereGeometry(1, 28, 20);
-function burbuja() {
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
-    uniforms: { uT: { value: 0 }, uA: { value: 1 }, uCrack: { value: 0 } },
-    vertexShader: `uniform float uT; varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      void main(){ vec3 p = position * (1.0 + 0.035*sin(uT*5.0 + position.y*6.0) + 0.025*sin(uT*7.0 + position.x*8.0));
-        vec4 mv = modelViewMatrix * vec4(p,1.0); vN = normalize(normalMatrix*normal); vV = -mv.xyz; vP = position; gl_Position = projectionMatrix*mv; }`,
-    fragmentShader: `uniform float uT; uniform float uA; uniform float uCrack; varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
-        float c = pow(abs(sin(vP.x*7.0 + uT*2.0 + sin(vP.y*5.0)) * sin(vP.z*6.0 - uT*1.7 + sin(vP.x*4.0))), 6.0);
-        vec3 col = mix(vec3(0.15,0.55,0.95), vec3(0.85,0.97,1.0), f + c*0.6);
-        float spec = pow(max(dot(normalize(vN), normalize(vec3(-0.4,0.7,0.6))),0.0), 40.0);
-        float g = abs(sin(vP.x*9.0 + sin(vP.y*13.0)*1.4) + sin(vP.z*11.0 + sin(vP.x*7.0)*1.6));
-        float crack = uCrack * (1.0 - smoothstep(0.0, 0.16, g));
-        gl_FragColor = vec4(col + spec + crack*vec3(1.2,1.4,1.6), clamp(0.05 + f*0.65 + c*0.18 + spec + crack, 0.0, 1.0) * uA); }`,
-  });
-  const m = new THREE.Mesh(BUBBLE_GEO, mat);
-  m.renderOrder = 7;
-  return m;
-}
-
 /* ---------- salpicadura con el MODELO ORIGINAL (AGUA_SALPICADURA): brota, se abre y se hunde; null si no está cargado ---------- */
 export function salpicadura(skill, x, y, z, { h = 2.2, w = 1.8, dur = 0.9, delay = 0 } = {}) {
   const g = mkSplashFront(w, h, 1);
@@ -103,52 +81,54 @@ function blinkOnda(BlinkSkill) {
       const stages = super.build();
       stages.pop(); // la recuperación va después de la onda
       return [...stages,
-        { name: 'cargar', dur: d.chargeT, enter: () => { pose.hidden = false; pose.sc = 1; audio.whoosh(); }, tick: (dt, k) => {
-          // recoge el agua a su alrededor: se agacha y las gotas convergen en espiral
-          pose.sy = 1 - 0.14 * ease(k); pose.rx = 0.18 * ease(k);
-          const c = this.p.pos;
-          for (let i = 0; i < 4; i++) { const a = this.t * 12 + i * TAU / 4, r = 2.2 * (1 - k) + 0.4; this.g.fx.spray(c.x + Math.cos(a) * r, c.y + 0.2 + k * 1.1, c.z + Math.sin(a) * r, -Math.cos(a) * r * 2, 0.6, -Math.sin(a) * r * 2, 0.9); }
+        { name: 'cargar', dur: d.chargeT, enter: this.enterCargar, tick: (dt, k) => {
+          // concentra el agua: baja su centro con suavidad mientras los brazos la recogen en círculo
+          pose.sy = 1 - 0.05 * ease(k); pose.rx = 0.07 * ease(k);
         } },
         { name: 'onda', dur: d.waveT, enter: this.enterOnda, tick: this.tickOnda },
-        { name: 'recuperacion', dur: d.recover, tick: (dt, k) => { pose.sy = lerp(1.08, 1, k); pose.rx = 0; } },
+        { name: 'recuperacion', dur: d.recover, tick: (dt, k) => { pose.sy = lerp(1.03, 1, k); pose.rx = 0; } },
       ];
+    }
+    enterCargar() {
+      const d = this.def, c = this.p.pos.clone(), pose = this.pose;
+      pose.hidden = false; pose.sc = 1; audio.whoosh();
+      // la corriente sale de Nilo hacia cada enemigo y llega JUSTO cuando la onda lo alcanza (momento de la captura)
+      const blancos = this.combat.inCircle(c.x, c.z, d.waveR).filter((t) => !t.prop && !t.dead).map((t) => {
+        const falta = clamp((Math.hypot(t.pos.x - c.x, t.pos.z - c.z) - t.radius - 0.6) / (d.waveR - 0.6), 0, 1);
+        return { t, llega: d.chargeT + (1 - Math.sqrt(1 - falta)) * d.waveT };
+      });
+      corrientesNilo(this, c, blancos, d.chargeT + d.waveT + 0.35);
+      // brazos: recogen el agua delante del pecho y la empujan hacia donde la dirige
+      let t = 0;
+      this.setBones((B, dt, tt, fx) => {
+        t += dt;
+        const junta = ease(clamp(t / d.chargeT, 0, 1)), dirige = ease(clamp((t - d.chargeT) / 0.28, 0, 1)), suelta = 1 - ease(clamp((t - d.chargeT - d.waveT) / d.recover, 0, 1));
+        const ondea = Math.sin(t * 7) * 0.12 * dirige;
+        for (const [S, k] of [['L', 1], ['R', -1]]) {
+          fx.rot(B[`upper_arm_${S}`], 1, 0, 0, (-0.55 * junta - 0.75 * dirige + ondea * k) * suelta);
+          fx.rot(B[`upper_arm_${S}`], 0, 0, 1, k * (0.75 * junta - 0.45 * dirige) * suelta);
+          fx.rot(B[`forearm_${S}`], 1, 0, 0, (-1.25 * junta + 0.95 * dirige) * suelta);
+        }
+        fx.rot(B.chest || B.spine, 1, 0, 0, (-0.12 * junta + 0.22 * dirige) * suelta);
+        fx.rot(B.head, 1, 0, 0, -0.1 * dirige * suelta);
+      });
     }
     enterOnda() {
       const d = this.def, c = this.p.pos.clone();
       this.origin = c; this.done = new Set();
       this.shake(0.28);
       audio.splash(); audio.noiseBurst(0.5, 500, 0.6, 'lowpass');
-      // muro de agua circular con espuma en la cresta
-      const mat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        uniforms: { uT: { value: 0 }, uA: { value: 1 } },
-        vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: `uniform float uT; uniform float uA; varying vec2 vU;
-          void main(){ float wob = sin(vU.x*75.0 + uT*9.0)*0.07 + sin(vU.x*31.0 - uT*6.0)*0.09;
-            float top = 0.82 + wob; if (vU.y > top) discard;
-            float foam = smoothstep(top-0.22, top, vU.y);
-            vec3 col = mix(vec3(0.1,0.45,0.85), vec3(0.95,0.99,1.0), foam);
-            gl_FragColor = vec4(col, (0.16 + 0.6*foam) * uA); }`,
-      });
-      const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.12, 1, 64, 1, true), mat);
-      wall.position.set(c.x, c.y + 0.7, c.z); wall.renderOrder = 6;
-      wall.userData.temp = true;
-      this.vfx.add(wall, d.waveT + 0.25, (it) => {
-        const u = clamp(it.t / d.waveT, 0, 1), r = 0.6 + (d.waveR - 0.6) * (1 - (1 - u) * (1 - u));
-        wall.scale.set(r, 1.2 * (1 - 0.6 * u), r); wall.position.y = c.y + wall.scale.y * 0.5;
-        mat.uniforms.uT.value = it.t; mat.uniforms.uA.value = 1 - ease(clamp((it.t - d.waveT * 0.6) / (d.waveT * 0.4 + 0.25), 0, 1));
-      });
       for (let i = 0; i < 2; i++) this.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: d.waveR * (1 - i * 0.25), dur: d.waveT + i * 0.2, color: i ? 0x49b8ff : 0xe8fbff });
       // corona de salpicaduras (modelo original) que brota al paso de la onda
       for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 7; i++) {
         const a = (i + ring * 0.5) / 7 * TAU, r = d.waveR * (ring ? 0.85 : 0.45), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
-        salpicadura(this, x, this.p.floorY(x, z, c.y + 1.5), z, { h: ring ? 1.5 : 2.2, w: 2, delay: d.waveT * (ring ? 0.55 : 0.2), dur: 0.75 });
+        salpicadura(this, x, this.p.floorY(x, z, c.y + 1.5), z, { h: ring ? 0.9 : 1.3, w: 1.5, delay: d.waveT * (ring ? 0.55 : 0.2), dur: 0.75 });
       }
     }
     tickOnda(dt, k) {
       const d = this.def, c = this.origin, r = 0.6 + (d.waveR - 0.6) * (1 - (1 - k) * (1 - k));
-      this.pose.sy = lerp(0.86, 1.1, ease(Math.min(1, k * 2.5))); this.pose.rx = 0;
-      for (let i = 0; i < 6; i++) { const a = rnd(0, TAU); this.g.fx.spray(c.x + Math.cos(a) * r, c.y + rnd(0.2, 1.4), c.z + Math.sin(a) * r, Math.cos(a) * 3, rnd(1, 4), Math.sin(a) * 3, 1); }
+      this.pose.sy = lerp(0.95, 1.03, ease(Math.min(1, k * 2.5))); this.pose.rx = 0.07 * (1 - ease(Math.min(1, k * 2.5)));
+      for (let i = 0; i < 2; i++) { const a = rnd(0, TAU); this.g.fx.spray(c.x + Math.cos(a) * r, c.y + rnd(0.2, 1.4), c.z + Math.sin(a) * r, Math.cos(a) * 3, rnd(1, 4), Math.sin(a) * 3, 1); }
       for (const t of this.combat.inCircle(c.x, c.z, r)) {
         if (this.done.has(t)) continue; // una sola vez por enemigo
         this.done.add(t);
@@ -161,39 +141,31 @@ function blinkOnda(BlinkSkill) {
       if (t.prop || t.dead) return;
       this.combat.push(t, dx, dz, 4);
       const secs = d.hold[kind], alto = t.heavy ? t.S.height : t.barH || 1.6, R = alto * (t.heavy ? 0.6 : 0.56);
-      const b = burbuja(), fx = this.g.fx, vfx = this.vfx;
-      b.scale.setScalar(0.01);
-      this.g.scene.add(b);
-      const rings = [0, 1, 2].map((i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 6, 40), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xffffff : 0x6ad0ff, transparent: true, opacity: 0.8, depthWrite: false })); m.rotation.x = Math.PI / 2; this.g.scene.add(m); return m; });
-      const limpiar = () => { this.g.scene.remove(b); b.material.dispose(); for (const m of rings) { this.g.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } };
+      const fx = this.g.fx, vfx = this.vfx;
+      const prision = prisionAgua(this, R, alto, kind !== 'soldado');
       let destello = false;
-      const core = this.g.cores ? this.g.cores.bubbleCore(() => b.position, R) : null; // núcleo acuático dentro de la burbuja (solo dibujo)
       const ok = retener(this.combat, t, secs, {
         lift: t.heavy ? 0.45 : 1.0, giro: t.heavy ? 0 : 0.7,
         onUpdate: (dt, age, total) => {
           // DAÑO PROGRESIVO mientras dura la burbuja: soldado 100 %, jefe de soldados 50 %, jefe de zona 10 % de su vida máxima, repartido en todo el atrapamiento
           if (t.hpMax > 0) this.combat.drain(t, PCT_ATRAPADO[kind] * t.hpMax * 1.001 * dt / total);
           const grow = ease(clamp((age - 0.15) / 0.45, 0, 1)), crack = ease(clamp((age - (total - 0.7)) / 0.6, 0, 1));
-          const gy = t.pos.y + (t.liftY || 0), cy = gy + alto * 0.5;
           const vib = crack * 0.07;
-          b.position.set(t.pos.x + rnd(-vib, vib), t.pos.y + lerp(0.1, (t.liftY || 0) + alto * 0.5, grow), t.pos.z + rnd(-vib, vib));
-          b.scale.setScalar(R * (0.15 + 0.85 * grow));
-          b.material.uniforms.uT.value = age; b.material.uniforms.uCrack.value = crack;
-          rings.forEach((m, i) => { const u = (age * 0.9 + i / 3) % 1; m.position.set(t.pos.x, t.pos.y + 0.1 + u * alto * 1.1, t.pos.z); m.scale.setScalar(R * (1.15 - 0.6 * u)); m.material.opacity = 0.8 * (1 - u) * (1 - ease(clamp((age - 0.9) / 0.4, 0, 1))); });
-          if (!destello && grow >= 1) { destello = true; vfx.orb(V(t.pos.x, cy, t.pos.z), { r: R * 0.9, color: 0xeafaff, life: 0.18 }); audio.sfx('chime'); }
+          prision.actualiza(dt, { x: t.pos.x + rnd(-vib, vib), y: t.pos.y, z: t.pos.z + rnd(-vib, vib), cy: t.pos.y + lerp(0.1, (t.liftY || 0) + alto * 0.5, grow), edad: age, total });
+          if (!destello && grow >= 1) { destello = true; audio.sfx('chime'); }
           if (Math.random() < 0.25) fx.spray(t.pos.x + rnd(-R, R) * 0.7, t.pos.y + 0.15, t.pos.z + rnd(-R, R) * 0.7, 0, rnd(0.5, 2), 0, 0.6);
         },
         onRelease: () => {
-          if (this.g.cores) this.g.cores.bubbleRelease(core, b.position.clone(), R);
+          if (this.g.cores) this.g.cores.bubbleRelease(null, V(t.pos.x, t.pos.y + (t.liftY || 0) + alto * 0.5, t.pos.z), R);
           fx.splash(t.pos.x, t.pos.y + alto * 0.5, t.pos.z, 24, 1.3);
           vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: R * 2.6, dur: 0.45, color: 0xbfeaff });
           salpicadura(this, t.pos.x, t.pos.y, t.pos.z, { h: alto * 1.1, w: R * 1.8, dur: 0.7 });
           audio.splash();
           if (!t.dead) this.combat.slow(t, 0.5, 1.2); // recupera el control poco a poco
-          limpiar();
+          prision.quitar();
         },
       });
-      if (!ok) { if (core) core.kill(0.1); limpiar(); }
+      if (!ok) prision.quitar();
     }
   };
 }
