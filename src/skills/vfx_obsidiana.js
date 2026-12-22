@@ -13,6 +13,11 @@ export const out3 = (k) => 1 - Math.pow(1 - sat(k), 3);
 const Z = new THREE.Vector3(0, 0, 1);
 const R = (a, b) => a + Math.random() * (b - a);
 
+/* ---------- PALETAS ----------  o: cuerpo oscuro · m: cuerpo medio · a: aristas/hebras · f: filo · f2: filo lejano · b: brillo */
+export const OBSIDIANA = { o: [0.018, 0.004, 0.045], m: [0.16, 0.04, 0.38], a: [0.55, 0.22, 1.0], f: [1.0, 0.50, 0.08], f2: [0.95, 0.16, 0.02], b: [1.0, 0.92, 0.80] };
+const uPal = (p) => Object.fromEntries(['o', 'm', 'a', 'f', 'f2', 'b'].map((k) => ['c_' + k, { value: new THREE.Vector3(...p[k]) }]));
+const PAL = `uniform vec3 c_o, c_m, c_a, c_f, c_f2, c_b;`;
+
 /* ---------- TEXTURAS ---------- */
 let TEX = null, escuchando = false;
 const VQ = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -139,9 +144,10 @@ function material(ruido) {
 }
 /* Grupo de hojas instanciadas. `paso(q, t, dt)` dirige cada pieza: q.pos, q.dir (eje de la hoja),
    q.giro (vuelta sobre su eje), q.largo (m), q.dis (0 entera · 1 deshecha), q.calor. */
-export function hojas(sk, n, life, iniciar, paso, { astillas = false } = {}) {
+export function hojas(sk, n, life, iniciar, paso, { astillas = false, mat = null, geos = null } = {}) {
   geometrias();
-  const { ruido } = texturas(sk.g.renderer), mat = material(ruido), src = astillas ? ASTILLAS : HOJAS;
+  const { ruido } = texturas(sk.g.renderer), src = geos || (astillas ? ASTILLAS : HOJAS);
+  mat = mat || material(ruido);
   const g = new THREE.Group(), mallas = [];
   for (let v = 0; v < 3; v++) {
     const cap = Math.ceil(n / 3), geo = new THREE.BufferGeometry();
@@ -166,7 +172,7 @@ export function hojas(sk, n, life, iniciar, paso, { astillas = false } = {}) {
   });
 }
 // esquirlas de la misma obsidiana que saltan y caen
-export function astillas(sk, at, dir, n, { v = 6, abre = 0.8, largo = 0.2, life = 0.7, sube = 1.1 } = {}) {
+export function astillas(sk, at, dir, n, { v = 6, abre = 0.8, largo = 0.2, life = 0.7, sube = 1.1, mat = null, geos = null } = {}) {
   const suelo = terrainH(at.x, at.z);
   hojas(sk, MOVIL ? Math.ceil(n * 0.6) : n, life, (q) => {
     q.pos.copy(at);
@@ -177,7 +183,7 @@ export function astillas(sk, at, dir, n, { v = 6, abre = 0.8, largo = 0.2, life 
     if (q.pos.y < suelo + 0.05) { q.pos.y = suelo + 0.05; q.vel.multiplyScalar(0.3); q.vel.y = Math.abs(q.vel.y); q.w *= 0.4; }
     q.dir.applyAxisAngle(q.eje, q.w * dt);
     q.largo = q.l; q.dis = sat((t - life * 0.55) / (life * 0.45)); q.calor = 0.5 * (1 - sat(t / life));
-  }, { astillas: true });
+  }, { astillas: true, mat, geos });
 }
 
 /* ---------- PARTÍCULAS: humo/polvo animado y chispas alargadas ---------- */
@@ -215,18 +221,27 @@ export function particulas(sk, life) {
     return { N, A, geo, mat, P: Array.from({ length: N }, () => ({ t: 1, life: 0, p: new THREE.Vector3(), v: new THREE.Vector3() })), i: 0 };
   };
   const S = banco(MOVIL ? 90 : 170, false), C = banco(MOVIL ? 160 : 320, true);
+  const F = banco(MOVIL ? 70 : 140, false);
+  F.mat.blending = THREE.AdditiveBlending;
+  let edad = 0;
   const nuevo = (B, pos, vel) => { const q = B.P[B.i]; B.i = (B.i + 1) % B.N; q.t = 0; q.p.copy(pos); q.v.copy(vel); return q; };
   const api = {
+    vivo: () => !!g.parent && edad < life - 1.6,
     humo(pos, vel, { tam = 0.8, crece = 1.4, life: l = 0.6, color = 0x6a5a86, alfa = 0.8, sube = 0.4, freno = 3 } = {}) {
       const q = nuevo(S, pos, vel); Object.assign(q, { life: l, tam, crece, alfa, sube, freno, rot: R(0, 6.3), w: R(-1.2, 1.2), c: new THREE.Color(color) });
+    },
+    // lengua de fuego (o de energía): bocanada luminosa que sube y se deshace
+    fuego(pos, vel, { tam = 0.6, crece = 0.9, life: l = 0.4, color = 0xff6a14, alfa = 0.9, sube = 1.6, freno = 2.5 } = {}) {
+      const q = nuevo(F, pos, vel); Object.assign(q, { life: l, tam, crece, alfa, sube, freno, rot: R(0, 6.3), w: R(-2, 2), c: new THREE.Color(color) });
     },
     chispa(pos, vel, { tam = 0.07, life: l = 0.35, color = 0xffa050, grav = 9, freno = 2, k = 1.6 } = {}) {
       const q = nuevo(C, pos, vel); Object.assign(q, { life: l, tam, grav, freno, c: new THREE.Color(color).multiplyScalar(k) });
     },
   };
   sk.vfx.add(g, life, (it, dt) => {
-    for (const B of [S, C]) {
-      const humoso = B === S;
+    edad = it.t;
+    for (const B of [S, C, F]) {
+      const humoso = B !== C;
       for (let i = 0; i < B.N; i++) {
         const q = B.P[i];
         q.t += dt;
@@ -239,7 +254,7 @@ export function particulas(sk, life) {
       }
       for (const a of Object.values(B.A)) a.needsUpdate = true;
     }
-    if (it.t >= life - 0.001) for (const B of [S, C]) { B.geo.dispose(); B.mat.dispose(); }
+    if (it.t >= life - 0.001) for (const B of [S, C, F]) { B.geo.dispose(); B.mat.dispose(); }
   });
   return api;
 }
@@ -249,6 +264,7 @@ export function particulas(sk, life) {
 const CUBRE = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 const EV = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const EH = `
+${PAL}
 uniform sampler2D uRuido; uniform float uT, uFade, uPow; varying vec2 vUv;
 void main(){
   float e = vUv.x, y = vUv.y;
@@ -257,10 +273,11 @@ void main(){
   float a = smoothstep(e*0.7 - 0.04, e*0.7 + 0.3, w + (1.0 - e)*0.3)
           * smoothstep(0.02, 0.45, y + (n - 0.5)*0.4) * (1.0 - smoothstep(0.7, 1.0, y + (w - 0.5)*0.8))
           * pow(1.0 - e, 1.8) * uFade;
-  vec3 c = mix(vec3(0.025, 0.006, 0.06), vec3(0.30, 0.09, 0.62), smoothstep(0.4, 0.75, w));
+  vec3 c = mix(c_o, c_m, smoothstep(0.4, 0.75, w));
   gl_FragColor = vec4(c, a*0.95);
 }`;
 const EF = `
+${PAL}
 uniform sampler2D uRuido; uniform float uT, uFade, uPow; varying vec2 vUv;
 void main(){
   float e = vUv.x, y = vUv.y;
@@ -270,19 +287,19 @@ void main(){
   float hebras = (pow(h1, 6.0)*1.5 + pow(h2, 8.0)) * smoothstep(0.1, 0.55, y) * (1.0 - smoothstep(0.93, 1.0, y));
   float filo = exp(-pow((y - 0.88 + warp*0.3)*20.0, 2.0)) * smoothstep(0.3, 0.65, texture2D(uRuido, vec2(e*2.6 - uT*3.1, 0.2)).r);
   float vida = pow(1.0 - e, 2.2) * uFade;
-  vec3 c = mix(vec3(0.45, 0.16, 1.0), vec3(1.0, 0.42, 0.07), smoothstep(0.62, 0.92, y));
-  vec3 luz = c*(hebras*1.7 + filo*1.3) + vec3(1.0, 0.85, 0.7)*filo*(1.0 - smoothstep(0.0, 0.25, e))*0.9;
+  vec3 c = mix(c_a, c_f, smoothstep(0.62, 0.92, y));
+  vec3 luz = c*(hebras*1.7 + filo*1.3) + c_b*filo*(1.0 - smoothstep(0.0, 0.25, e))*0.9;
   gl_FragColor = vec4(luz*vida*uPow, clamp(max(hebras, filo)*vida*0.8, 0.0, 1.0));
 }`;
 // `ab(t, a, b)` rellena los dos bordes en el instante t; devuelve false cuando ya no emite.
 // Con `centro(c)` los bordes se interpolan girando alrededor de él: arcos redondos, no tramos rectos.
-export function estela(sk, dur, ab, { vida = 0.2, poder = 1, humo = true, centro = null } = {}) {
+export function estela(sk, dur, ab, { vida = 0.2, poder = 1, humo = true, centro = null, pal = OBSIDIANA } = {}) {
   const { ruido } = texturas(sk.g.renderer);
   const MAX = 96, SUB = 7;
   const geo = new THREE.BufferGeometry(), pos = new Float32Array(MAX * 2 * 3), uv = new Float32Array(MAX * 2 * 2), idx = [];
   for (let i = 0; i < MAX - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.setDrawRange(0, 0);
-  const uniforms = { uRuido: { value: ruido }, uT: { value: R(0, 3) }, uFade: { value: 1 }, uPow: { value: poder } };
+  const uniforms = { uRuido: { value: ruido }, uT: { value: R(0, 3) }, uFade: { value: 1 }, uPow: { value: poder }, ...uPal(pal) };
   const g = new THREE.Group(), mats = [];
   const capa = (frag, mezcla, order) => { const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: EV, fragmentShader: frag, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...mezcla }); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.userData.own = true; g.add(m); mats.push(mat); };
   if (humo) capa(EH, { blending: THREE.NormalBlending }, 6);
@@ -317,6 +334,7 @@ export function estela(sk, dur, ab, { vida = 0.2, poder = 1, humo = true, centro
 
 /* ---------- TAJO EN MEDIA LUNA: arco diseñado, grueso en el centro y afilado en las puntas ---------- */
 const TC = `
+${PAL}
 uniform sampler2D uRuido; uniform float uT, uFade; varying vec2 vUv;
 void main(){
   float e = vUv.x, y = vUv.y;            // e: 0 cabeza, 1 cola · y: 0 borde interior, 1 filo
@@ -327,11 +345,12 @@ void main(){
   float resto = smoothstep(e*e*0.9 - 0.15, e*e*0.9 + 0.12, m.a);
   float a = hilo * resto * (1.0 - smoothstep(0.9, 1.0, y)) * uFade;
   float arista = smoothstep(0.09, 0.0, m.b);
-  vec3 c = mix(vec3(0.018, 0.004, 0.045), vec3(0.16, 0.04, 0.38), smoothstep(0.35, 0.8, n.r + y*0.25));
-  c += vec3(0.55, 0.22, 1.0)*arista*(1.0 - e)*0.8;
+  vec3 c = mix(c_o, c_m, smoothstep(0.35, 0.8, n.r + y*0.25));
+  c += c_a*arista*(1.0 - e)*0.8;
   gl_FragColor = vec4(c, a*0.96);
 }`;
 const TL = `
+${PAL}
 uniform sampler2D uRuido; uniform float uT, uFade; varying vec2 vUv;
 void main(){
   float e = vUv.x, y = vUv.y;
@@ -343,22 +362,22 @@ void main(){
   float filo = exp(-pow((y - 0.86 + warp*0.14)*13.0, 2.0)) * smoothstep(e*0.55, e*0.55 + 0.2, roto + 0.12);
   float blanco = exp(-pow((y - 0.86 + warp*0.14)*34.0, 2.0)) * (1.0 - smoothstep(0.05, 0.6, e));
   float cola = 1.0 - smoothstep(0.55, 1.0, e);
-  vec3 c = vec3(0.50, 0.16, 1.0)*hebras*1.6 + mix(vec3(1.0, 0.50, 0.08), vec3(0.95, 0.16, 0.02), e)*filo*1.7 + vec3(1.0, 0.92, 0.80)*blanco*1.3;
+  vec3 c = c_a*hebras*1.6 + mix(c_f, c_f2, e)*filo*1.7 + c_b*blanco*1.3;
   float luz = cola*uFade;
   gl_FragColor = vec4(c*luz, clamp((filo + blanco + hebras*0.6)*luz, 0.0, 0.95));
 }`;
 /* `forma(s, punto, ancho)`: punto central del arco (s 0..1) y vector a lo ancho (hacia el filo).
    La cabeza recorre el arco en `barrido` segundos y la cola la alcanza deshaciéndose. */
-export function tajoArco(sk, forma, { barrido = 0.14, resto = 0.2, grosor = 0.8, retraso = 0, alAvanzar = null } = {}) {
+export function tajoArco(sk, forma, { barrido = 0.14, resto = 0.2, grosor = 0.8, retraso = 0, alAvanzar = null, pal = OBSIDIANA, cuerpo = true, orden = 6 } = {}) {
   const { ruido } = texturas(sk.g.renderer);
   const N = 64, geo = new THREE.BufferGeometry(), pos = new Float32Array((N + 1) * 2 * 3), uv = new Float32Array((N + 1) * 2 * 2), idx = [];
   for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.setDrawRange(0, 0);
-  const uniforms = { uRuido: { value: ruido }, uT: { value: R(0, 3) }, uFade: { value: 1 } };
+  const uniforms = { uRuido: { value: ruido }, uT: { value: R(0, 3) }, uFade: { value: 1 }, ...uPal(pal) };
   const g = new THREE.Group();
   const capa = (frag, mezcla, order) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader: EV, fragmentShader: frag, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...mezcla })); m.frustumCulled = false; m.renderOrder = order; m.userData.own = true; g.add(m); };
-  capa(TC, { blending: THREE.NormalBlending }, 6);
-  capa(TL, CUBRE, 7);
+  if (cuerpo) capa(TC, { blending: THREE.NormalBlending }, orden);
+  capa(TL, CUBRE, orden + 1);
   const total = retraso + barrido + resto, t0 = uniforms.uT.value;
   const p = new THREE.Vector3(), w = new THREE.Vector3();
   sk.vfx.add(g, total, (it, dt) => {
@@ -423,6 +442,7 @@ const LV = `uniform float uTam, uRot; varying vec2 vUv;
 void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); float s = sin(uRot), c = cos(uRot);
   mv.xy += mat2(c, s, -s, c)*position.xy*uTam; mv.z += 0.6; gl_Position = projectionMatrix * mv; }`;
 const CORTE = `
+${PAL}
 uniform sampler2D uRuido; uniform float uK; varying vec2 vUv;
 void main(){
   vec2 p = vUv*2.0 - 1.0;
@@ -433,35 +453,37 @@ void main(){
   float nucleo = smoothstep(w, w*0.2, abs(y)), halo = exp(-pow(y/(w*3.5 + 0.001), 2.0))*0.55;
   float hebra = pow(texture2D(uRuido, vec2(p.x*0.5 - uK, y*3.0)).g, 5.0)*exp(-y*y*30.0)*(1.0 - p.x*p.x);
   float fin = 1.0 - smoothstep(0.4, 1.0, uK);
-  vec3 c = vec3(1.0, 0.92, 0.85)*nucleo*1.6 + mix(vec3(0.5, 0.18, 1.0), vec3(1.0, 0.4, 0.06), step(y, 0.0))*(halo + hebra*1.5);
+  vec3 c = c_b*nucleo*1.6 + mix(c_a, c_f, step(y, 0.0))*(halo + hebra*1.5);
   float m = cabeza*fin*smoothstep(1.0, 0.8, abs(p.x));
   gl_FragColor = vec4(c*m, clamp((nucleo + halo + hebra)*m, 0.0, 0.9));
 }`;
 const FOGO = `
+${PAL}
 uniform sampler2D uRuido; uniform float uK; varying vec2 vUv;
 void main(){
   vec2 p = vUv*2.0 - 1.0; float r = length(p), a = atan(p.y, p.x)/6.28318;
   float n = texture2D(uRuido, vec2(a*3.0, r*0.35 - uK*0.5)).g;
   float lenguas = pow(n, 4.0)*exp(-r*2.6)*2.2*smoothstep(uK*0.5, uK*0.5 + 0.2, r + 0.1);
   float c0 = exp(-r*r*22.0);
-  vec3 c = vec3(1.0, 0.9, 0.8)*c0*1.5 + mix(vec3(1.0, 0.45, 0.1), vec3(0.45, 0.16, 1.0), smoothstep(0.1, 0.55, r))*lenguas;
+  vec3 c = c_b*c0*1.5 + mix(c_f, c_a, smoothstep(0.1, 0.55, r))*lenguas;
   float m = (1.0 - uK)*(1.0 - uK)*smoothstep(1.0, 0.6, r);
   gl_FragColor = vec4(c*m, clamp((c0 + lenguas)*m*0.6, 0.0, 0.8));
 }`;
 let QUAD = null;
-function lamina(sk, at, tam, life, frag, rot, crece) {
+export function lamina(sk, at, tam, life, frag, rot, crece, pal = OBSIDIANA) {
   const { ruido } = texturas(sk.g.renderer);
   QUAD = QUAD || new THREE.PlaneGeometry(1, 1);
-  const uniforms = { uRuido: { value: ruido }, uK: { value: 0 }, uTam: { value: tam }, uRot: { value: rot } };
+  const uniforms = { uRuido: { value: ruido }, uK: { value: 0 }, uTam: { value: tam }, uRot: { value: rot }, ...uPal(pal) };
   const m = new THREE.Mesh(QUAD, new THREE.ShaderMaterial({ uniforms, vertexShader: LV, fragmentShader: frag, transparent: true, depthWrite: false, ...CUBRE }));
   m.position.copy(at); m.frustumCulled = false; m.renderOrder = 9; m.userData.own = true;
   sk.vfx.add(m, life, (it) => { const k = it.t / life; uniforms.uK.value = k; uniforms.uTam.value = tam * (1 + crece * out3(k)); });
 }
-export const corte = (sk, at, tam, rot, life = 0.26) => lamina(sk, at, tam, life, CORTE, rot, 0.25);
-export const fogonazo = (sk, at, tam, life = 0.2) => lamina(sk, at, tam, life, FOGO, R(0, 6.3), 0.7);
+export const corte = (sk, at, tam, rot, life = 0.26, pal) => lamina(sk, at, tam, life, CORTE, rot, 0.25, pal);
+export const fogonazo = (sk, at, tam, life = 0.2, pal) => lamina(sk, at, tam, life, FOGO, R(0, 6.3), 0.7, pal);
 
 /* ---------- GRIETAS ramificadas sobre el terreno, al rojo y enfriándose ---------- */
 const GF = `
+${PAL}
 uniform sampler2D uRuido; uniform float uK, uArc, uEsc; varying vec2 vUv;
 void main(){
   vec2 p = vUv*2.0 - 1.0; float r = length(p), a = atan(p.x, p.y);
@@ -473,12 +495,12 @@ void main(){
   float zona = frente*smoothstep(uArc + 0.35, uArc - 0.25, abs(a) + (w.a - 0.5)*0.6)*smoothstep(1.0, 0.75, r);
   float g = max(smoothstep(0.11*(1.0 - r*0.8), 0.0, c1), smoothstep(0.06, 0.0, c2)*smoothstep(0.7, 0.2, r)*0.7)*zona;
   float calor = 1.0 - smoothstep(0.5, 0.95, uK);
-  vec3 luz = mix(vec3(0.32, 0.08, 0.75), mix(vec3(0.9, 0.16, 0.01), vec3(1.0, 0.62, 0.18), g*g), calor)*g*(0.45 + calor*1.3);
+  vec3 luz = mix(c_m*2.0, mix(c_f2, c_f, g*g), calor)*g*(0.45 + calor*1.3);
   float fin = 1.0 - smoothstep(0.7, 1.0, uK);
   float sombra = max(g*0.9, zona*0.28*w.g*(1.0 - r));
   gl_FragColor = vec4(luz*fin, sombra*fin);
 }`;
-export function grietas(sk, x, z, facing, radio, arco, life = 0.9) {
+export function grietas(sk, x, z, facing, radio, arco, life = 0.9, pal = OBSIDIANA) {
   const { ruido } = texturas(sk.g.renderer);
   const geo = new THREE.PlaneGeometry(radio * 2, radio * 2, 16, 16); geo.rotateX(-Math.PI / 2);
   const c = Math.cos(facing), s = Math.sin(facing), p = geo.attributes.position, uv = geo.attributes.uv, y0 = terrainH(x, z);
@@ -487,8 +509,10 @@ export function grietas(sk, x, z, facing, radio, arco, life = 0.9) {
     p.setY(i, Math.max(-0.8, Math.min(0.8, terrainH(wx, wz) - y0)));
     uv.setXY(i, lx / (radio * 2) + 0.5, lz / (radio * 2) + 0.5); // v = 1 hacia delante
   }
-  const uniforms = { uRuido: { value: ruido }, uK: { value: 0 }, uArc: { value: arco }, uEsc: { value: Math.max(0.55, radio * 0.22) } };
+  const uniforms = { uRuido: { value: ruido }, uK: { value: 0 }, uArc: { value: arco }, uEsc: { value: Math.max(0.55, radio * 0.22) }, ...uPal(pal) };
   const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader: EV, fragmentShader: GF, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
   m.position.set(x, y0 + 0.07, z); m.rotation.y = facing; m.renderOrder = 4; m.userData.own = true;
   sk.vfx.add(m, life, (it) => { const k = it.t / life; uniforms.uK.value = out3(k * 1.9) * 0.6 + k * 0.4; if (it.t >= life - 0.001) geo.dispose(); });
 }
+
+export { material as materialObsidiana };

@@ -489,6 +489,9 @@ export class WeaponSystem {
     if (!W) return;
     const vfx = this.g.vfx, fx = this.g.fx, P = new THREE.Vector3(x, y, z);
     if (this.remate && this.t < this.remate.until) this.remate.onImpact(x, y, z); // 3.er golpe: remate y reacción del enemigo (skills/remates.js)
+    // héroes con efectos elementales propios (skills/vfx_elementos.js): sustituyen a los genéricos de abajo
+    const propio = !!(this.fxImpacto && this.fxImpacto(P, k));
+    if (!propio) {
     vfx.orb(P.clone(), { r: 0.2 * k, color: W.color, opacity: 0.6, life: 0.16, grow: 1.6 });
     vfx.orb(P.clone(), { r: 0.14 * k, color: 0xffffff, opacity: 0.7, life: 0.12, grow: 1.5 });
     vfx.ring(x, y, z, { r0: 0.1, r1: 1.3 * k, dur: 0.28, color: W.color2, opacity: 0.8 });
@@ -526,6 +529,7 @@ export class WeaponSystem {
       case 'disc':
         vfx.ring(x, y, z, { r0: 0.3, r1: 1.8 * k, dur: 0.3, color: 0xfff0a0, opacity: 0.8 });
         break;
+    }
     }
     const g = this.g;
     if (g.chase) g.chase.shake(0.12 + 0.1 * k);

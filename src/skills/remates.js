@@ -96,7 +96,7 @@ export function react(c, t, { height = 1.2, spin = 0, dur = 0.75, shake = 0 } = 
 /*  Los ocho remates. charge: durante la anticipación · burst: una vez en  */
 /*  el punto del golpe · hit: en cada enemigo alcanzado                    */
 /* ====================================================================== */
-const R = {
+export const R = {
   /* JAGLION — OBSIDIANA: una falla de cuchillas de obsidiana con vetas de lava revienta el suelo delante de la estocada */
   jago: {
     dur: 0.34, color: 0xff7a1a, color2: 0x4aa8ff, reach: 3.2, delay: 0.3,
