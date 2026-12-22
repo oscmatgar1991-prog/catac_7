@@ -2,6 +2,7 @@ import { paintedCar, propModel } from '../props.js';
 import { santuario } from '../santuario.js';
 import { cascada, fondoPoza } from '../cascada.js';
 import { decorCampfire, freeSpot, slope } from './mundos_decor.js';
+import { lechoRio } from './lecho_rio.js';
 import { modelBatch, modelHouse, modelBridge, placeModel, halfSize, pieceInfo } from './modelos3d.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, gauss, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
@@ -655,6 +656,9 @@ export function build(K, { scene }) {
     }
     MV.flush(scene);
   }
+
+  // lecho fluvial (solo se aprecia dentro del agua)
+  scene.add(lechoRio({ river: RIVER, waterY: WATER_Y, rng, mobile: K.mobile }));
 
   const desc = makeDescriptor(K, scene, {
     id: 'campfire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: 0, half: 112 }, windAmp: 1.2, hazard: 'fire', allowObstacles: true,
