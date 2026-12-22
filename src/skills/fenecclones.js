@@ -225,6 +225,7 @@ function goRescue(sk) {
   if (!m || !v) return true;
   if (!g.energy.require(CLONE_COST.rescue)) return true;
   if (g.isBlocked(v)) { ui.banner('find', '🔴', `${v.info.label} está atrapado: libéralo o elige a otro`); return true; }
+  if (sk.g.prem.needsHeal(v)) { ui.banner('find', '🔴', `${v.info.label} está herido: sánalo con la cápsula o elige a otro`); return true; }
   if (v.thirsty) { ui.banner('find', '🔴', `${v.info.label} necesita agua: dásela o elige a otro`); return true; }
   g.energy.spend(CLONE_COST.rescue); // se cobra al salir de verdad a rescatar
   finish(sk);

@@ -29,6 +29,7 @@ import { Pickups } from './pickups.js';
 import { Premios, prizeOf } from './premios.js';
 import { Equipo } from './equipo.js';
 import { Dron } from './dron.js';
+import { RescateChaleco } from './rescate_chaleco.js';
 import { Brazos } from './brazos.js';
 import { Boya } from './ropa.js';
 import { WeaponSystem } from './weapons/system.js';
@@ -150,6 +151,7 @@ export class Game {
     this.equipo = new Equipo(this); // aspecto físico de los premios sobre el héroe (equipo.js)
     this.brazos = new Brazos(this);  // brazos hidráulicos de rescate (premio de Roca · brazos.js)
     this.boya = new Boya(this);      // boya de rescate del salvavidas (ropa.js)
+    this.chaleco = new RescateChaleco(this); // Tsunami: entregar el chaleco a quien se ahoga (rescate_chaleco.js)
     this.dron = new Dron(this);     // dron de exploración (premio de Haboob · dron.js)
     this.pickups = new Pickups(this); // bebidas y botiquines repartidos por el mapa
     this.vehicles = new Vehicles(this); // coche Dakar (Dust Storm) y lancha (Tsunami): vehicles.js
@@ -257,6 +259,7 @@ export class Game {
       if (v.root.parent) v.root.parent.remove(v.root);
     }
     this.victims = [];
+    if (this.chaleco) this.chaleco.reset();
     if (this.hazards) {
       this.hazards.dispose();
       this.hazards = null;
@@ -795,6 +798,7 @@ export class Game {
     const slots = world.generateRescues({ people: level.people, animals: level.animals, minSep: level.minSep, minStart: level.minStart, tools, difficulty });
     world.scatterObstacles(level.obstacles, tools);
     this.spawnVictims(slots);
+    this.chaleco.setup(level);
     spawnOrcs(this); // campamentos de orcos en algunos tableros (orcs.js)
     this.guard = null; // se crea cuando el escenario del mundo ya está montado
     if (world.sc.noria) world.sc.noria.reset(this);
@@ -1078,6 +1082,7 @@ export class Game {
       ui.banner('find', '🔒 ¡Está atrapado!', `Usa ${need} para despejar el camino`);
       return;
     }
+    if (this.prem.needsHeal(v)) { this.prem.startHeal(v); return; } // Apocalia: primero hay que sanarlo
     if (v.thirsty) {
       this.guia.fallo('sed');
       ui.banner('find', '💧 ¡Tiene mucha sed!', 'Dale de beber con la 💧 Cantimplora');
@@ -1117,7 +1122,7 @@ export class Game {
   /* CLON RASTREADOR DE BADA: recoge con el MISMO sistema de rescate (burbuja), pero la víctima va con el clon y
      no ocupa la capacidad del héroe. Devuelve true si la ha recogido. */
   pickupBy(v, owner) {
-    if (!v || v.state !== 'waiting' || v.hidden || this.bubbles.has(v) || this.isBlocked(v) || v.thirsty || this.state !== 'playing') return false;
+    if (!v || v.state !== 'waiting' || v.hidden || this.bubbles.has(v) || this.isBlocked(v) || v.thirsty || this.prem.needsHeal(v) || this.state !== 'playing') return false;
     v.state = 'carried';
     v.setMode('carried');
     v.marker.visible = false;
@@ -1182,7 +1187,7 @@ export class Game {
     v.root.position.copy(from); v.root.scale.setScalar(s); // hasta que aterrice sigue dentro de la cápsula
     this.delivered++;
     if (v.info.animal) { this.stats.animals++; this.stats.eco += 10; } else { this.stats.people++; this.stats.eco += 5; }
-    const urgentBonus = v.urgent ? 50 : 0;
+    const urgentBonus = v.urgent || v.healed || v.vest ? 50 : 0;
     this.score += 100 + urgentBonus;
     this.refreshMissionHud();
     ui.setScore(this.score);
@@ -1203,7 +1208,7 @@ export class Game {
 
   /* ---------- objetivos de la misión: personas, huevo y final ---------- */
   hasEgg() { return !!(this.levelRt && this.levelRt.items.some((it) => it.kind === 'medal' && it.taken)); }
-  peopleAvailable() { return this.victims.filter((v) => !v.info.animal && (v.state === 'waiting' || v.state === 'carried')).length; }
+  peopleAvailable() { return this.victims.filter((v) => !v.info.animal && (v.state === 'waiting' || v.state === 'carried' || v.state === 'drowning')).length; }
   refreshMissionHud() {
     if (!this.kindTotal) return;
     ui.setRescued(this.stats.people, this.total);
@@ -1524,9 +1529,10 @@ export class Game {
   }
 
   // Golpe al héroe. `dmg` en unidades de golpe (1 = golpe normal). En el combate de jefe resta vida al héroe en el campo.
-  hitPlayer(dmg, fromPos) {
+  hitPlayer(dmg, fromPos, kind = '') {
     if (this.playerHitT > 0 || this.player.interior) return;
     if (this.player.shieldT > 0 || this.player.evadeT > 0) { this.shieldBlock(fromPos); if (this.boss && this.boss.onBlocked) this.boss.onBlocked(this.player.pos); return; } // el escudo anula el golpe (y el jefe rebota)
+    if (kind === 'caida' && this.state === 'playing' && this.prem.mitigate(dmg, { kind }) <= 0) return; // casco: lo que cae no hace daño
     if (this.team.on && this.boss) {
       if (this.team.graceT > 0 || this.bossIntroT > 0 || this.state !== 'playing') return;
       const phase = this.boss.phase || 1;
@@ -1562,11 +1568,11 @@ export class Game {
     if (this.state !== 'playing' || this.ended || n <= 0) return false;
     if (this.player.interior) return false; // en el faro o bajo la Esfinge tampoco
     if (this.player.noria) return false; // dentro de la cabina no le alcanzan los peligros del suelo
+    if (!dot && kind === 'caida' && !this.shielded && this.prem.mitigate(n, { kind }) <= 0) return false; // casco: lo que cae no hace daño
     if (this.dron && this.dron.active && !dot) this.dron.recall('El héroe ha recibido daño');
     if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
     if (!dot && this.playerHitT > 0) return false;
     if (this.prem.intercept(n, { dot, label, fire, lava })) return false; // premios: traje ignífugo, salvavidas
-    n = this.prem.mitigate(n, { dot, kind });                       // casco minero: reduce el daño de objetos que caen
     if (this.team.on && this.boss) {
       if (this.team.graceT > 0 || this.bossIntroT > 0) return false;
       const idx = this.team.active, who = this.hero.name;
@@ -2088,6 +2094,7 @@ export class Game {
     const missionT = this.t;
 
     const move = input.getMove();
+    this.lastMove = { x: move.x, y: move.y, jump: move.jumpPressed };
     const look = input.getLook(real);
     if (!IS_TOUCH && !input.locked && !introLocked && !this.vehicles.driving && !this.dron.controlling && Math.abs(move.x) > 0.1 && Math.abs(look.dx) < 0.001) look.dx += move.x * 1.0 * real;
     // DRON: mientras se pilota, los controles son suyos y el héroe espera quieto
@@ -2211,12 +2218,12 @@ export class Game {
         v.root.visible = true;
         v.marker.visible = true;
         if (!v.parentBody) {
-          const want = Math.max(v.baseY, world.waterY - v.height * 0.45);
+          const want = Math.max(v.baseY, world.waterY - v.height * (v.vest ? 0.62 : 0.45)); // con chaleco flota más hundido, a la altura del pecho
           v.root.position.y = damp(v.root.position.y, want, 4, envDt);
         }
         v.platformY = v.parentBody ? v.parentBody.y + v.baseY : v.baseY;
         const margin = world.hasWater ? (v.parentBody ? 9 : v.platformY - world.waterY) : 99;
-        v.urgent = margin < 0.9 || (this.hazards ? this.hazards.urgentAt(v.wpos) : false);
+        v.urgent = !v.healed && !v.vest && (margin < 0.9 || (this.hazards ? this.hazards.urgentAt(v.wpos) : false));
         // el candado solo aparece si hay obstáculos físicos que lo justifiquen; el que tiene sed lleva una gota
         v.marker.material.map = this.isBlocked(v) ? this.markerTex.blocked : v.thirsty ? this.markerTex.thirst : v.urgent ? this.markerTex.urgent : this.markerTex.warn;
         const d = Math.hypot(camera.position.x - v.wpos.x, camera.position.y - v.wpos.y, camera.position.z - v.wpos.z);
@@ -2243,6 +2250,7 @@ export class Game {
         }
       }
     }
+    this.chaleco.update(charDt);
     if (this.pingT > 0) this.pingT -= real;
     if (this.pingCd > 0) this.pingCd -= real;
 
@@ -2547,6 +2555,7 @@ export class Game {
     const { v, d } = this.nearestRescuable();
     if (v && d < 3.6) {
       if (this.isBlocked(v)) ui.prompt(`🔒 Atrapado · ${v.blockers[0].breakBy === 'wind' ? 'usa 🌀 para liberarlo' : 'golpea los escombros con el ⚔ arma para liberarlo'}`);
+      else if (this.prem.needsHeal(v)) ui.prompt('🚑 Herido · despliega la 💠 Cápsula');
       else if (v.thirsty) ui.prompt('💧 Tiene sed · usa la Cantimplora');
       else if (player.carrying.length >= player.capacity) ui.prompt('🎒 Vas al completo · ¡Llévalos al refugio!');
       else ui.prompt(`${KEY('F', '🐾')} Rescatar · ${v.info.label}`);
@@ -2747,7 +2756,7 @@ export class Game {
       vehicles: this.vehicles.list.filter((v) => v.ready && v !== this.vehicles.driving).map((v) => ({ wx: v.pos.x, wz: v.pos.z, icon: v.T.icon })),
     });
     const items = [];
-    const waiting = this.victims.filter((v) => v.state === 'waiting' && !v.hidden);
+    const waiting = this.victims.filter((v) => (v.state === 'waiting' || v.state === 'drowning') && !v.hidden);
     waiting.sort((x, y) => x.wpos.distanceToSquared(player.pos) - y.wpos.distanceToSquared(player.pos));
     const n = this.pingT > 0 ? waiting.length : 2;
     for (let i = 0; i < Math.min(n, waiting.length); i++) {

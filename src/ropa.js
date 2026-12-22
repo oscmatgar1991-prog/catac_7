@@ -44,7 +44,7 @@ export class Boya {
     const g = this.g, p = g.player;
     let best = null, bd = SALVA.range;
     for (const v of g.victims) {
-      if (v.state !== 'waiting' || v.hidden || g.isBlocked(v) || v.thirsty) continue;
+      if (v.state !== 'waiting' || v.hidden || g.isBlocked(v) || v.thirsty || g.prem.needsHeal(v)) continue;
       const d = Math.hypot(v.wpos.x - p.pos.x, v.wpos.z - p.pos.z);
       if (d < bd && Math.abs(v.wpos.y - p.pos.y) < 6) { bd = d; best = v; }
     }

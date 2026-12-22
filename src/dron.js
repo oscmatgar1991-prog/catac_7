@@ -377,7 +377,7 @@ export class Dron {
     let n = 0, hot = 0;
     const put = (x, y, z, size, color) => { const s = this.sprite(n++); s.position.set(x, y, z); s.scale.setScalar(size * 1.5 * (1 + 0.1 * Math.sin(this.t * 6 + n))); s.material.color.setHex(color); s.visible = true; };
     for (const v of g.victims) {
-      if (v.state !== 'waiting') continue;
+      if (v.state !== 'waiting' && v.state !== 'drowning') continue;
       const dx = v.wpos.x - dp.x, dz = v.wpos.z - dp.z, d = Math.hypot(dx, dz);
       if (d > 65) continue;
       put(v.wpos.x, v.wpos.y + 0.9, v.wpos.z, v.hidden ? 2.6 : 2.0, v.hidden ? 0xffffff : 0xffc850);

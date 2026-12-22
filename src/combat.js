@@ -213,7 +213,7 @@ export class Combat {
   }
 
   /* ---------- efectos sobre el héroe ---------- */
-  hurtPlayer(from) { this.game.hitPlayer(1, from); }
+  hurtPlayer(from, kind) { this.game.hitPlayer(1, from, kind); }
   slowPlayer(f, s) { const p = this.game.player; p.slowT = Math.max(p.slowT, s); p.slowF = Math.min(p.slowF, f); }
   petrifyPlayer(s, fade = 1) { const p = this.game.player; if (p.petrifyT > 0.3 || p.shieldT > 0) return; p.petrifyT = s; p.petrifyFade = fade; ui.banner('find', '🗿 ¡Petrificado!', 'No puedes moverte unos segundos'); }
   pushPlayer(dx, dz, force) { const p = this.game.player; const l = Math.hypot(dx, dz) || 1; p.vx += (dx / l) * force; p.vz += (dz / l) * force; }

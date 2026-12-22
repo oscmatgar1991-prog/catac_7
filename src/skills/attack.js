@@ -112,7 +112,7 @@ export class Attack extends Staged {
     const p = this.player.pos;
     return Math.hypot(p.x - x, p.z - z) < r + this.player.R;
   }
-  hurt() { this.combat.hurtPlayer(this.b.pos); }
+  hurt(kind) { this.combat.hurtPlayer(this.b.pos, kind); }
 
   // ¿Hay un sólido grande entre dos puntos? Sirve de refugio contra miradas y rayos
   blocked(ax, az, bx, bz) {

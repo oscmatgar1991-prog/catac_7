@@ -12,6 +12,7 @@ import { ui } from './ui.js';
 import { terrainH } from './terrain.js';
 import { PRIZE_OF_WORLD } from './premios_data.js';
 import { ENERGY } from './energy.js';
+import { CAP_ACT } from './gear/capsula.js';
 
 const svg = (inner, a, b) => `<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><defs><linearGradient id="g${a}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${inner}</svg>`;
 const G = (a) => `url(#g${a})`;
@@ -37,8 +38,8 @@ export const PRIZES = [
   },
   {
     id: 'casco', world: 'hurricane', emoji: '⛑️', name: 'Casco de minero', kind: 'manual', color: '#ffc23a', stars: 'Hurricane',
-    desc: 'Casco de exploración y minería: reduce un 70 % el daño de escombros, rocas y objetos que caen. Tiene resistencia limitada y luz frontal.',
-    how: 'USAR en la mochila · te lo pones 60 s (o hasta que se rompa) · recarga 90 s.',
+    desc: 'Casco de exploración y minería: mientras lo llevas, nada de lo que cae sobre tu cabeza te hace daño. Con luz frontal.',
+    how: 'USAR en la mochila · te lo pones 60 s · recarga 90 s.',
     icon: svg(`<path d="M7 30 a17 17 0 0 1 34 0 z" fill="${G('#ffc23a')}" stroke="#fff0b0" stroke-width="1.6"/><rect x="4" y="29" width="40" height="6" rx="3" fill="#e0901a"/><rect x="21" y="9" width="6" height="14" rx="2" fill="#fff5c4" opacity=".8"/><circle cx="24" cy="14" r="4" fill="#fffbe0"/><path d="M24 14 l9 -8 M24 14 l-9 -8" stroke="#fffbe055" stroke-width="2.4" stroke-linecap="round"/>`, '#ffc23a', '#e8761a'),
   },
   {
@@ -82,7 +83,6 @@ const DUR = Object.fromEntries(Object.entries(TIMES).map(([k, v]) => [k, v.dur])
 const CD = Object.fromEntries(Object.entries(TIMES).map(([k, v]) => [k, v.cd]));
 const VOLCAN = { dur: 20, cd: 40 }; // traje ignífugo dentro del Volcán
 const TRAJE_HIT = 2.2;   // segundos de resistencia térmica que se pierden cada vez que el fuego o la lava golpean al traje
-const CASCO = { max: 100, cut: 0.7, wear: 2.5 };   // protege el 70 %; cada golpe gasta 2,5× el daño que habría hecho (si llega a 0 se rompe y termina el uso)
 
 export class Premios {
   constructor(g) {
@@ -100,13 +100,12 @@ export class Premios {
     // t = segundos de uso que quedan · cd = segundos de recarga que quedan. Una misión nueva (o reiniciada) empieza con todo guardado y disponible.
     this.t = Object.fromEntries(Object.keys(TIMES).map((k) => [k, 0]));
     this.cd = Object.fromEntries(Object.keys(TIMES).map((k) => [k, 0]));
-    this._drink = 0; this._capsLeft = 1;
+    this._drink = 0; this._capsLeft = 1; this.healing = null;
     this.cap = { open: 0, shown: 0 };
     if (this.g.boya) this.g.boya.reset();
     if (this.g.dron) this.g.dron.reset();
     if (this.g.brazos) this.g.brazos.reset();
     if (this.g.equipo) this.g.equipo.clear();
-    this.casco = { hp: CASCO.max };
     this.hud(false);
     clearTimeout(this._tipT);
     if (level && Save.prizes.length) this._tipT = setTimeout(() => this.startTip(), 14000);
@@ -178,7 +177,6 @@ export class Premios {
       return r;
     }
     if (id === 'casco') {
-      this.casco.hp = CASCO.max;
       if (g.equipo) g.equipo.activate('casco');
       ui.banner('good', '⛑️ Casco minero', `Te proteges de lo que cae ${DUR.casco} s`);
       audio.tone(440, 0.1, 'triangle', 0.1);
@@ -236,6 +234,40 @@ export class Premios {
   nearObstacle() { return this.t.gato > 0 && this.g.state === 'playing' && !this.g.brazos.busy ? this.g.brazos.nearestObstacle() : null; }
   canThrowBuoy() { return this.t.salvavidas > 0 && this.g.boya.canThrow() && !!this.g.boya.target(); }
   /* cápsula en la misión final: personas perdidas (no animales) que aún se pueden reanimar */
+  /* APOCALIA: quien está en rojo (en peligro) necesita que la cápsula lo sane antes de poder rescatarlo. Sin la cápsula conseguida no se exige */
+  needsHeal(v) { return !!(v && v.state === 'waiting' && !v.hidden && v.urgent && !v.healed && this.level && this.level.id === 'extreme' && this.has('capsula')); }
+  nearWounded() {
+    const p = this.g.player.pos;
+    let best = null, bd = 3.6;
+    for (const v of this.g.victims) { if (!this.needsHeal(v)) continue; const d = Math.hypot(v.wpos.x - p.x, v.wpos.z - p.z); if (d < bd && Math.abs(v.wpos.y - p.y) < 4) { bd = d; best = v; } }
+    return best;
+  }
+  startHeal(v) {
+    if (this.healing) return true;
+    if (!(this.t.capsula > 0)) { ui.banner('find', '💠 Está herido', 'Despliega la Cápsula desde la mochila y pulsa E'); return true; }
+    this.healing = { v, t: 0 };
+    const p = this.g.player;
+    p.facing = Math.atan2(v.wpos.x - p.pos.x, v.wpos.z - p.pos.z);
+    if (this.g.equipo) this.g.equipo.pulse.capsula = 1.8;   // la cápsula hace su secuencia de activación
+    audio.tone(520, 0.12, 'sine', 0.07);
+    return true;
+  }
+  updateHeal(dt) {
+    const h = this.healing;
+    if (!h) return;
+    const g = this.g, p = g.player, v = h.v;
+    if (v.state !== 'waiting' || p.hurtAnim > 0 || Math.hypot(v.wpos.x - p.pos.x, v.wpos.z - p.pos.z) > 4.5) { this.healing = null; ui.banner('find', '💠 Sanación interrumpida', 'Acércate y vuelve a intentarlo'); return; }
+    h.t += dt;
+    const a = p.pos.clone(); a.y += p.H * 0.55;
+    const b = v.wpos.clone(); b.y += (v.height || 1) * 0.5;
+    h.beam = (h.beam || 0) - dt;
+    if (h.beam <= 0) { h.beam = 0.22; g.vfx2.beam(a, b, { r: 0.05, color: 0x9a7bff, opacity: 0.8, life: 0.25 }); }
+    for (let i = 0; i < 3; i++) g.fx.sparkle(v.wpos.x + (Math.random() - 0.5) * 0.9, v.wpos.y + Math.random() * (v.height || 1.4), v.wpos.z + (Math.random() - 0.5) * 0.9, i % 2 ? 0x7affc8 : 0x9ad8ff, 2.2);
+    if (h.t < CAP_ACT) return;
+    v.healed = true; v.urgent = false; this.healing = null;
+    ui.banner('good', '💠 ¡Sanado!', `${v.info.label} se ha recuperado. Ahora puedes rescatarlo`);
+    audio.success();
+  }
   lostPeople() { return this.g.victims.filter((v) => !v.info.animal && v.state === 'lost'); }
   canRevivePerson() { return this.t.capsula > 0 && this.g.state === 'playing' && !this.g.ended && this.level && this.level.id === 'extreme' && !this.used.capsulaGente && this.lostPeople().length > 0; }
   revivePerson() {
@@ -264,6 +296,10 @@ export class Premios {
   prompt(KEY) {
     if (this.g.brazos.busy && this.has('gato')) return null;
     if (this.nearTrapped()) return `${KEY('E', '🦾')} Brazos hidráulicos · liberar`;
+    const herido = this.nearWounded();
+    if (herido && !this.g.isBlocked(herido)) return this.healing ? '💠 Sanando…' : this.t.capsula > 0 ? `${KEY('E', '💠')} Sanar con la cápsula` : '🚑 Herido · despliega la 💠 Cápsula';
+    const gp = this.g.chaleco && this.g.chaleco.prompt(KEY);
+    if (gp) return gp;
     const ob = this.nearObstacle();
     if (ob) return `${KEY('E', '🦾')} Brazos hidráulicos · ${this.g.brazos.kindOf(ob) === 'cut' ? 'cortar' : 'levantar'}`;
     if (this.canRevivePerson()) return `${KEY('E', '💠')} ${this.cap.open > 0 ? 'Confirmar: reanimar' : 'Cápsula · reanimar a un perdido'}`;
@@ -275,6 +311,9 @@ export class Premios {
     const g = this.g;
     const v = this.nearTrapped();
     if (v && g.brazos.start(v)) return true;
+    const herido = this.nearWounded();
+    if (herido && !g.isBlocked(herido)) return this.startHeal(herido);
+    if (g.chaleco && g.chaleco.tryStart()) return true;
     const ob = this.nearObstacle();
     if (ob && g.brazos.start(null)) return true;
     if (this.canRevivePerson() && this.revivePerson()) return true;
@@ -299,18 +338,19 @@ export class Premios {
     if (this.t.salvavidas > 0 && !dot && label.includes('🌊')) return true;
     return false;
   }
-  /* casco minero: reduce el daño de objetos que caen (escombros, rocas, fragmentos) y se desgasta con cada golpe. Devuelve el daño final */
+  /* casco minero: mientras está puesto, lo que cae sobre la cabeza hace 0 de daño (no se desgasta: dura todo su tiempo). Devuelve el daño final */
   mitigate(n, { dot = false, kind = '' } = {}) {
     if (dot || kind !== 'caida' || !(this.t.casco > 0)) return n;
-    const g = this.g, p = g.player, c = this.casco;
-    const saved = n * CASCO.cut;
-    c.hp = Math.max(0, c.hp - n * CASCO.wear);
-    for (let i = 0; i < 16; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 0.5, p.pos.y + p.H, p.pos.z + (Math.random() - 0.5) * 0.5, 0xffd24a, 3);
-    if (g.equipo) g.equipo.activate('casco');
-    audio.tone(520, 0.1, 'triangle', 0.1);
-    if (c.hp <= 0) this.stopEarly('casco', '⛑️ ¡El casco se ha roto! Empieza su recarga');
-    else ui.banner('good', '⛑️ El casco amortigua el golpe', `−${Math.round(saved)} de daño evitado · resistencia ${Math.round(c.hp)} %`);
-    return Math.max(1, n - saved);
+    const g = this.g, p = g.player;
+    const now = performance.now();
+    if (now - (this._capHit || 0) > 500) {   // destello y golpe metálico (una vez por impacto, aunque la roca siga encima)
+      this._capHit = now;
+      for (let i = 0; i < 16; i++) g.fx.sparkle(p.pos.x + (Math.random() - 0.5) * 0.5, p.pos.y + p.H, p.pos.z + (Math.random() - 0.5) * 0.5, 0xffd24a, 3);
+      if (g.equipo) g.equipo.activate('casco');
+      audio.tone(520, 0.1, 'triangle', 0.1);
+      ui.banner('good', '⛑️ ¡El casco te protege!', 'Sin daño');
+    }
+    return 0;
   }
   /* cápsula: devuelve true si ha revivido (el llamador cancela la derrota) */
   tryRevive(reviveFn) {
@@ -357,6 +397,7 @@ export class Premios {
         audio.splash();
       }
     }
+    if (g.state === 'playing') this.updateHeal(dt); else this.healing = null;
     this.gauges();
     if (g.state !== 'playing') { this.hud(false); return; }
 
@@ -394,7 +435,6 @@ export class Premios {
       if (!this.has(id)) continue;
       if (this.isActive(id)) {
         let f = this.t[id] / this.dur(id), c = COL[id], txt = `${Math.ceil(this.t[id])} s`;
-        if (id === 'casco') { f = Math.min(f, this.casco.hp / CASCO.max); txt = `${Math.round(this.casco.hp)} %`; c = this.casco.hp < 30 ? '#ff6a4a' : c; }
         if (id === 'gato') { const br = this.g.brazos; const hot = br.lock > 0 || br.heat > 70; txt = br.lock > 0 ? 'enfriando' : hot ? 'calor' : `presión ${Math.round(br.p)}`; f = hot ? Math.min(1, br.heat / 100) : br.p / 100; if (hot) c = '#ff5a2a'; }
         if (id === 'traje' && this.t.traje < 4) c = '#ff4a2a';
         if (id === 'salvavidas') txt = `${Math.ceil(this.t[id])} s · ${this.g.boya.throws} 🛟`;

@@ -961,7 +961,7 @@ class FenixAtk extends Attack {
         this.vfx.fire(zn.x, to.y, zn.z, 10, 1.4);
         for (let i = 0; i < 8; i++) this.ctx.fx.ember(zn.x + rnd(-1, 1), to.y + rnd(0, 1.5), zn.z + rnd(-1, 1), 1);
         this.shake(0.18); this.boom(0.45, 220, 0.4);
-        if (this.playerInCircle(zn.x, zn.z, c.zoneRadius)) this.hurt();
+        if (this.playerInCircle(zn.x, zn.z, c.zoneRadius)) this.hurt('caida'); // bola que cae del cielo
       }
     }
   }

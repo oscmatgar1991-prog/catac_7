@@ -71,7 +71,7 @@ function aimBone(bone, child, target, w) {
   if (bone.parent) { bone.parent.getWorldQuaternion(_pq); _pq.invert(); _bq.premultiply(_pq); }
   bone.quaternion.copy(_bq); bone.updateMatrixWorld(true);
 }
-function twoBoneIK(upper, fore, hand, T, w, pole) {
+export function twoBoneIK(upper, fore, hand, T, w, pole) {
   upper.updateWorldMatrix(true, false);
   const S = upper.getWorldPosition(new THREE.Vector3()), E = fore.getWorldPosition(new THREE.Vector3()), W = hand.getWorldPosition(new THREE.Vector3());
   const L1 = S.distanceTo(E), L2 = E.distanceTo(W);

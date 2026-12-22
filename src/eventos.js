@@ -143,21 +143,21 @@ class Base {
   }
   okSpot(x, z, victimR = 4) { return !this.inSafe(x, z) && !this.nearVictim(x, z, victimR) && Math.abs(this.ground(x, z) - this.P.y) < 5; }
   // el héroe: ¿le alcanza algo en (x,z) con radio r? Devuelve 'shield' | 'hit' | null (una sola vez por quien lo llame)
-  strikeAt(x, z, r, dmg, label, sub) {
+  strikeAt(x, z, r, dmg, label, sub, kind = '') {
     const g = this.ctx.game, P = this.P;
     if (this.inSafe(P.x, P.z, 0)) return null; // dentro del refugio nunca hay peligro
     if (Math.hypot(P.x - x, P.z - z) > r + this.ctx.player.R * 0.6) return null;
     if (g.shielded) { g.shieldBlock({ x, z }); return 'shield'; }
-    return g.hurtHero(dmg, { from: { x, z }, label, sub }) ? 'hit' : null;
+    return g.hurtHero(dmg, { from: { x, z }, label, sub, kind }) ? 'hit' : null;
   }
   // golpe que quita un porcentaje de la vida máxima y NUNCA deja al héroe a cero
-  golpePct(x, z, pct, label, sub) {
+  golpePct(x, z, pct, label, sub, kind = '') {
     const g = this.ctx.game;
     if (g.shielded) { g.shieldBlock({ x, z }); return 'shield'; }
     const L = g.hpRef; if (!L) return null;
     const dmg = Math.min(L.max * pct, L.hp - 1);
     if (dmg <= 0) return null;
-    return g.hurtHero(dmg, { from: { x, z }, label, sub }) ? 'hit' : null;
+    return g.hurtHero(dmg, { from: { x, z }, label, sub, kind }) ? 'hit' : null;
   }
   push(dx, dz, k = 7) { const l = Math.hypot(dx, dz) || 1; this.ctx.player.vx = (dx / l) * k; this.ctx.player.vz = (dz / l) * k; }
   update(dt) {
@@ -1037,7 +1037,7 @@ class CaidaTroncos extends Base {
     for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; ctx.fx.dustPuff(l.x + Math.cos(a) * 1.4, l.gy + 0.2, l.z + Math.sin(a) * 1.4, 1.3); ctx.fx.rock(l.x + Math.cos(a) * 0.8, l.gy + 0.3, l.z + Math.sin(a) * 0.8); }
     for (let i = 0; i < 8; i++) ctx.fx.dustPuff(l.x + rnd(-1.5, 1.5), l.gy + 0.2, l.z + rnd(-1.5, 1.5), 1.2);
     for (let i = 0; i < 9; i++) ctx.fx.ember(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 1.2);
-    if (this.air() < 1.6) this.strikeAt(l.x, l.z, 1.9, 15, '🪵 ¡Te cae un tronco!', 'Mira la sombra: apártate o usa el escudo');
+    if (this.air() < 1.6) this.strikeAt(l.x, l.z, 1.9, 15, '🪵 ¡Te cae un tronco!', 'Mira la sombra: apártate o usa el escudo', 'caida');
   }
   kill(e) { for (const l of e.L) { if (l.mesh) freeObj(l.mesh); if (l.ring) freeObj(l.ring); l.mesh = l.ring = null; l.ph = 'done'; } }
 }
@@ -1097,7 +1097,7 @@ class BolaNieve extends Base {
     if (!e.hit && e.ph === 'chase' && Math.hypot(P.x - e.x, P.z - e.z) < e.R + 0.6 && this.air() < e.R * 1.2) {
       e.hit = true; e.ph = 'pass'; e.t = 0;
       if (ctx.game.shielded) ctx.game.shieldBlock({ x: e.x, z: e.z });
-      else { this.push(e.dirx, e.dirz, 11); ctx.player.hurtAnim = 0.8; this.golpePct(e.x, e.z, 0.3, '❄️ ¡La bola de nieve te arrolla!', 'Corre hacia delante o usa el escudo'); }
+      else { this.push(e.dirx, e.dirz, 11); ctx.player.hurtAnim = 0.8; this.golpePct(e.x, e.z, 0.3, '❄️ ¡La bola de nieve te arrolla!', 'Corre hacia delante o usa el escudo', 'caida'); }
       // impacto: estallido de nieve y hielo
       for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; ctx.fx.mist(P.x + Math.cos(a) * rnd(0.5, 2.4), P.y + rnd(0.2, 2), P.z + Math.sin(a) * rnd(0.5, 2.4), 0xffffff, 2.2); ctx.fx.iceShard(P.x + Math.cos(a) * 1.2, P.y + rnd(0.3, 1.6), P.z + Math.sin(a) * 1.2, 1.6); }
       ctx.chase.shake(0.4); this.snd('boom'); screenFlash('#eaf6ff', 0.4, 300);
@@ -1257,7 +1257,7 @@ class Carambanos extends Base {
     ctx.chase.shake(0.1); this.snd('shatter');
     for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; ctx.fx.iceShard(l.x + Math.cos(a) * rnd(0.1, 0.9), l.gy + rnd(0.2, 0.9), l.z + Math.sin(a) * rnd(0.1, 0.9), rnd(0.8, 1.6)); }
     for (let i = 0; i < 7; i++) ctx.fx.mist(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 0xf2faff, 1.4);
-    if (this.air() < 1.8) this.strikeAt(l.x, l.z, 1.2, 12, '🧊 ¡Te cae un carámbano!', 'Sal del círculo azul o usa el escudo');
+    if (this.air() < 1.8) this.strikeAt(l.x, l.z, 1.2, 12, '🧊 ¡Te cae un carámbano!', 'Sal del círculo azul o usa el escudo', 'caida');
   }
   kill(e) { for (const l of e.L) { drop(l.mesh); if (l.ring) freeObj(l.ring); l.mesh = l.ring = null; l.ph = 'done'; } }
 }
@@ -1426,7 +1426,7 @@ class CometaFuego extends Base {
     e.shock = mkShock(0xffb040); e.shock.position.set(e.x, e.gy + 0.25, e.z); this.group.add(e.shock);
     const dist = Math.hypot(P.x - e.x, P.y - e.gy, P.z - e.z);            // en 3D: volando alto no alcanza
     if (dist < 6 + ctx.player.R * 0.6 && !this.inSafe(P.x, P.z, 0)) {
-      const r = this.golpePct(e.x, e.z, 0.4, '☄️ ¡El cometa te alcanza!', 'Sal del círculo rojo o usa el escudo');
+      const r = this.golpePct(e.x, e.z, 0.4, '☄️ ¡El cometa te alcanza!', 'Sal del círculo rojo o usa el escudo', 'caida');
       if (r === 'hit') { this.push(P.x - e.x, P.z - e.z, 13); ctx.player.hurtAnim = 0.8; }
     }
   }

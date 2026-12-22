@@ -141,7 +141,12 @@ export class Equipo {
   }
   // el premio se saca/guarda: aparece con destello al usarlo y se retira al terminar (retire solo marca; el fundido lo hace update)
   // misión nueva o reiniciada: todo el equipo vuelve a estar guardado
+  /* el chaleco puede salir del héroe (se entrega a otra persona): mientras está fuera no se vuelve a construir */
+  takeVest() { const it = this.items.salvavidas; if (!it) return null; delete this.items.salvavidas; this.anch = this.anch.filter((a) => a !== it.anchor); this.vestOut = true; return it; }
+  returnVest(it) { this.items.salvavidas = it; this.anch.push(it.anchor); this.vestOut = false; }
+  giveVest() { this.vestOut = false; this.vis.salvavidas = 0; }
   clear() {
+    this.vestOut = false;
     this.vis = {}; this.pulse = {}; this._infl = 0; this._capO = 0; this.burst = this.burstOut = null;
     this._wantDrink = false; this.drunk = false; this._act = CAP_ACT;
     if (this.trago) this.trago.stop();
@@ -250,7 +255,7 @@ export class Equipo {
 
     // 🛟 chaleco salvavidas: se coloca y se hincha mientras dura
     const gs = fade('salvavidas', on('salvavidas'));
-    const sv = show('salvavidas', () => buildChaleco(fit), 'chest', V(0, 0, 0), gs > 0, pop(gs));
+    const sv = this.vestOut ? null : show('salvavidas', () => buildChaleco(fit), 'chest', V(0, 0, 0), gs > 0, pop(gs));
     if (sv) { this._infl = THREE.MathUtils.clamp((this._infl || 0) + (on('salvavidas') ? 1 : -1) * dt * 1.6, 0, 1); sv.obj.userData.tick(this.t, this._infl, on('salvavidas')); sparks('salvavidas', sv.obj); }
 
     // 💠 cápsula de resurrección: acoplada a la espalda baja mientras está desplegada; se activa al desplegarla y al reanimar
