@@ -4,7 +4,7 @@ import { WIND } from './wind.js';
 import { clamp, damp, dampAngle, smoothstep, TAU } from './utils.js';
 import { CFG, terrainH } from './city.js';
 import { HERO_SCALE, cameraFor } from './scale.js';
-import { envSpeedMul } from './skills/config.js';
+import { envSpeedMul, recharge } from './skills/config.js';
 
 // Radio y altura del colisionador: por héroe, desde la escala maestra (scale.js). Valores por defecto:
 const R_DEF = 0.42;
@@ -96,7 +96,7 @@ export class Player {
     this.hero = def;
     this.model = model;
     this.stats = def.stats;
-    this.cdMax = def.power.cd;
+    this.cdMax = 5 + recharge(def.id, 'power', 5); // 5 s activa + su recarga
     const S = HERO_SCALE[def.id];
     this.R = S ? S.radius : R_DEF; // colisionador a la medida del héroe (velocidad y poder no cambian)
     this.H = S ? S.height : H_DEF;

@@ -23,7 +23,7 @@ import { HeroSkills } from './skills/hero.js';
 import { Vfx2 } from './skills/vfx2.js';
 import { Nucleos } from './skills/nucleos.js';
 import { Team } from './team.js';
-import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, POTION_BY_LEVEL, MINIONS, DESTRUCTIBLE, BUTTON_TIMES, SPEED_DOUBLE, PAIR_WINDOW } from './skills/config.js';
+import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, POTION_BY_LEVEL, MINIONS, DESTRUCTIBLE, BUTTON_TIMES, SPEED_DOUBLE, PAIR_WINDOW, recharge } from './skills/config.js';
 import { Bag, healAmount } from './health.js';
 import { Pickups } from './pickups.js';
 import { Premios, prizeOf } from './premios.js';
@@ -127,7 +127,7 @@ export class Game {
     this.slowT = 0;
     this.abilities = [];
     this.abIndex = 0;
-    this.toolCd = {}; this.actT = {}; this.actMax = {}; this._wasAct = []; this.chillWardT = 0;
+    this.toolCd = {}; this.cdTot = {}; this.actT = {}; this.actMax = {}; this._wasAct = []; this.chillWardT = 0; // cdTot: recarga completa de cada especial (para su anillo)
     // habilidades de héroe y ataques de jefe: capa visual, combate compartido y gestor de habilidades
     this.vfx = new Vfx(scene, fx);
     this.vfx2 = new Vfx2(this); // cielo, aurora, lava, olas... de los poderes especiales
@@ -463,7 +463,7 @@ export class Game {
       if (a.role === 'arma') this.weaponStrikeObstacles();
       const hd = (HERO_SKILLS[this.hero.id] || {})[a.key] || {};
       if (hd.holdCd) { const p = this.player, t = BUTTON_TIMES.escudo.act; p.shieldT = Math.max(p.shieldT, t); p.shieldOwnT = Math.max(p.shieldOwnT, t); } // recarga al terminar (la pone la propia habilidad)
-      else if (!this.armButton(a.key)) this.toolCd[a.id] = a.cd * this.player.cdMul * res.cdFactor;
+      else if (!this.armButton(a.key)) { const full = recharge(this.hero.id, a.key, a.cd) * this.player.cdMul; this.toolCd[a.id] = full * res.cdFactor; this.cdTot[this.hero.id + a.id] = full; }
       if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${a.name}`, 'hero');
       return true;
     }
@@ -552,7 +552,7 @@ export class Game {
     if (!this.skills.use(key)) return false;
     this.energy.spend(cost);
     const sk = this.skills.bg.find((b) => b.key === key) || this.skills.cur;
-    this.toolCd[id] = (((sk && sk.dur) || 0) + (def.rec ?? 0)) * this.player.cdMul;
+    this.toolCd[id] = (((sk && sk.dur) || 0) + recharge(this.hero.id, key, def.rec ?? 0)) * this.player.cdMul;
     if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${def.name}`, 'hero');
     return true;
   }
@@ -564,7 +564,7 @@ export class Game {
     const T = a && BUTTON_TIMES[a.role];
     if (!T) return false;
     const p = this.player, def = HERO_SKILLS[this.hero.id][key];
-    this.toolCd[a.id] = (T.act + T.rec) * p.cdMul;
+    this.toolCd[a.id] = (T.act + recharge(this.hero.id, key, T.rec)) * p.cdMul;
     this.actT[a.id] = T.act; this.actMax[a.id] = T.act;
     if (a.role === 'poder') p.powerBuffT = Math.max(p.powerBuffT, T.act);
     if (a.role === 'escudo') { p.shieldT = Math.max(p.shieldT, T.act); if (def && def.ownShield) p.shieldOwnT = Math.max(p.shieldOwnT, T.act); }
@@ -2319,13 +2319,14 @@ export class Game {
     if (ab.id === 'power') return p.cd;
     const T = BUTTON_TIMES[ab.role];
     const s = this.toolCd[ab.id] || 0;
-    return T && ab.hs ? Math.min(s, T.rec * p.cdMul) : s;
+    return T && ab.hs ? Math.min(s, recharge(this.hero.id, ab.key, T.rec) * p.cdMul) : s;
   }
   cdRatio(ab) {
     const p = this.player, T = BUTTON_TIMES[ab.role];
-    if (ab.id === 'power') return T ? Math.min(1, p.cd / (T.rec * p.cdMul)) : p.cdMaxEff > 0 ? p.cd / p.cdMaxEff : 0;
-    if (T && ab.hs) return Math.min(1, (this.toolCd[ab.id] || 0) / (T.rec * p.cdMul));
-    return ab.cd > 0 ? (this.toolCd[ab.id] || 0) / (ab.cd * p.cdMul) : 0;
+    if (ab.id === 'power') return T ? Math.min(1, p.cd / (recharge(this.hero.id, 'power', T.rec) * p.cdMul)) : p.cdMaxEff > 0 ? p.cd / p.cdMaxEff : 0;
+    if (T && ab.hs) return Math.min(1, (this.toolCd[ab.id] || 0) / (recharge(this.hero.id, ab.key, T.rec) * p.cdMul));
+    const full = (ab.hs && this.cdTot[this.hero.id + ab.id]) || ab.cd * p.cdMul;
+    return full > 0 ? Math.min(1, (this.toolCd[ab.id] || 0) / full) : 0;
   }
 
   updateToolVisuals(real) {

@@ -440,6 +440,19 @@ export const BUTTON_TIMES = {
   escudo: { act: 4, rec: 8 },  // ESCUDO: 4 s de protección total (golpes, peligros y aplastamiento)
 };
 export const POWER_BUFF = 1.25;
+// RECARGA (segundos) de cada habilidad por héroe (clave = la de HERO_SKILLS; `power` = el poder base de velocidad).
+// En VELOCIDAD, PODER y ESCUDO cuenta al terminar el tiempo activo; en la ESPECIAL, desde que se activa.
+export const RECHARGE = {
+  jago: { rock: 10, obsidian: 10, giant: 15, skill: 1, pillar: 10 },
+  kairo: { power: 5, lava: 10, geyser: 15, skill: 1, atrapacola: 3 },
+  kyra: { power: 5, fusion: 12, leafward: 12, aurora: 20, slide: 5, solstice: 10, skill: 12 },
+  halley: { power: 5, skill: 5, mirage: 12, ears: 10, vueloarena: 20 },
+  lira: { power: 5, blood: 10, umbra: 10, vision: 30, spring: 10, penumbra: 10 },
+  ambar: { power: 10, storm: 12, overload: 10, fusion: 15 },
+  nilo: { power: 5, tsunami: 10, maelstrom: 15, skill: 1, blinkonda: 30 },
+  voya: { power: 5, rift: 10, regen: 30, saturn: 30, fists: 5, trenzas: 12 },
+};
+export const recharge = (hero, key, fallback) => RECHARGE[hero]?.[key] ?? fallback;
 // DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
 // 2 rápidas = habilidad extra. Dona: cola muelle · Voya: puños telescópicos (claves de HERO_SKILLS).
 export const SPEED_DOUBLE = { lira: { window: 0.9, double: 'spring' }, voya: { window: 0.9, double: 'fists' }, kyra: { window: 0.9, double: 'slide' } };

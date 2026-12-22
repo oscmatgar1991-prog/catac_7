@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUTTON_TIMES } from './config.js';
+import { BUTTON_TIMES, recharge } from './config.js';
 import { rnd, TAU } from './attack.js';
 import { Skill, DEG, ease, lerp, clamp, V, boneWorld } from './base.js';
 import { terrainH } from '../terrain.js';
@@ -739,7 +739,7 @@ export class MirageSkill extends Skill {
     closeSelect(this);
     if (this.p.mirageGuard === this) this.p.mirageGuard = null;
     const a = this.g.abilities && this.g.abilities.find((x) => x.hs && x.key === this.key);
-    if (a && this.used) this.g.toolCd[a.id] = BUTTON_TIMES.escudo.rec * this.p.cdMul;
+    if (a && this.used) this.g.toolCd[a.id] = recharge(this.g.hero.id, this.key, BUTTON_TIMES.escudo.rec) * this.p.cdMul;
   }
 }
 
