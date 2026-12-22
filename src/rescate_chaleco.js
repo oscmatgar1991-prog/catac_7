@@ -14,6 +14,7 @@ import { dispose } from './gear/kit.js';
 
 const KINDS = ['mujer', 'bombero', 'nina_rizos'];
 const REACH = 3.1;                                        // distancia máxima para poder entregarlo
+const DEEP = 2.6, MARGIN = 12;                            // fondo mínimo bajo quien se ahoga (m) y distancia mínima a cualquier bajío u orilla
 const T_TAKE = 0.7, T_HOLD = 1.7, T_OFFER = 2.8, T_ON = 3.9; // tocar el chaleco · quitárselo · tenderlo · puesto
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
@@ -60,22 +61,24 @@ export class RescateChaleco {
     });
   }
 
-  /* puntos de agua honda, separados entre sí, lejos de la salida y a un nado razonable de una orilla */
+  /* puntos en mar abierto o laguna honda: nada de orillas ni bajíos. Se mide con el agua del principio (en este mundo solo sube) */
   findSpots(n) {
-    const g = this.g, w = g.world, sea = w.waterY, out = [], cand = [];
-    for (let x = -84; x <= 84; x += 4) for (let z = -84; z <= 84; z += 4) {
-      const y = terrainH(x, z);
-      if (sea - y < 2.6) continue;
-      let orilla = false;
-      for (let a = 0; a < 8 && !orilla; a++) for (const r of [8, 14, 20]) { if (sea - terrainH(x + Math.sin(a * Math.PI / 4) * r, z + Math.cos(a * Math.PI / 4) * r) < 0.4) { orilla = true; break; } }
-      if (!orilla || Math.hypot(x - CFG.START.x, z - CFG.START.z) < 18) continue;
-      const hit = w.solidsNear ? w.solidsNear(x - 2, x + 2, z - 2, z + 2, []).some((s) => s.y1 > sea - 1.5) : false;
-      if (!hit) cand.push({ x, z, y });
-    }
-    for (let k = cand.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [cand[k], cand[j]] = [cand[j], cand[k]]; }
-    for (const sep of [45, 28, 12]) {
-      for (const c of cand) { if (out.length >= n) break; if (out.every((o) => Math.hypot(o.x - c.x, o.z - c.z) > sep)) out.push(c); }
-      if (out.length >= n) break;
+    const g = this.g, w = g.world, sea = w.waterY, out = [];
+    const hondo = (x, z) => sea - terrainH(x, z) >= DEEP;
+    const libre = (x, z, m) => {                       // todo el círculo de radio m es agua honda y sin nada que asome o quede a poca profundidad
+      for (let r = 2; r <= m; r += 2) for (let a = 0; a < 16; a++) if (!hondo(x + Math.sin(a * Math.PI / 8) * r, z + Math.cos(a * Math.PI / 8) * r)) return false;
+      return !(w.solidsNear && w.solidsNear(x - 4, x + 4, z - 4, z + 4, []).some((s) => s.y1 > sea - 1.8));
+    };
+    for (const margen of [MARGIN, 8, 6]) {             // si el mapa no diera para tres con el margen ideal, se afloja el margen, nunca la profundidad
+      const cand = [];
+      for (let x = -84; x <= 84; x += 4) for (let z = -84; z <= 84; z += 4) {
+        if (hondo(x, z) && Math.hypot(x - CFG.START.x, z - CFG.START.z) >= 18 && libre(x, z, margen)) cand.push({ x, z, y: terrainH(x, z) });
+      }
+      for (let k = cand.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [cand[k], cand[j]] = [cand[j], cand[k]]; }
+      for (const sep of [45, 28, 12]) {
+        for (const c of cand) { if (out.length >= n) break; if (out.every((o) => Math.hypot(o.x - c.x, o.z - c.z) > sep)) out.push(c); }
+        if (out.length >= n) return out;
+      }
     }
     return out;
   }
