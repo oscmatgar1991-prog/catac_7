@@ -17,6 +17,9 @@ const MANTLE = 2.8;
 
 const ETHER_WIN = 0.9; // s para encadenar el siguiente salto de Éter de Voya tras reaparecer
 
+// puntos (delante, costado) en metros, para un héroe de 1,80 m, donde el cuerpo que nada no puede meterse en el terreno
+const CUERPO_NADO = [[0, 0], [-0.35, 0], [0.6, 0], [1.2, 0], [1.75, 0], [0, 0.7], [0, -0.7], [0.6, 0.7], [0.6, -0.7], [1.2, 0.6], [1.2, -0.6]];
+
 export class Player {
   constructor(world) {
     this.world = world;
@@ -513,6 +516,8 @@ export class Player {
       const laguna = !!(dz && (inp.down || inp.sprint) && Math.hypot(pos.x - dz.x, pos.z - dz.z) < dz.r);
       this.diving = !frozen && !!(this.diveOn || laguna);
       if (this.diving) target = Math.min(target, Math.max(surfaceY + 0.95, w.waterY - 16));
+      // con un talud bajo la cabeza o los pies no se baja más: el cuerpo queda por encima, nunca dentro
+      if (w.sc && w.sc.dive) target = Math.max(target, Math.min(this.wallH(pos.x, pos.z) + 0.7, w.waterY - (this.diving ? 1.05 : 0.5)));
       this.vy = damp(this.vy, (target - pos.y) * 6, 9, dt);
     } else if (this.gliding) {
       this.vy = Math.max(this.vy - G * dt * 0.35, -2.4);
@@ -522,6 +527,9 @@ export class Player {
       this.vy -= G * dt;
     }
     if (this.vy < -40) this.vy = -40;
+
+    // sitio antes de desplazarse: paredes y taludes sumergidos (ver más abajo)
+    const x0 = pos.x, z0 = pos.z;
 
     // deriva por corriente
     // solo en agua profunda la corriente arrastra un poco (suave); vadeando no altera el movimiento
@@ -556,6 +564,22 @@ export class Player {
     this.moveAxis(this.vx * dt, 0);
     this.moveAxis(0, this.vz * dt);
     this.slideTrunks();
+    // PAREDES SUMERGIDAS (Camp Fire y Tsunamia): el talud no se atraviesa. Se mira todo el cuerpo (cabeza, pies y costados),
+    // no solo el centro, después de TODO lo que desplaza (nado, corriente, viento, impulsos). Cada eje por separado: se resbala.
+    if (this.swimming && !this.fly && w.sc && w.sc.dive) {
+      // buceando, ningún terreno por encima del cuerpo; a flote solo frenan los acantilados (la orilla se sigue pisando)
+      const lim = this.diving ? pos.y - 0.5 : w.waterY + 2.5;
+      const hunde = (x, z) => Math.max(0, this.wallH(x, z) - lim);
+      const tx = pos.x, tz = pos.z;
+      pos.x = x0; pos.z = z0;
+      if (hunde(tx, z0) <= hunde(x0, z0) + 1e-3) pos.x = tx; else this.vx *= 0.2;
+      if (hunde(pos.x, tz) <= hunde(pos.x, z0) + 1e-3) pos.z = tz; else this.vz *= 0.2;
+      // si al sumergirse (o al girar) queda medio cuerpo contra la pared, se separa suavemente hacia el agua libre
+      if (this.diving) {
+        const [ax, az] = this.paredCerca(pos.x, pos.z, pos.y - 0.5);
+        if (ax || az) { pos.x += ax * 4.5 * dt; pos.z += az * 4.5 * dt; }
+      }
+    }
 
     // movimiento vertical
     this.moveVertical(dt, surfing);
@@ -656,6 +680,26 @@ export class Player {
         if (l > 0.1) { const lado = this.dirX * dz - this.dirZ * dx >= 0 ? 1 : -1; if ((this.dirX * dx + this.dirZ * dz) / (l * d) < -0.96) { pos.x += (dz / d) * lado * 0.04; pos.z -= (dx / d) * lado * 0.04; } }
       }
     }
+  }
+
+  // terreno más alto bajo el cuerpo tumbado al nadar (centro, delante, detrás y costados)
+  wallH(x, z) {
+    const s = Math.sin(this.facing), c = Math.cos(this.facing), k = this.H / 1.8;
+    let h = -Infinity;
+    for (const [a, b] of CUERPO_NADO) h = Math.max(h, terrainH(x + (s * a + c * b) * k, z + (c * a - s * b) * k));
+    return h;
+  }
+
+  // dirección (unitaria) que aleja del terreno que invade el cuerpo por encima de `lim`; [0, 0] si está libre
+  paredCerca(x, z, lim) {
+    const s = Math.sin(this.facing), c = Math.cos(this.facing), k = this.H / 1.8;
+    let ax = 0, az = 0;
+    for (const [a, b] of CUERPO_NADO) {
+      const ox = (s * a + c * b) * k, oz = (c * a - s * b) * k, m = terrainH(x + ox, z + oz) - lim;
+      if (m > 0) { ax -= ox * m; az -= oz * m; }
+    }
+    const l = Math.hypot(ax, az);
+    return l > 1e-4 ? [ax / l, az / l] : [0, 0];
   }
 
   moveAxis(dx, dz) {

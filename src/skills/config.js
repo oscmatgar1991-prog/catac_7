@@ -450,7 +450,7 @@ export const RECHARGE = {
   lira: { power: 5, blood: 10, umbra: 10, vision: 30, spring: 10, penumbra: 10 },
   ambar: { power: 10, storm: 12, overload: 10, fusion: 15 },
   nilo: { power: 5, tsunami: 10, maelstrom: 15, skill: 1, blinkonda: 30 },
-  voya: { power: 5, rift: 10, regen: 30, saturn: 30, fists: 5, trenzas: 12 },
+  voya: { power: 2, rift: 10, regen: 30, saturn: 30, fists: 5, trenzas: 12 },
 };
 export const recharge = (hero, key, fallback) => RECHARGE[hero]?.[key] ?? fallback;
 // DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
