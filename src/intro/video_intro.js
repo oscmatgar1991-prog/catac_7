@@ -1,8 +1,8 @@
 // INTRO CINEMATOGRÁFICA EN VÍDEO (nueva): monta los 9 vídeos originales de los héroes y el logo CATAC 7 en una sola
-// secuencia con música (public/video/intro_catac7.mp4, generada con tools/intro/build.mjs).
+// secuencia con música (public/video/intro_catac7_v3.mp4, montada con los guiones de intro_guion/; la anterior: intro_catac7.mp4).
 // Mantiene la misma interfaz que la intro 3D anterior (CinematicIntro, en intro.js, que se conserva intacta):
 // showGate(), play(), finish(skipped), active, playing y onDone. Para volver a la anterior: abrir el juego con ?intro=3d
-const SRC = '/video/intro_catac7_equipo.mp4'; // con el plano de equipo antes del logo (el anterior se conserva: intro_catac7.mp4)
+const SRC = '/video/intro_catac7_v3.mp4';
 const END_HOLD_MS = 1300; // tiempo que se queda el logo final antes de pasar al juego
 
 export class VideoIntro {
