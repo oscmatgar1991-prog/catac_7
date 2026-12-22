@@ -14,8 +14,12 @@ const LITE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 &&
 const UP = new THREE.Vector3(0, 1, 0);
 const BLUE = 0x2aa8ff, ICE = 0xbfe8ff;
 
-/* ---------- anclajes: el aro de cada trenza delantera, buscado en la propia malla (fracciones de la altura) ---------- */
-const AROS = [{ x: -0.018, y: 0.68 }, { x: 0.185, y: 0.705 }]; // [0] su derecha · [1] su izquierda
+/* ---------- anclajes: el recorrido de cada trenza ORIGINAL (nacimiento → aro azul → punta), medido sobre la malla ----------
+   Coordenadas en fracciones de la altura. `aro` es el centro del aro (un poco por dentro de la superficie). */
+const AROS = [ // [0] su derecha · [1] su izquierda
+  { raiz: [-0.040, 0.773, 0.120], aro: [-0.010, 0.692, 0.150], punta: [0.014, 0.618, 0.178] },
+  { raiz: [0.156, 0.744, 0.056], aro: [0.173, 0.718, 0.072], punta: [0.246, 0.628, 0.042] },
+];
 const _anclas = new WeakMap();
 function anclas(model) {
   if (_anclas.has(model)) return _anclas.get(model);
@@ -25,14 +29,16 @@ function anclas(model) {
   if (mesh) {
     const P = mesh.geometry.attributes.position, v = new THREE.Vector3(), box = new THREE.Box3(), all = new Float32Array(P.count * 3);
     for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(mesh.bindMatrix); box.expandByPoint(v); v.toArray(all, i * 3); }
-    const H = box.max.y - box.min.y, cx = (box.min.x + box.max.x) / 2;
-    const idx = AROS.map((a) => {
-      const tx = cx + a.x * H, ty = box.min.y + a.y * H;
-      let best = -1, bz = -Infinity;
-      for (let i = 0; i < P.count; i++) if (Math.hypot(all[i * 3] - tx, all[i * 3 + 1] - ty) < 0.022 * H && all[i * 3 + 2] > bz) { bz = all[i * 3 + 2]; best = i; }
-      return best;
-    });
-    if (idx.every((i) => i >= 0)) out = { mesh, idx };
+    const H = box.max.y - box.min.y, cx = (box.min.x + box.max.x) / 2, inv = mesh.bindMatrix.clone().invert();
+    // cada punto guarda su sitio y el vértice más cercano: se mueve con los mismos huesos que la trenza original
+    const punto = ([x, y, z]) => {
+      const t = new THREE.Vector3(cx + x * H, box.min.y + y * H, z * H);
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < P.count; i++) { const d = (all[i * 3] - t.x) ** 2 + (all[i * 3 + 1] - t.y) ** 2 + (all[i * 3 + 2] - t.z) ** 2; if (d < bd) { bd = d; best = i; } }
+      return bd < (0.08 * H) ** 2 ? { i: best, p: t.applyMatrix4(inv) } : null;
+    };
+    const lados = AROS.map((a) => ({ raiz: punto(a.raiz), aro: punto(a.aro), punta: punto(a.punta) }));
+    if (lados.every((l) => l.raiz && l.aro && l.punta)) out = { mesh, lados };
   }
   _anclas.set(model, out);
   return out;
@@ -68,12 +74,14 @@ export class Trenza {
     this.pts = Array.from({ length: n }, () => new THREE.Vector3());
     this.goal = Array.from({ length: n }, () => new THREE.Vector3());
     this.primera = true; this.fase = rnd(0, TAU);
-    this.fijo = 2; this.obstaculos = []; this.pulso = -1; this.desfase = 0; // parte enrollada, cuerpos que no atraviesa, onda de tensión
-    const verts = 3 * n * (radial + 1);
+    this.fijo = 2; this.obstaculos = []; this.pulso = -1; this.desfase = 0;
+    this.perfil = null; this.suelto = 0; this.largoVivo = 1; // perfil(metros desde el nacimiento) → grosor // parte enrollada, cuerpos que no atraviesa, onda de tensión
+    const HEBRAS = 6; // tres mechones principales y tres mechas finas que se desprenden al transformarse
+    this.hebrasN = HEBRAS; const verts = HEBRAS * n * (radial + 1);
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(verts * 3); this.nor = new Float32Array(verts * 3);
     const uv = new Float32Array(verts * 2), ix = [];
-    for (let s = 0; s < 3; s++) for (let i = 0; i < n; i++) for (let j = 0; j <= radial; j++) {
+    for (let s = 0; s < HEBRAS; s++) for (let i = 0; i < n; i++) for (let j = 0; j <= radial; j++) {
       const k = s * n * (radial + 1) + i * (radial + 1) + j;
       uv[k * 2] = (i / (n - 1)) * 5 + s * 0.33; uv[k * 2 + 1] = j / radial;
       if (i < n - 1 && j < radial) { const a = k, b = k + radial + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }
@@ -112,6 +120,7 @@ export class Trenza {
     this.propios = [azul, bronce, blanco];
     scene.add(this.mesh, this.punta);
   }
+  hebrasVisibles(n) { this.hebrasN = n; this.mesh.geometry.setDrawRange(0, n * (this.n - 1) * this.radial * 6); }
   visible(v) { this.mesh.visible = v; this.punta.visible = v; for (const a of this.anillos) a.visible = v; }
   // goal[] (rellenado por la habilidad) → pts[] con retraso creciente hacia la punta (inercia del pelo)
   seguir(dt, tenso = 0) {
@@ -133,7 +142,7 @@ export class Trenza {
   dibujar(t, energia = 1) {
     const { n, radial, pts, pos, nor } = this;
     const T = _v1, S = _v2, U = _v3, C = _v4;
-    let arco = 0;
+    let arco = 0, fase = 0;
     S.set(1, 0, 0);
     for (let i = 0; i < n; i++) {
       T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]);
@@ -142,16 +151,22 @@ export class Trenza {
       S.addScaledVector(T, -S.dot(T)); // marco transportado: la trenza no se retuerce sola
       if (S.lengthSq() < 1e-6) S.crossVectors(T, UP).lengthSq() < 1e-6 ? S.set(1, 0, 0) : 0;
       S.normalize(); U.crossVectors(T, S);
-      if (i) arco += pts[i].distanceTo(pts[i - 1]);
-      const u = i / (n - 1), onda = this.pulso < 0 ? 0 : Math.exp(-(((u - this.pulso) / 0.05) ** 2)), g = this.grosor * (1.12 - 0.42 * u) * (1 - 0.1 * this.tirante) * (u > this.fijo ? 0.82 : 1) * (1 + 0.4 * onda); // la onda de tensión la hincha al pasar
-      for (let s = 0; s < 3; s++) {
-        const ph = (arco + this.desfase) / (this.grosor * 1.55) + (s * TAU) / 3 + this.fase;
-        const abre = Math.min(1, i / 2);
-        C.copy(pts[i]).addScaledVector(S, Math.sin(ph) * g * 0.92 * abre).addScaledVector(U, Math.sin(ph * 2) * g * 0.42 * abre);
+      const ds = i ? pts[i].distanceTo(pts[i - 1]) : 0;
+      arco += ds;
+      const u = i / (n - 1), onda = this.pulso < 0 ? 0 : Math.exp(-(((u - this.pulso) / 0.05) ** 2));
+      const base = this.perfil ? this.perfil(arco) : this.grosor * (1.12 - 0.42 * u), lleno = Math.min(1, base / this.grosor);
+      const g = base * (1 - 0.1 * this.tirante) * (u > this.fijo ? 0.82 : 1) * (1 + 0.4 * onda * lleno); // la onda de tensión la hincha al pasar
+      fase += this.perfil ? ds / (Math.max(0.028, base) * 1.55) : 0; // el paso del trenzado crece con el grosor, sin saltos
+      const desata = this.suelto * Math.min(1, arco * 2.5);
+      for (let s = 0; s < this.hebrasN; s++) {
+        const fina = s >= 3, ph = (this.perfil ? fase : (arco + this.desfase) / (this.grosor * 1.55)) + (s * TAU) / 3 + this.fase + (fina ? 1.1 : 0);
+        const abre = this.perfil ? 1 : Math.min(1, i / 2);
+        const sep = g * (fina ? 1.25 + 1.9 * desata : 0.92 + 1.3 * desata), grueso = g * (fina ? 0.17 * lleno : 0.6); // al desenrollarse, los mechones se abren
+        C.copy(pts[i]).addScaledVector(S, Math.sin(ph) * sep * abre).addScaledVector(U, (fina ? Math.cos(ph) * sep : Math.sin(ph * 2) * g * (0.42 + 0.9 * desata)) * abre);
         for (let j = 0; j <= radial; j++) {
           const a = (j / radial) * TAU, k = (s * n * (radial + 1) + i * (radial + 1) + j) * 3;
           const nx = S.x * Math.cos(a) + U.x * Math.sin(a), ny = S.y * Math.cos(a) + U.y * Math.sin(a), nz = S.z * Math.cos(a) + U.z * Math.sin(a);
-          pos[k] = C.x + nx * g * 0.6; pos[k + 1] = C.y + ny * g * 0.6; pos[k + 2] = C.z + nz * g * 0.6;
+          pos[k] = C.x + nx * grueso; pos[k + 1] = C.y + ny * grueso; pos[k + 2] = C.z + nz * grueso;
           nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz;
         }
       }
@@ -167,12 +182,14 @@ export class Trenza {
       a.position.copy(pts[j]).lerp(pts[j + 1], x - j);
       T.subVectors(pts[j + 1], pts[j]).normalize();
       a.quaternion.setFromUnitVectors(UP, T);
+      if (this.perfil) { const d = a.userData.u * this.largoVivo, k = Math.min(1, this.perfil(d) / this.grosor); a.scale.setScalar(Math.max(0.001, k * 0.85)); a.visible = this.mesh.visible && d > 1.2; }
       a.userData.halo.scale.setScalar(Math.max(0.001, this.grosor * (2 + 7 * F) * (1 + 0.1 * Math.sin(t * 9 + j))));
       a.userData.halo.material.opacity = 0.2 + 0.45 * F;
     }
     this.punta.position.copy(pts[n - 1]);
     T.subVectors(pts[n - 1], pts[n - 3]).normalize();
     this.punta.quaternion.setFromUnitVectors(UP, T);
+    if (this.perfil) { const k = Math.min(clamp((this.largoVivo - this.raiz - 0.45) / 0.9, 0, 1), this.perfil(this.largoVivo) / this.grosor); this.punta.scale.setScalar(Math.max(0.001, k)); this.punta.visible = this.mesh.visible && k > 0.05; }
     this.brillo.scale.setScalar(this.grosor * (6 + 3 * F));
     this.brillo.material.opacity = Math.min(1, 0.35 + 0.35 * energia + 0.3 * F + 0.15 * Math.sin(t * 14));
   }
@@ -258,7 +275,7 @@ export class TrenzasSkill extends Skill {
     this.hebras = Array.from({ length: N }, (_, i) => {
       const tr = new Trenza(sc, { grosor: H * 0.028, n: LITE ? 24 : 34, radial: LITE ? 5 : 6 });
       tr.anillos.forEach((a) => { a.visible = false; });
-      tr.punta.traverse((o) => { if (o.isMesh) o.visible = false; });
+      tr.punta.traverse((o) => { if (o.isMesh) o.visible = false; }); tr.hebrasVisibles(3); tr.raiz = 0;
       tr.mat.transparent = true; tr.mat.depthWrite = false;
       tr.etereo = i % 2 === 1;
       tr.mat.opacity = tr.etereo ? 0.5 : 0.92;
@@ -355,11 +372,28 @@ export class TrenzasSkill extends Skill {
   }
 
   /* ---------- utilidades ---------- */
-  ancla(lado, out = new THREE.Vector3()) {
-    const { mesh, idx } = this.an;
-    out.fromBufferAttribute(mesh.geometry.attributes.position, idx[lado]);
-    mesh.applyBoneTransform(idx[lado], out);
+  nudo(lado, cual, out = new THREE.Vector3()) {
+    const { mesh, lados } = this.an, q = lados[lado][cual];
+    out.copy(q.p);
+    mesh.applyBoneTransform(q.i, out);
     return out.applyMatrix4(mesh.matrixWorld);
+  }
+  ancla(lado, out) { return this.nudo(lado, 'aro', out); }
+  // dirección en la que la trenza sale por debajo de su aro
+  salida(lado) { return this.nudo(lado, 'punta').sub(this.ancla(lado)).normalize(); }
+  // antepone al camino el tramo de la trenza original: nacimiento → aro (así es UNA sola pieza)
+  desdeRaiz(lado, ruta) {
+    const a = this.nudo(lado, 'raiz'), b = this.ancla(lado), tramo = [];
+    for (let k = 0; k < 6; k++) tramo.push(a.clone().lerp(b, k / 6));
+    return tramo.concat(ruta);
+  }
+  // grosor a lo largo del látigo: el de la trenza original hasta pasar el aro, y desde ahí va engordando
+  grosorEn(d, i) {
+    const H = this.p.H, original = H * 0.0165, grueso = H * 0.064, raiz = this.largoRaiz[i];
+    const t = this.transforma;
+    const sube = ease(clamp((d - raiz - 0.06) / (H * 0.62), 0, 1));
+    const antes = original * (1 + 0.25 * t);                                    // sobre la cabeza apenas se hincha: no la atraviesa
+    return lerp(antes, lerp(original * 1.15, grueso * (1.08 - 0.3 * clamp((d - 2) / 9, 0, 1)), sube * t), clamp((d - raiz * 0.6) / (raiz * 0.4 + 0.05), 0, 1));
   }
   suelo(x, z, y) { return this.p.floorY(x, z, y + 1.5); }
   ejes() { const f = this.fwd; return { f: V(f.x, 0, f.z), l: V(f.z, 0, -f.x) }; } // l = su izquierda
@@ -373,9 +407,9 @@ export class TrenzasSkill extends Skill {
   // recorrido libre: sale del aro hacia delante y hacia fuera (nunca a través de la armadura) y llega a `fin`
   rutaLibre(lado, fin, arco = 0.3) {
     const H = this.p.H, { f, l } = this.ejes(), s = lado ? 1 : -1, a = this.ancla(lado), L = a.distanceTo(fin);
-    const c1 = a.clone().addScaledVector(f, H * 0.32 + L * 0.1).addScaledVector(l, s * (H * 0.35 + L * 0.2));
+    const c1 = a.clone().addScaledVector(this.salida(lado), Math.min(H * 0.42, L * 0.45)).addScaledVector(f, L * 0.1).addScaledVector(l, s * L * 0.2); // sale del aro siguiendo la trenza
     const c2 = fin.clone().lerp(a, 0.35).addScaledVector(l, s * L * 0.14); c2.y += L * arco;
-    return bezier(a, c1, c2, fin, 48);
+    return this.desdeRaiz(lado, bezier(a, c1, c2, fin, 48));
   }
   // recorrido de atrapar: arco abierto por su lado hasta el costado del enemigo y varias vueltas en hélice a su torso
   rutaPresa(q, i, apriete, arco = 0.2) {
@@ -385,9 +419,9 @@ export class TrenzasSkill extends Skill {
     const y0 = c.y + h * (dos ? (i ? 0.5 : 0.16) : 0.2), sube = h * (dos ? 0.34 : 0.52), vueltas = dos ? 1.9 : 2.3;
     const punto = (u) => { const an = ang0 + s * u * TAU * vueltas; return V(c.x + Math.cos(an) * r, y0 + u * sube, c.z + Math.sin(an) * r); };
     const entra = punto(0), L = a.distanceTo(entra), tg = V(-Math.sin(ang0) * s, 0, Math.cos(ang0) * s);
-    const c1 = a.clone().addScaledVector(f, H * 0.4).addScaledVector(l, s * (H * 0.45 + L * 0.24)); c1.y += L * arco;
+    const c1 = a.clone().addScaledVector(this.salida(i), H * 0.45).addScaledVector(f, H * 0.15).addScaledVector(l, s * L * 0.24); c1.y += L * arco * 0.8;
     const c2 = entra.clone().addScaledVector(tg, -L * 0.3); c2.y += L * arco * 0.6;
-    const ruta = bezier(a, c1, c2, entra, 48), entrada = largo(ruta);
+    const ruta = this.desdeRaiz(i, bezier(a, c1, c2, entra, 48)), entrada = largo(ruta);
     for (let k = 1; k <= 72; k++) ruta.push(punto(k / 72));
     return { ruta, entrada, total: largo(ruta), cil: { x: c.x, z: c.z, r: r * 0.86, y0: c.y, y1: c.y + h } };
   }
@@ -396,7 +430,7 @@ export class TrenzasSkill extends Skill {
     if (amp <= 0.001) return;
     const a = tr.goal[0], dir = tr.goal[tr.n - 1].clone().sub(a).normalize(), side = new THREE.Vector3().crossVectors(dir, UP).normalize();
     for (let i = 1; i < tr.n; i++) {
-      const u = i / (tr.n - 1), d = u * L, env = Math.sin(Math.min(1, d / libre) * Math.PI);
+      const d = (i / (tr.n - 1)) * L, ini = tr.raiz + 0.15, env = Math.sin(clamp((d - ini) / Math.max(0.1, libre - ini), 0, 1) * Math.PI);
       if (d >= libre) break;
       tr.goal[i].addScaledVector(side, Math.sin(d * 1.9 - fase) * amp * env);
       tr.goal[i].y += Math.cos(d * 1.9 - fase) * amp * 0.7 * env;
@@ -408,10 +442,12 @@ export class TrenzasSkill extends Skill {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const q of tr.goal) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
     const solidos = w.solidsNear ? w.solidsNear(x0, x1, z0, z1, []) : [];
-    let gy = this.suelo(p.pos.x, p.pos.z, p.pos.y);
-    for (let i = 2; i < tr.n; i++) {
+    let gy = this.suelo(p.pos.x, p.pos.z, p.pos.y), d0 = 0;
+    for (let i = 1; i < tr.n; i++) {
       const q = tr.goal[i];
-      if (i % 5 === 2) gy = this.suelo(q.x, q.z, Math.max(q.y, ref - 1.5));
+      d0 += q.distanceTo(tr.goal[i - 1]);
+      if (d0 < tr.raiz + 0.3) continue; // el tramo de la trenza original se respeta tal cual
+      if (i % 5 === 0) gy = this.suelo(q.x, q.z, Math.max(q.y, ref - 1.5));
       const dx = q.x - p.pos.x, dz = q.z - p.pos.z, d = Math.hypot(dx, dz);
       if (d < R && q.y < p.pos.y + H * 0.82 && q.y > p.pos.y - 0.2) { const f = this.fwd, k = d < 1e-3 ? 0 : R / d; q.x = k ? p.pos.x + dx * k : p.pos.x + f.x * R; q.z = k ? p.pos.z + dz * k : p.pos.z + f.z * R; }
       if (q.y < gy + 0.14 && q.y > gy - 2.5) q.y = gy + 0.14;
@@ -446,11 +482,11 @@ export class TrenzasSkill extends Skill {
       else if (s === 'tension2') alza = lerp(-0.35, -0.9, k);
       else if (s === 'lanzar') alza = -0.9;
       else if (s === 'retraer') alza = -0.9 * (1 - k);
-      fx.rot(B.upper_arm_L, 1, 0, 0, alza * 0.8); fx.rot(B.upper_arm_R, 1, 0, 0, alza * 0.8);
-      fx.rot(B.forearm_L, 1, 0, 0, alza * 0.3); fx.rot(B.forearm_R, 1, 0, 0, alza * 0.3);
+      fx.rot(B.upper_arm_L, 1, 0, 0, alza * 0.3); fx.rot(B.upper_arm_R, 1, 0, 0, alza * 0.3);
+      fx.rot(B.forearm_L, 1, 0, 0, alza * 0.1); fx.rot(B.forearm_R, 1, 0, 0, alza * 0.1);
       fx.rot(B.chest, 1, 0, 0, pecho); fx.rot(B.chest, 0, 1, 0, giro * 0.6);
       fx.rot(B.head, 1, 0, 0, cabeza); fx.rot(B.head, 0, 1, 0, giro * 0.3);
-      fx.rot(B.upper_arm_L, 0, 0, 1, brazo * 0.55); fx.rot(B.upper_arm_R, 0, 0, 1, -brazo * 0.55);
+      fx.rot(B.upper_arm_L, 0, 0, 1, brazo * 0.8); fx.rot(B.upper_arm_R, 0, 0, 1, -brazo * 0.8);
     });
   }
   aroBase(escala) { this.aros.forEach((s, i) => { s.position.copy(this.ancla(i)); if (escala !== undefined) s.scale.setScalar(Math.max(0.001, escala)); }); }
@@ -466,28 +502,51 @@ export class TrenzasSkill extends Skill {
   /* ---------- 1. carga: los aros se encienden y las dos trenzas se separan del cuerpo ---------- */
   enterCharge() {
     this.cuerpo();
-    this.presas = []; this.desde = null; this.forma = null; this.mezcla = 0;
-    this.trenzas = [0, 1].map(() => { const tr = new Trenza(this.g.scene, { grosor: this.p.H * 0.066, n: LITE ? 60 : 104, radial: LITE ? 5 : 8 }); this.track({ kill: () => tr.dispose() }); tr.visible(false); return tr; });
+    this.presas = []; this.desde = null; this.forma = null; this.mezcla = 0; this.largoRaiz = [0.2, 0.2]; this.transforma = 0; this.pulsos = -1;
+    this.trenzas = [0, 1].map((i) => { const tr = new Trenza(this.g.scene, { grosor: this.p.H * 0.066, n: LITE ? 60 : 104, radial: LITE ? 5 : 8 }); tr.raiz = 0.2; tr.perfil = (d) => this.grosorEn(d, i); this.track({ kill: () => tr.dispose() }); tr.visible(false); return tr; });
     this.aros = [0, 1].map(() => { const s = glowSprite(BLUE); s.visible = true; s.scale.setScalar(0.001); this.g.scene.add(s); this.track({ kill: () => { this.g.scene.remove(s); s.material.dispose(); } }); return s; });
     this.amb = this.v2.ambience({ color: '#2a4a8a', alpha: 0.2, blend: 'multiply', exposure: 0.82, dur: 3.6, fin: 0.3, fout: 0.8 });
     this.sfx('shimmer'); audio.whoosh();
   }
   reposo(i, k) {
     const p = this.p, H = p.H, { f, l } = this.ejes(), s = i ? 1 : -1, a = this.ancla(i);
-    const tip = a.clone().addScaledVector(f, H * 0.5).addScaledVector(l, s * H * 1.25); tip.y = p.pos.y + H * (1.05 + 0.08 * Math.sin(this.t * 2.6 + i));
+    const tip = a.clone().addScaledVector(f, H * 0.55).addScaledVector(l, s * H * 1.1); tip.y = p.pos.y + H * (1.05 + 0.08 * Math.sin(this.t * 2.6 + i));
     return a.lerp(tip, ease(k));
   }
+  // coloca la trenza sobre su camino (longitud L) y le da el grosor que corresponde a cada punto
+  tender(tr, i, ruta, L) {
+    this.largoRaiz[i] = this.nudo(i, 'raiz').distanceTo(this.ancla(i));
+    tr.raiz = this.largoRaiz[i]; tr.largoVivo = L;
+    recorrer(tr, ruta, L);
+  }
+  // largo de la trenza original: nacimiento → aro → punta
+  corto(i) { return this.largoRaiz[i] + this.ancla(i).distanceTo(this.nudo(i, 'punta')); }
+  // camino exacto de la trenza original
+  original(i) { return this.desdeRaiz(i, [this.ancla(i), this.nudo(i, 'punta')]); }
   tickCharge(dt, k) {
-    const p = this.p, H = p.H, sale = ease(clamp((k - 0.15) / 0.85, 0, 1));
+    const p = this.p, H = p.H;
     this.pose.sy = 1 - 0.07 * Math.sin(clamp(k / 0.45, 0, 1) * Math.PI) - 0.02 * ease(k);
-    this.aroBase(H * (0.08 + 0.2 * ease(k) + 0.02 * Math.sin(this.t * 8)));
+    this.aroBase(H * (0.06 + 0.1 * ease(k) + 0.04 * Math.sin(k * Math.PI * 5) ** 2)); // pulsos azules y dorados en los aros
+    const pulsos = Math.floor(k * 3.2);
+    if (pulsos !== this.pulsos && k < 0.95) {
+      this.pulsos = pulsos;
+      for (let i = 0; i < 2; i++) { const a = this.ancla(i); this.vfx.ring(a.x, a.y, a.z, { r0: 0.05, r1: 0.34, dur: 0.22, color: pulsos % 2 ? ORO : BLUE, opacity: 0.9 }); }
+    }
+    const sale = ease(clamp((k - 0.3) / 0.7, 0, 1));
+    this.transforma = ease(clamp((k - 0.2) / 0.75, 0, 1));
     this.trenzas.forEach((tr, i) => {
-      tr.visible(k > 0.15);
-      const ruta = this.rutaLibre(i, this.reposo(i, 1), 0.55), L = lerp(H * 0.2, largo(ruta), sale);
-      recorrer(tr, ruta, L); this.ondular(tr, H * 0.14 * sale, this.t * 5 + i * 2.4, L, L); this.evitar(tr);
-      tr.seguir(dt); tr.dibujar(this.t, k);
-      if (Math.random() < 0.5) this.chispas(this.ancla(i), 1, 0.1);
-      if (Math.random() < 0.5) { const q = tr.pts[Math.floor(rnd(2, tr.n))]; this.g.fx.sparkle(q.x, q.y, q.z, ORO, 0.5); }
+      tr.visible(k > 0.12);
+      this.largoRaiz[i] = this.nudo(i, 'raiz').distanceTo(this.ancla(i));
+      const ruta = this.rutaLibre(i, this.reposo(i, 1), 0.5), corta = this.corto(i), total = largo(ruta);
+      // primero la trenza original se eleva; después se alarga
+      const eleva = ease(clamp((k - 0.15) / 0.4, 0, 1));
+      this.tender(tr, i, ruta, lerp(corta, total, sale));
+      const quieta = this.original(i), lq = largo(quieta);
+      if (eleva < 1) { const viva = tr.goal.map((v) => v.clone()); recorrer(tr, quieta, Math.min(lq, corta)); tr.goal.forEach((v, j) => v.lerp(viva[j], eleva)); tr.desfase = -tr.largoVivo; }
+      tr.suelto = Math.sin(clamp((k - 0.2) / 0.75, 0, 1) * Math.PI); // los mechones se separan y vuelven a trenzarse, ya gruesos
+      this.ondular(tr, H * 0.1 * sale, this.t * 5 + i * 2.4, tr.largoVivo, tr.largoVivo); this.evitar(tr);
+      tr.seguir(dt, 1); tr.dibujar(this.t, k);
+      if (Math.random() < 0.7) { const q = tr.pts[Math.floor(rnd(1, tr.n))]; this.g.fx.sparkle(q.x, q.y, q.z, Math.random() < 0.5 ? ORO : BLUE, 0.5); }
     });
   }
 
@@ -505,6 +564,7 @@ export class TrenzasSkill extends Skill {
   // dibuja las dos trenzas: recorren su camino hasta la presa y se enrollan; sin presa, van hacia `libre(i)`
   latiguear(dt, libre, { envuelve = 1, avance = 1, apriete = 1, energia = 1, onda = 0, rapido = 1, arco = 0.2 } = {}) {
     const H = this.p.H, corta = H * 1.3;
+    this.transforma = 1;
     for (let i = 0; i < 2; i++) {
       const tr = this.trenzas[i], q = this.presas.find((x) => x.trenzas.includes(i));
       let ruta, L, libreL;
@@ -519,7 +579,7 @@ export class TrenzasSkill extends Skill {
         ruta = this.rutaLibre(i, libre(i), 0.22); const total = largo(ruta);
         L = lerp(Math.min(corta, total), total, avance); libreL = L; tr.fijo = 2;
       }
-      recorrer(tr, ruta, L);
+      this.tender(tr, i, ruta, L); tr.suelto = 0;
       this.ondular(tr, H * onda, this.t * 7 + i * Math.PI, Math.min(L, libreL), L);
       this.evitar(tr);
       if (this.forma && this.mezcla > 0) tr.goal.forEach((v, j) => v.lerp(this.forma[i][j], this.mezcla)); // sale de donde estaba, sin saltos
@@ -722,20 +782,25 @@ export class TrenzasSkill extends Skill {
   tickBack(dt, k) {
     const p = this.p, H = p.H;
     if (!this.desde) { this.desde = this.trenzas.map((tr) => tr.pts.map((v) => v.clone())); this.camara(0); }
-    const e = ease(clamp(k / 0.94, 0, 1));
+    const e = ease(clamp(k / 0.8, 0, 1)), vuelve = ease(clamp((k - 0.5) / 0.5, 0, 1));
+    this.transforma = 1 - ease(clamp((k - 0.3) / 0.7, 0, 1)); // va perdiendo volumen
     this.trenzas.forEach((tr, i) => {
       tr.fuego = 0; tr.tirante = 0; tr.pulso = -1; tr.fijo = 2; tr.obstaculos.length = 0;
-      const a = this.ancla(i), delta = a.clone().sub(this.desde[i][0]), ruta = this.desde[i].map((v) => v.clone().add(delta));
-      const total = largo(ruta), L = lerp(total, H * 0.18, e);
-      recorrer(tr, ruta, L);
-      const casa = this.reposo(i, 1 - e);
-      tr.goal.forEach((v, j) => v.lerp(a.clone().lerp(casa, j / (tr.n - 1)), e * e)); // se va relajando hacia el aro
-      this.ondular(tr, H * 0.2 * Math.sin(e * Math.PI), -this.t * 9 + i * 2, L, L); // ondas de la punta a la raíz
+      this.largoRaiz[i] = this.nudo(i, 'raiz').distanceTo(this.ancla(i));
+      const a = this.ancla(i), ruta = this.desde[i].map((v) => v.clone()), delta = this.nudo(i, 'raiz').sub(ruta[0]);
+      ruta.forEach((v) => v.add(delta));
+      const corta = this.corto(i), L = lerp(Math.max(corta, largo(ruta)), corta, e);
+      this.tender(tr, i, ruta, L);
+      this.ondular(tr, H * 0.18 * Math.sin(e * Math.PI), -this.t * 9 + i * 2, L, L); // ondas de la punta a la raíz
       this.evitar(tr);
-      tr.seguir(dt * 1.5, 0.6); tr.dibujar(this.t, 0.6 * (1 - e));
-      if (Math.random() < 0.5) { const q = tr.pts[tr.n - 1]; this.chispas(q, 1, 0.08); }
+      // los mechones se vuelven a entrelazar y la forma termina EXACTAMENTE sobre la trenza original
+      tr.suelto = 0.6 * Math.sin(clamp((k - 0.35) / 0.65, 0, 1) * Math.PI);
+      if (vuelve > 0) { const viva = tr.goal.map((v) => v.clone()); recorrer(tr, this.original(i), corta); tr.goal.forEach((v, j) => v.lerp(viva[j], 1 - vuelve)); tr.desfase = -corta; }
+      tr.seguir(dt * 1.5, 0.6 + 0.4 * vuelve); if (vuelve >= 1) tr.pts.forEach((v, j) => v.copy(tr.goal[j]));
+      tr.dibujar(this.t, 0.6 * (1 - e));
+      if (Math.random() < 0.5) this.chispas(tr.pts[tr.n - 1], 1, 0.06);
     });
-    this.aroBase(H * 0.28 * (1 - 0.6 * e));
+    this.aroBase(H * 0.16 * (1 - e));
     this.pose.sy = lerp(0.95, 0.97, ease(k)); this.pose.rx = 0.12;
   }
   enterRest() {
