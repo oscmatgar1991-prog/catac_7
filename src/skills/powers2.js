@@ -11,6 +11,7 @@ import { SPEED2 } from './speedfx2.js';
 import { propsNear, captureProp, dropFlung } from './envreact.js';
 import { makeSaturnStaffSkill, speedVoya } from './voya.js';
 import { installRemates } from './remates.js';
+import { installComboJago } from './combo_jago.js';
 
 // ACTUALIZACIÓN DE BOTONES: animaciones de VELOCIDAD (botón 1), ARMAS (7), Tornados y Garras de Ámbar, Visión de Lira.
 // Números en skills/config.js (HERO_SKILLS / HERO_BUTTONS).
@@ -1813,7 +1814,8 @@ export class VisionSkill extends Skill {
 // VOYA: arma (Cetro de Saturno, usa la base de las armas) y efecto de su botón de velocidad (skills/voya.js)
 export const SaturnStaffSkill = makeSaturnStaffSkill(WeaponSkill, back);
 // REMATE DEL COMBO: el 3.er golpe de cada arma (skills/remates.js). Los golpes 1 y 2 no cambian.
-installRemates([KatanaSkill, HammerSkill, SpearSkill, BoomerangSkill, AxeSkill, ScytheSkill, DiscSkill, SaturnStaffSkill]);
+installComboJago(KatanaSkill); // Jaglion: combo cinematográfico propio
+installRemates([HammerSkill, SpearSkill, BoomerangSkill, AxeSkill, ScytheSkill, DiscSkill, SaturnStaffSkill]);
 SpeedFxSkill.prototype.voya = speedVoya;
 
 export const POWER2_CLASSES = {

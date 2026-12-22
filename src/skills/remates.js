@@ -72,7 +72,7 @@ function focusRing(c, color, dur, r = 2.4) {
 
 /* ---------- reacción del enemigo ---------- */
 // Solo toca valores visuales que el juego ya usa (liftY, liftSpin, punch, animación de golpe).
-function react(c, t, { height = 1.2, spin = 0, dur = 0.75, shake = 0 } = {}) {
+export function react(c, t, { height = 1.2, spin = 0, dur = 0.75, shake = 0 } = {}) {
   if (!t || t.prop || t.dead) return;
   t.punch = 1;
   const dx = t.pos.x - c.p.pos.x, dz = t.pos.z - c.p.pos.z, l = Math.hypot(dx, dz) || 1;
