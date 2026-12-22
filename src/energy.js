@@ -10,11 +10,24 @@ export const ENERGY = {
   especialDoble: 50,   // habilidad especial de DOS clics: coste total de la activación (no se suma al de un clic)
 };
 
+// COSTE POR HABILIDAD de cada héroe (clave = la de skills/config.js; `power` = el poder base de velocidad). Manda sobre el coste
+// por papel de arriba. Lo que no esté aquí (arma, vuelo de Ámbar) conserva ese coste por papel.
+export const HERO_COST = {
+  jago: { rock: 30, obsidian: 30, giant: 30, skill: 10, pillar: 10 },
+  kairo: { power: 10, lava: 30, geyser: 30, skill: 10, atrapacola: 10 },
+  kyra: { power: 10, fusion: 40, leafward: 20, aurora: 40, slide: 10, solstice: 30, skill: 20 },
+  halley: { power: 10, skill: 20, mirage: 20, ears: 10, vueloarena: 30 },
+  lira: { power: 10, blood: 30, umbra: 20, vision: 20, spring: 10, penumbra: 20 },
+  ambar: { power: 20, storm: 40, overload: 20, fusion: 30 },
+  nilo: { power: 10, tsunami: 30, maelstrom: 30, skill: 10, blinkonda: 40 },
+  voya: { power: 5, rift: 30, regen: 30, saturn: 40, fists: 5, trenzas: 30 }, // power: 5 por cada salto de Éter
+};
+
 export class Energy {
   constructor(ui, audio) { this.ui = ui; this.audio = audio; this.v = ENERGY.max; }
   
   reset() { this.v = ENERGY.max; this.ui.setEnergy(this.v, ENERGY.max); }
-  cost(hero, key, role, doble = false) { return doble && role === 'especial' ? ENERGY.especialDoble : ENERGY.cost[role] ?? 0; }
+  cost(hero, key, role, doble = false) { return HERO_COST[hero]?.[key] ?? (doble && role === 'especial' ? ENERGY.especialDoble : ENERGY.cost[role] ?? 0); }
   // ¿alcanza? Si no, avisa (visual y sonoro) y devuelve false
   require(cost, have = this.v) {
     if (cost <= have) return true;

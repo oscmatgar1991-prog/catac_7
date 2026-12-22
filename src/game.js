@@ -403,8 +403,9 @@ export class Game {
       if (p.fly) { ui.banner('find', a.icon, 'No disponible mientras vuelas'); return false; }
       const nEv = p.events.length;
       const ch = p.etherChain;
-      const running = !!(ch && p.hero.power.type === 'ether' && ch.n < 3 && (ch.win > 0 || p.dashT > 0)); // 2.º y 3.er salto de Éter: misma activación, no se cobra
-      const cost = running ? 0 : this.energy.cost(this.hero.id, 'power', 'velocidad');
+      const running = !!(ch && p.hero.power.type === 'ether' && ch.n < 3 && (ch.win > 0 || p.dashT > 0)); // 2.º y 3.er salto de Éter: misma activación
+      // cada salto de Éter cuesta lo suyo; si el siguiente ya está preparado, volver a pulsar no cobra otra vez
+      const cost = running && ch.queued ? 0 : this.energy.cost(this.hero.id, 'power', 'velocidad');
       if (!this.energy.require(cost)) return false;
       let used = p.usePower(this.fx);
       // Los poderes de agua/hielo solo funcionan sobre agua; en un combate de jefe no pueden dejar al héroe sin ataque.
@@ -496,7 +497,9 @@ export class Game {
     this._tapBypass = true;
     try { ok = this.useAbility(); } finally { this._tapBypass = false; }
     // si el 1.º no pudo salir (recargando), un botón de dos habilidades aún deja pedir la 2.ª
-    this.tapPending = ok || a.alt || segundo.propia ? { a, t: performance.now(), win, snap: ok ? snap : null } : null; // desde que termina de lanzar: un tirón no se come la ventana
+    // sin energía para la de un clic, la de dos clics (si cuesta menos: Roca emergente) se sigue pudiendo pedir
+    const corta = !ok && this.energy.cost(this.hero.id, a.key || 'power', a.role) > this.energy.v;
+    this.tapPending = ok || a.alt || segundo.propia || corta ? { a, t: performance.now(), win, snap: ok ? snap : null } : null; // desde que termina de lanzar: un tirón no se come la ventana
     if (this.tapPending) ui.tapWait(this.abIndex);
     return ok;
   }
