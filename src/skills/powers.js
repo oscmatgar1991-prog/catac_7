@@ -13,6 +13,7 @@ import { crackDecal } from './powers3.js';
 import { GroundSwirl } from './swirl.js';
 import { addExtra } from './animesp.js';
 import { CLONE_ROLES, openSelect, closeSelect, tickSelect, cycleSelect, keySelect, canConfirm, confirmSelect, tickJobs, disposeJobs, copyPower } from './fenecclones.js';
+import { auroraShow } from '../auroragfx.js';
 
 // PODERES ESPECIALES NUEVOS (3 por héroe; la Zorra Ártica tiene 4).
 // Cada poder es una lista de etapas PREPARACIÓN → EJECUCIÓN → RECUPERACIÓN (como skills/hero.js).
@@ -1124,6 +1125,7 @@ export class AuroraSkill extends Skill {
     if (this.g.frost) { this.g.frost.start(llega + fin + hold + fout, { fin, fout, area: { center: () => c0, r: d.radius, speed: d.waveSpeed, bossK: d.bossSlow, dmgPct: true, sinJefe: true } }); this.hielo = true; }
     [0x3a8cff, 0x40f0ff, 0x40ffd0, 0xa070ff, 0x60ffa0].forEach((col, i) => this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: d.radius * (1 - i * 0.04), dur: llega + i * 0.08, color: col, opacity: 0.55 }));
     auroraWave(this, c0, d.radius, llega);
+    this.show = auroraShow(this, c0, terrainH, auroraWave); // danza de auroras, descarga polar, fractura y daño final
     if (this.g.cores) this.auroraCore = this.g.cores.aurora(c0, llega + fin + hold + fout, d.radius); // núcleo eléctrico sobre la zona (solo dibujo)
     this.sfx('chime');
     this.shake(0.22);
@@ -1187,6 +1189,7 @@ export class AuroraSkill extends Skill {
   undo() {
     if (this.fx0) { this.fx0.shield.dispose(); this.fx0.area.dispose(); this.vfx.kill(this.fx0.item); this.fx0 = null; }
     if (this.picos) this.vfx.kill(this.picos);
+    if (this.show) this.show.kill();
     if (this.hielo && this.g.frost) { this.g.frost.T = 0; this.g.frost.clear(); }
     if (this.amb && this.amb.kill) this.amb.kill();
   }
@@ -2106,7 +2109,7 @@ export class ObsidianSkill extends Skill {
       { name: 'invocar', dur: d.prep, enter: this.enterCall, tick: this.tickCall },
       { name: 'puno', dur: d.fistT || 0.3, enter: this.enterFist, tick: this.tickFist },
       { name: 'avalancha', dur: d.exec, enter: this.enterRun, tick: this.tickRun },
-      { name: 'recuperacion', dur: d.recover, enter: () => { this.tkEnd(); this.lock(false); this.finale(); this.shatter(); this.crumbleArmor(); }, tick: (dt, k) => { const e = ease(k); pose.rx = lerp(0.3, 0, e); pose.sy = lerp(0.92, 1.0, e) + 0.03 * Math.sin(Math.min(1, k * 1.5) * Math.PI); pose.dy = 0; this.stanceK = 1 - e; this.punchK = (1 - e) * 0.6; } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { this.tkEnd(); this.lock(false); this.finale(); this.shatter(); this.crumbleArmor(); }, tick: (dt, k) => { const u = d.prep + (d.fistT || 0.3) + d.exec; this.heroPose(u + k * d.recover); } },
     ];
   }
   /* ---------- TELEQUINESIS DE OBSIDIANA: cientos de fragmentos se alzan del suelo, orbitan en anillos concéntricos
@@ -2154,7 +2157,7 @@ export class ObsidianSkill extends Skill {
     this.tkp.forEach((q) => { q.fa = q.a; });
   }
   tickFist(dt, k) {
-    this.stanceK = 1; this.punchK = 0.3 * k; this.pose.rx = 0.2 + 0.1 * k;
+    this.heroPose(this.def.prep + this.t);
     this.tkOrbitar(dt, 1, 'quieto');
     for (let i = 0; i < 2; i++) { const q = this.tkp[Math.floor(Math.random() * this.tkp.length)]; this.vfx.sparks(q.pos.x, q.pos.y, q.pos.z, 0xc8a0ff, 2, 1.2); }
   }
@@ -2186,7 +2189,7 @@ export class ObsidianSkill extends Skill {
     this.sfx('rumble');
     this.shake(0.15);
     const d = this.def;
-    this.stanceK = 0; this.punchK = 0;
+    this.hk = null;
     this.tkCrear();
     ui.banner('find', '🖤 Telequinesis de Obsidiana', 'La obsidiana se alza del suelo y gira a su alrededor…');
     this.strip = this.track(this.vfx.telegraph('strip', { x: this.o.x, z: this.o.z, x2: this.o.x + this.dir.x * d.length, z2: this.o.z + this.dir.z * d.length, width: d.width, color: 0x6a40a0, opacity: 0.3 }));
@@ -2196,8 +2199,7 @@ export class ObsidianSkill extends Skill {
   tickCall(dt, k) {
     const pose = this.pose;
     this.tkOrbitar(dt, k, k < 0.7 ? 'sube' : 'orbita');
-    this.stanceK = ease(Math.min(1, k / 0.35));
-    pose.rx = 0.16 * this.stanceK; pose.sy = 1 - 0.08 * this.stanceK; pose.dy = -0.05 * this.stanceK; // postura firme, agachada y adelantada
+    this.heroPose(this.t);
     this.strip.setProgress(k);
     this.shake(0.03 + 0.06 * k);
     // GRIETAS LUMINOSAS violetas y negras que se abren por el terreno ANTES de la erupción, avanzando por el recorrido, con polvo y piedrecillas que tiemblan
@@ -2209,7 +2211,7 @@ export class ObsidianSkill extends Skill {
         this.crackAt += rnd(0.8, 1.4);
       }
       if (Math.random() < 0.5) { const r = rnd(0, reach + 1), s = rnd(-0.5, 0.5) * d2.width, x = this.o.x + ux * r - uz * s, z = this.o.z + uz * r + ux * s; this.g.fx.rock(x, terrainH(x, z) + 0.1, z); }
-      if (this.p.model) this.pose.dy = -0.05 * this.stanceK + 0.012 * Math.sin(this.t * 38) * k;   // concentra energía: el cuerpo vibra con la fuerza acumulada
+      if (this.p.model) pose.dy += 0.008 * Math.sin(this.t * 38) * k;   // concentra energía: el cuerpo vibra con la fuerza acumulada
     }
     // las placas de roca van cubriendo los brazos, del hombro al puño
     const fx = this.g.fx, a = clamp((k - 0.2) / 0.7, 0, 1);
@@ -2221,16 +2223,40 @@ export class ObsidianSkill extends Skill {
     if (a > 0 && a < 1 && Math.random() < 0.35) this.sfx('roll');
     if (Math.random() < 0.4) { const s = rnd(-0.5, 0.5) * this.def.width; this.g.fx.rock(this.o.x - this.dir.z * s, terrainH(this.o.x, this.o.z) + 0.2, this.o.z + this.dir.x * s); }
   }
-  // huesos: guardia de combate (brazos delante y codos flexionados, rodillas dobladas) y el golpe al suelo
+  /* POSE DE SUPERHÉROE (solo huesos e inclinación; tiempos, piedras y daño son los de siempre)
+     preparación firme → carga con el brazo derecho atrás y el izquierdo al frente → lanzamiento con todo el torso → guardia → reposo.
+     `T` = segundos desde que empieza el poder; el lanzamiento coincide con la salida de la obsidiana. */
+  heroPose(T) {
+    const d = this.def, sale = d.prep + (d.fistT || 0.3), fin = sale + d.exec + d.recover;
+    const cero = { aR: 0, aRz: 0, eR: 0, aL: 0, aLz: 0, eL: 0, tR: 0, tL: 0, tz: 0, sR: 0, sL: 0, giro: 0, pecho: 0, cab: 0, cabx: 0, rx: 0, sy: 1, dy: 0 };
+    const firme = { ...cero, aR: -0.15, aRz: 0.55, eR: -1.25, aL: -0.15, aLz: 0.55, eL: -1.25, tR: -0.3, tL: -0.3, tz: 0.2, sR: 0.5, sL: 0.5, pecho: -0.16, cabx: 0.06, sy: 0.98, dy: -0.06 };
+    const carga = { ...cero, aR: 1.0, aRz: 1.45, eR: -0.95, aL: -1.55, aLz: 0.12, eL: -0.15, tR: 0.22, tL: -0.62, tz: 0.2, sR: 0.55, sL: 0.75, giro: -0.6, pecho: -0.14, cab: 0.45, rx: -0.08, sy: 0.97, dy: -0.09 };
+    const lanza = { ...cero, aR: -1.75, aRz: 0.08, eR: -0.08, aL: 0.75, aLz: 0.6, eL: -1.2, tR: 0.45, tL: -0.82, tz: 0.14, sR: 0.3, sL: 0.85, giro: 0.5, pecho: 0.22, cab: -0.35, cabx: -0.18, rx: 0.24, sy: 0.96, dy: -0.11 };
+    const guardia = { ...cero, aR: -1.0, aRz: 0.25, eR: -0.7, aL: -0.45, aLz: 0.4, eL: -1.2, tR: -0.1, tL: -0.45, tz: 0.16, sR: 0.45, sL: 0.55, giro: 0.14, pecho: 0.08, cab: -0.1, rx: 0.12, sy: 0.98, dy: -0.06 };
+    const claves = [[0, cero], [d.prep * 0.85, firme], [sale - 0.08, carga], [sale + 0.14, lanza], [sale + 0.75, lanza], [sale + 1.35, guardia], [fin - d.recover, guardia], [fin, cero]];
+    let i = 0;
+    while (i < claves.length - 2 && T > claves[i + 1][0]) i++;
+    const [t0, A] = claves[i], [t1, B] = claves[i + 1];
+    let u = clamp((T - t0) / Math.max(1e-3, t1 - t0), 0, 1);
+    if (B === lanza && A === carga) u = 1 - Math.pow(1 - u, 3) + Math.sin(u * Math.PI) * 0.08; // latigazo: arranca fuerte y rebasa un poco
+    else u = u * u * (3 - 2 * u);
+    const P = this.hk || (this.hk = {});
+    for (const n in cero) P[n] = A[n] + (B[n] - A[n]) * u;
+    this.pose.rx = P.rx; this.pose.sy = P.sy; this.pose.dy = P.dy;
+  }
   stanceBones(B, fx) {
-    const e = this.stanceK || 0, pu = this.punchK || 0;
-    for (const S of ['L', 'R']) {
-      fx.rot(B[`upper_arm_${S}`], 1, 0, 0, -0.95 * e - 0.55 * pu);
-      fx.rot(B[`forearm_${S}`], 1, 0, 0, -1.35 * e * (1 - 0.75 * pu));
-      fx.rot(B[`thigh_${S}`], 1, 0, 0, -0.32 * e);
-      fx.rot(B[`shin_${S}`], 1, 0, 0, 0.5 * e);
+    const P = this.hk;
+    if (!P) return;
+    const col = B.spine || B.spine_1, pecho = B.chest || B.spine_2 || B.spine_3;
+    fx.rot(col, 0, 1, 0, P.giro * (pecho ? 0.55 : 1)); fx.rot(pecho, 0, 1, 0, P.giro * 0.45);
+    fx.rot(pecho || col, 1, 0, 0, P.pecho);
+    fx.rot(B.head, 0, 1, 0, P.cab); fx.rot(B.head, 1, 0, 0, P.cabx);
+    for (const [S, k] of [['L', 1], ['R', -1]]) {
+      fx.rot(B[`upper_arm_${S}`], 1, 0, 0, P['a' + S]); fx.rot(B[`upper_arm_${S}`], 0, 0, 1, k * P['a' + S + 'z']);
+      fx.rot(B[`forearm_${S}`], 1, 0, 0, P['e' + S]);
+      fx.rot(B[`thigh_${S}`], 1, 0, 0, P['t' + S]); fx.rot(B[`thigh_${S}`], 0, 0, 1, k * P.tz);
+      fx.rot(B[`shin_${S}`], 1, 0, 0, P['s' + S]);
     }
-    fx.rot(B.spine || B.spine_1, 1, 0, 0, 0.12 * e + 0.25 * pu);
   }
   // placas de roca pegadas a los huesos de los brazos (siguen cualquier animación) y un guantelete en cada puño
   buildArmor() {
@@ -2314,13 +2340,11 @@ export class ObsidianSkill extends Skill {
   enterRun() {
     const d = this.def;
     this.strip.kill();
-    this.punchK = 0; this.stanceK = 1;
     // golpe: los puños de roca caen contra el suelo delante de Jaglion
     const p = this.p, fx = this.g.fx, hx = p.pos.x + this.dir.x * 0.9, hz = p.pos.z + this.dir.z * 0.9, hy = terrainH(hx, hz);
     for (let i = 0; i < 10; i++) fx.rock(hx, hy + 0.2, hz);
     for (let i = 0; i < 6; i++) fx.dustPuff(hx + rnd(-0.6, 0.6), hy, hz + rnd(-0.6, 0.6), 1.8);
     this.vfx.ring(hx, null, hz, { r0: 0.3, r1: 3.5, dur: 0.4, color: 0xb89a70, opacity: 0.6, additive: false });
-    this.pose.rx = 0.3; this.pose.dy = 0; this.pose.sy = 0.92;
     this.shake(d.shake * 1.6);
     this.sfx('avalanche');
     // ESTALLIDO DE ENERGÍA OSCURA al soltar la avalancha: dos ondas de choque violeta, un anillo de fragmentos y un destello negro-violeta
@@ -2343,8 +2367,7 @@ export class ObsidianSkill extends Skill {
   }
   tickRun(dt, k) {
     const d = this.def, ux = this.dir.x, uz = this.dir.z;
-    this.punchK = Math.min(1, this.t / 0.14); this.stanceK = 1;
-    this.pose.rx = 0.3; this.pose.sy = 0.92;
+    this.heroPose(d.prep + (d.fistT || 0.3) + this.t);
     const front = d.length * ease(k) + 1;
     for (let i = 0; i < this.parts.length; i++) {
       const q = this.parts[i];

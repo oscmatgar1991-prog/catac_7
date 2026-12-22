@@ -33,6 +33,7 @@ export const DANO_JEFE = {
   leafward: R(0, 0),
   seasons: R(0, 0),
   aurora: R(25, 25 / 8),
+  auroraFinal: R(8, 8),           // culminación de Aurora Polar: un solo golpe aparte, al romperse el hielo
   // Dona
   bloodmoon: R(18, 16 / 22),      // 16 % la luna + 0,5 % por rayo
   umbra: R(10, 10 / 18),

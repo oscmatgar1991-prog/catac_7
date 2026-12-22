@@ -14,6 +14,7 @@ import { generateRescues, computeReach } from './spawn.js';
 import { toonMat, cartoonLook } from './toon.js';
 import { createBackdrop } from './backdrop.js';
 import { createFoliage } from './foliage.js';
+import { crearRoca } from './rocagfx.js';
 import { propPiece } from './props.js';
 
 export function createWorld(scene, renderer, { quality = 'high', scenario = 'flood' } = {}) {
@@ -416,37 +417,20 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
 
   /* ---------- pilares de roca y placas de hielo ---------- */
   const pillars = [];
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x6a655c, roughness: 0.9, flatShading: true });
-  const crystalM = new THREE.MeshStandardMaterial({ color: 0x19e070, emissive: 0x19e070, emissiveIntensity: 1.1, roughness: 0.2, flatShading: true });
-  W.spawnPillar = (x, z, standingY, { rise = 12, height = 2.4, crystals: withCrystals = true, life = 26 } = {}) => {
+  // ROCA EMERGENTE: el aspecto está en rocagfx.js; aquí solo el sólido (2,3 m de lado) que eleva a quien está encima
+  W.spawnPillar = (x, z, standingY, { rise = 12, height = 2.4, life = 26 } = {}) => {
     const base = Math.min(terrainH(x, z), standingY) - 0.4;
     const topY = Math.max(standingY + height, W.waterY + 2.0);
-    const g = new THREE.Group();
-    g.position.set(x, base, z);
-    const rock = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 1, 7), rockMat);
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    rock.geometry.translate(0, 0.5, 0);
-    g.add(rock);
-    const crystals = new THREE.Group();
-    for (let i = 0; i < 5; i++) {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 5), crystalM);
-      const a = i * 1.3;
-      c.position.set(Math.cos(a) * 0.55, 0.2, Math.sin(a) * 0.55);
-      c.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4);
-      crystals.add(c);
-    }
-    if (withCrystals) g.add(crystals);
-    scene.add(g);
+    const gfx = crearRoca(scene, x, z, base, topY - base);
     const solid = { x0: x - 1.15, x1: x + 1.15, y0: base - 1, y1: base + 0.1, z0: z - 1.15, z1: z + 1.15, tag: 'pillar', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
     W.dynSolids.push(solid);
-    const p = { g, rock, crystals, solid, base, height: 0.1, target: topY - base, life, sinking: false, rise };
+    const p = { gfx, solid, base, height: 0.1, target: topY - base, life, sinking: false, rise };
     pillars.push(p);
     if (pillars.length > 3) removePillar(pillars[0]);
     return p;
   };
   function removePillar(p) {
-    scene.remove(p.g);
+    p.gfx.dispose();
     const i = W.dynSolids.indexOf(p.solid);
     if (i >= 0) W.dynSolids.splice(i, 1);
     const k = pillars.indexOf(p);
@@ -636,12 +620,11 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
       p.life -= dt;
       if (p.life <= 0) p.sinking = true;
       if (!p.sinking) p.height = Math.min(p.target, p.height + dt * (p.height < p.target ? p.rise : 0));
-      else p.height -= dt * 3;
-      if (p.height <= 0.05 && p.sinking) { removePillar(p); continue; }
+      else p.height = Math.max(0.05, p.height - dt * 2);           // se recoge despacio
+      if (p.height <= 0.05 && p.sinking) { p.gone = (p.gone || 0) + dt; if (p.gone > 0.9) { removePillar(p); continue; } } // deja posarse el polvo
       p.solid.dy = p.height - prev;
       p.solid.y1 = p.base + p.height;
-      p.rock.scale.set(1, p.height, 1);
-      p.crystals.position.y = p.height;
+      p.gfx.update(prev, p.sinking, dt);   // el héroe se mueve con un fotograma de retraso: así sus pies coinciden con la cima
     }
     for (let i = iceSheets.length - 1; i >= 0; i--) {
       const s = iceSheets[i];

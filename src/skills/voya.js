@@ -539,12 +539,14 @@ const CROWN_RINGS = [
   { n: 'G', a: 0x4fc3ff, b: 0xc4f0ff, g: 0xffffff, inner: 0.78, sc: 2.7, tx: -0.6, tz: 0.85, sp: -0.9 },  // azul celeste con partículas estelares
   { n: 'E', a: 0xb44cff, b: 0xff9ad8, g: 0xffd0f0, inner: 0.66, sc: 3.1, tx: 0.95, tz: -0.9, sp: 1.8 }, // púrpura y rosa, etéreo
 ];
+const STRIKE_DUR = 1.9; // ataque de los anillos de la Corona de Saturno
 export class SaturnCrownSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def;
     return [
       { name: 'ascenso', dur: d.prep, enter: this.enterRise, tick: this.tickRise },
+      { name: 'ataque', dur: STRIKE_DUR, enter: this.enterStrike, tick: this.tickStrike }, // los anillos salen, golpean y vuelven
       { name: 'expansion', dur: d.exec, enter: this.enterExpand, tick: this.tickExpand },
       { name: 'descarga', dur: d.burstT, enter: this.enterBurst, tick: this.tickBurst },
       { name: 'descenso', dur: d.recover, tick: this.tickLand },
@@ -556,17 +558,22 @@ export class SaturnCrownSkill extends Skill {
     this.core = glowSphere(ETHER.sky, 0.55); this.prop(this.core);
     this.halo = glowSphere(ETHER.blue, 0.18); this.prop(this.halo);
     this.light = new THREE.PointLight(ETHER.blue, 0, d.radius * 2.5, 1.6); this.prop(this.light);
-    this.dark = this.v2.ambience({ color: '#0a1240', alpha: 0.35, blend: 'multiply', exposure: 0.9, dur: d.prep + d.exec + d.burstT + d.recover, fin: d.prep * 0.7, fout: d.recover });
+    this.dark = this.v2.ambience({ color: '#0a1240', alpha: 0.35, blend: 'multiply', exposure: 0.9, dur: d.prep + STRIKE_DUR + d.exec + d.burstT + d.recover, fin: d.prep * 0.7, fout: d.recover });
+    this.struck = CROWN_RINGS.map(() => null); this.pointK = 0;
     this.liftK = 0; this.armK = 0; this.spinV = 0; this.size = 0; this.fronts = CROWN_RINGS.map(() => 0);
     this.sfx('aurora');
     ui.banner('find', '🪐 Corona de Saturno', 'Siete anillos del Éter (D, C, B, A, F, G, E) se alzan alrededor de Voya…');
-    // ESQUELETO: levita con los brazos abiertos en cruz, cabeza alzada y cola estirada; al descargar empuja hacia delante
+    // ESQUELETO: POSE HEROICA antes de ejecutar (pecho erguido, brazos abiertos con las manos en posición de control,
+    // piernas firmes); durante el ataque señala al enemigo con el brazo derecho y al descargar empuja hacia delante
     this.setBones((B, dt, t, fx) => {
-      const a = this.armK, push = this.pushK || 0;
-      fx.rot(B.upper_arm_L, 0, 0, 1, 1.35 * a); fx.rot(B.upper_arm_R, 0, 0, 1, -1.35 * a);
-      fx.rot(B.upper_arm_L, 1, 0, 0, -0.9 * push); fx.rot(B.upper_arm_R, 1, 0, 0, -0.9 * push);
-      fx.rot(B.forearm_L, 0, 0, 1, 0.3 * a); fx.rot(B.forearm_R, 0, 0, 1, -0.3 * a);
-      fx.rot(B.chest, 1, 0, 0, -0.2 * a + 0.25 * push); fx.rot(B.head, 1, 0, 0, -0.3 * a + 0.2 * push);
+      const a = this.armK, push = this.pushK || 0, q = this.pointK || 0, br = Math.sin(t * 2.6) * 0.04 * a;
+      fx.rot(B.upper_arm_L, 0, 0, 1, (1.05 + br) * a + 0.25 * q * a); fx.rot(B.upper_arm_R, 0, 0, 1, -(1.05 + br) * a * (1 - q));
+      fx.rot(B.upper_arm_L, 1, 0, 0, -0.9 * push + 0.45 * q); fx.rot(B.upper_arm_R, 1, 0, 0, -0.9 * push * (1 - q) - 1.5 * q);
+      fx.rot(B.forearm_L, 1, 0, 0, -0.75 * a); fx.rot(B.forearm_R, 1, 0, 0, -0.75 * a * (1 - q)); // palmas al frente
+      fx.rot(B.forearm_L, 0, 0, 1, 0.3 * a); fx.rot(B.forearm_R, 0, 0, 1, -0.3 * a * (1 - q));
+      fx.rot(B.spine, 0, 1, 0, -0.18 * q); fx.rot(B.chest, 0, 1, 0, -0.22 * q);
+      fx.rot(B.chest, 1, 0, 0, -0.3 * a + 0.12 * q + 0.25 * push); fx.rot(B.head, 1, 0, 0, -0.12 * a + 0.12 * q + 0.15 * push);
+      fx.rot(B.thigh_L, 0, 0, 1, 0.16 * a); fx.rot(B.thigh_R, 0, 0, 1, -0.16 * a);
       fx.rot(B.thigh_L, 1, 0, 0, -0.25 * a); fx.rot(B.shin_L, 1, 0, 0, 0.5 * a); // pierna recogida al levitar
       fx.rot(B.thigh_R, 1, 0, 0, 0.1 * a); fx.rot(B.shin_R, 1, 0, 0, 0.25 * a);
       if (B.tail_1) { fx.rot(B.tail_1, 1, 0, 0, -0.4 * a); if (B.tail_3) fx.rot(B.tail_3, 0, 1, 0, 0.3 * Math.sin(t * 4) * a); }
@@ -603,7 +610,73 @@ export class SaturnCrownSkill extends Skill {
     const c = this.hub();
     for (let i = 0; i < 3; i++) { const a = rnd(0, TAU), r = rnd(1.5, 4); const s = V(c.x + Math.cos(a) * r, this.p.pos.y + 0.1, c.z + Math.sin(a) * r); this.g.fx.spark.emit(s.x, s.y, s.z, (c.x - s.x) * 1.5, (c.y - s.y) * 1.5, (c.z - s.z) * 1.5, 0.6, 0.06, 0.02, i % 2 ? ETHER.sky : ETHER.gold, ETHER.deep, 0.9, 0, 0, 1); }
   }
-  enterExpand() { this.hitSets = CROWN_RINGS.map(() => new Set()); this.sfx('vortex'); this.shake(0.15); }
+  // enemigos vivos dentro del alcance; primero el que Voya tiene delante
+  objetivos() {
+    const d = this.def, p = this.p;
+    const dist = (t) => Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
+    const lista = this.combat.enemies().filter((t) => !t.dead && dist(t) < d.radius + t.radius).sort((a, b) => dist(a) - dist(b));
+    const delante = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, 1.2, d.radius);
+    if (delante && lista.includes(delante)) lista.sort((a, b) => (b === delante) - (a === delante));
+    return lista;
+  }
+  /* ATAQUE DE LOS ANILLOS: cada anillo se separa, viaja hasta un enemigo, gira a su alrededor, lo golpea y vuelve a su
+     sitio. Un impacto por anillo (7 como mucho), repartidos entre los enemigos al alcance. El daño es el mismo de
+     cada anillo de siempre: llega con el impacto y ese anillo ya no lo repite en ese enemigo al expandirse. */
+  enterStrike() {
+    const lista = this.objetivos();
+    if (!lista.length) { this.stages[this.i].dur = 0.01; this.plan = null; return; }
+    this.face(lista[0].pos.x, lista[0].pos.z);
+    this.plan = CROWN_RINGS.map((cr, i) => ({ t: lista[i % lista.length], at: V(0, 0, 0), delay: i * 0.09, done: false, lado: i % 2 ? 1 : -1 }));
+    this.sfx('vortex');
+  }
+  tickStrike(dt) {
+    this.pose.dy = this.def.lift;
+    this.layout(dt);
+    if (!this.plan) return;
+    const c = this.hub(), d = this.def, p = this.p;
+    this.pointK = ease(clamp(this.t / 0.22, 0, 1)) * (1 - ease(clamp((this.t - STRIKE_DUR + 0.4) / 0.4, 0, 1)));
+    let golpeado = false; // un impacto por fotograma (dos en el mismo contarían como uno solo)
+    this.plan.forEach((s, i) => {
+      const u = this.t - s.delay;
+      if (u <= 0) return;
+      const r = this.rings[i], cr = CROWN_RINGS[i];
+      // si su objetivo cae antes de que salga, busca otro
+      if (s.t.dead && !s.done && u < 0.2) { const otro = this.objetivos()[0]; if (otro) s.t = otro; }
+      if (!s.t.dead || s.at.lengthSq() === 0) s.at.set(s.t.pos.x, s.t.pos.y + Math.min(1.6, (s.t.barH || 2) * 0.45), s.t.pos.z);
+      const ida = ease(clamp(u / 0.42, 0, 1)), vuelta = ease(clamp((u - 0.86) / 0.44, 0, 1)), k = ida * (1 - vuelta);
+      if (vuelta >= 1) { r.U.uFlash.value = 0; return; }
+      const orbita = clamp((s.t.radius || 0.5) + 0.55, 0.9, 3.4) * (1 + (i % 3) * 0.14);
+      const base = r.g.scale.x, cierre = clamp((u - 0.68) / 0.08, 0, 1) * (1 - clamp((u - 0.8) / 0.08, 0, 1)); // se cierra de golpe al impactar
+      const x0 = r.g.position.x, y0 = r.g.position.y, z0 = r.g.position.z, lat = s.lado * (1.2 + i * 0.12) * Math.sin(k * Math.PI);
+      const dx = s.at.x - c.x, dz = s.at.z - c.z, L = Math.hypot(dx, dz) || 1;
+      r.g.position.set(lerp(x0, s.at.x, k) - (dz / L) * lat, lerp(y0, s.at.y, k) + Math.sin(k * Math.PI) * 1.1, lerp(z0, s.at.z, k) + (dx / L) * lat);
+      r.g.scale.setScalar(Math.max(0.05, lerp(base, orbita, k) * (1 - 0.5 * cierre)));
+      r.g.rotation.x = lerp(r.g.rotation.x, 0.45 * Math.sin(u * 9 + i), k); r.g.rotation.z = lerp(r.g.rotation.z, 0.45 * Math.cos(u * 9 + i), k);
+      r.spin.rotation.y += dt * 14 * k * Math.sign(cr.sp); // giro enérgico
+      r.U.uFlash.value = Math.max(0, 1 - Math.abs(u - 0.76) / 0.14);
+      // estela luminosa del color del anillo
+      const q = r.g.position, R = r.g.scale.x;
+      for (let n = 0; n < 3; n++) { const an = u * 16 + n * 2.1; this.g.fx.sparkle(q.x + Math.cos(an) * R, q.y + rnd(-0.1, 0.1), q.z + Math.sin(an) * R, n ? cr.a : cr.b, 0.5); }
+      if (!s.done && u >= 0.74 && !golpeado) {
+        s.done = true; golpeado = true;
+        const t = s.t;
+        if (t.dead || Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z) > d.radius + t.radius + 1) return;
+        this.struck[i] = t;
+        this.hit(t, d.ringDamage);
+        const { dx: ex, dz: ez } = this.awayFrom(t, p.pos.x, p.pos.z);
+        this.combat.push(t, ex, ez, d.ringForce * 0.25);
+        this.vfx.orb(s.at.clone(), { r: 0.6, color: cr.a, opacity: 0.85, life: 0.2, grow: 2.2 });
+        this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: orbita + 0.9, dur: 0.35, color: cr.a, opacity: 0.85 });
+        for (let n = 0; n < 3; n++) this.vfx.bolt(s.at.clone(), V(s.at.x + rnd(-1.4, 1.4), s.at.y + rnd(-0.6, 1.2), s.at.z + rnd(-1.4, 1.4)), { color: cr.b, life: 0.12, jag: 0.3, segs: 6 });
+        cosmic(this.g, s.at, 14, 3.5, 0.5);
+        this.sfx('chime');
+      }
+    });
+  }
+  enterExpand() {
+    this.pointK = 0;
+    this.rings.forEach((r) => { r.U.uFlash.value = 0; });
+    this.hitSets = CROWN_RINGS.map(() => new Set()); this.sfx('vortex'); this.shake(0.15); }
   tickExpand(dt, k) {
     const d = this.def, p = this.p, c = this.hub();
     this.pose.dy = d.lift;
@@ -619,7 +692,7 @@ export class SaturnCrownSkill extends Skill {
         if (dd < R - 2.2) continue; // solo el frente
         if (R > d.radius + 1) continue;
         this.hitSets[i].add(t);
-        this.hit(t, d.ringDamage);
+        if (this.struck[i] !== t) this.hit(t, d.ringDamage); // si este anillo ya lo golpeó, no repite el daño
         const { dx, dz } = this.awayFrom(t, p.pos.x, p.pos.z);
         this.combat.push(t, dx, dz, d.ringForce);
         cosmic(this.g, V(t.pos.x, t.pos.y + 0.8, t.pos.z), 8, 2.5, 0.4);
