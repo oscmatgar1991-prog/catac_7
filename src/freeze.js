@@ -111,7 +111,7 @@ export class FrostFreeze {
   frost(root) {
     const overlays = [];
     root.traverse((o) => {
-      if (!o.isMesh || o.userData.frost || !o.geometry || o.material && o.material.transparent && o.material.opacity < 0.5) return;
+      if (!o.isMesh || !o.visible || o.userData.frost || !o.geometry || o.material && o.material.transparent && o.material.opacity < 0.5) return;
       let m;
       if (o.isSkinnedMesh && o.skeleton) { m = new THREE.SkinnedMesh(o.geometry, this.mat); m.bind(o.skeleton, o.bindMatrix); m.bindMode = o.bindMode; }
       else m = new THREE.Mesh(o.geometry, this.mat);

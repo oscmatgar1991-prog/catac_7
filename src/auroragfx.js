@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
-const DANO_FINAL = 0.25; // soldados y jefes de soldados: % de su vida máxima
+// soldados y jefes de soldados: la descarga los deja en CERO (su estatua de hielo se rompe en pedazos)
 const DANO_FINAL_JEFE = 8; // jefe de zona (%), tope propio en skills/bossbalance.js (auroraFinal)
 const PALETA = [[0x00d870, 0x00b8c8], [0x00c0d0, 0x1450ff], [0x1450ff, 0x8420ff], [0x8420ff, 0xd8f0ff], [0x10e880, 0x7030ff]];
 const suave = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -128,7 +128,7 @@ function materialGrietas() {
 function agrietar(root, mat) {
   const copias = [];
   root.traverse((o) => {
-    if (!o.isMesh || o.userData.frost || !o.geometry || (o.material && o.material.transparent && o.material.opacity < 0.5)) return;
+    if (!o.isMesh || !o.visible || o.userData.frost || !o.geometry || (o.material && o.material.transparent && o.material.opacity < 0.5)) return;
     let m;
     if (o.isSkinnedMesh && o.skeleton) { m = new THREE.SkinnedMesh(o.geometry, mat); m.bind(o.skeleton, o.bindMatrix); m.bindMode = o.bindMode; }
     else m = new THREE.Mesh(o.geometry, mat);
@@ -137,6 +137,24 @@ function agrietar(root, mat) {
   });
   for (const c of copias) c.padre.add(c.m);
   return copias;
+}
+
+// ESTATUA DE HIELO: el cuerpo entero se convierte en hielo opaco, subiendo de los pies a la cabeza
+function materialHielo() {
+  const u = { uY: { value: -1e4 } };
+  const mat = new THREE.MeshStandardMaterial({ color: 0x8fd4ff, emissive: 0x135a9c, emissiveIntensity: 0.55, roughness: 0.06, metalness: 0.4, flatShading: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = 'varying vec3 vH;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vH = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = 'varying vec3 vH; uniform float uY;\n' + s.fragmentShader
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n float frente = uY + 0.06 * sin(vH.x * 23.0) * sin(vH.z * 19.0); if (vH.y > frente) discard;')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        float canto = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+        gl_FragColor.rgb += vec3(0.55, 0.85, 1.0) * canto * 0.8 + vec3(0.9, 1.0, 1.0) * (1.0 - smoothstep(0.0, 0.14, frente - vH.y));`);
+  };
+  mat.customProgramCacheKey = () => 'aurora-estatua';
+  mat.userData.u = u;
+  return mat;
 }
 
 // fragmentos de cristal que saltan al romperse el hielo
@@ -182,7 +200,8 @@ export function auroraShow(sk, c0, heightAt, onda) {
   const polvo = polvoPolar(c0, R), suelo = reflejo(c0, R, heightAt);
   grupo.add(polvo, suelo);
 
-  const espirales = [], vistos = new Set(), grietasMat = materialGrietas();
+  const espirales = [], vistos = new Set(), grietasMat = materialGrietas(), estatuas = [];
+  const quitarEstatuas = () => { for (const e of estatuas) { for (const c of e.copias) c.padre.remove(c.m); for (const q of e.it.overlays) q.m.visible = true; e.mat.dispose(); } estatuas.length = 0; };
   let grietas = null, dianas = [], golpe = -1, frag = null, centros = [], hecho = false;
   const cCol = F.cMat.emissive.getHex(), tono = new THREE.Color();
   const enemigoCongelado = () => {
@@ -198,6 +217,7 @@ export function auroraShow(sk, c0, heightAt, onda) {
     F.cMat.emissive.setHex(cCol);
     if (grietas) for (const c of grietas) c.padre.remove(c.m);
     grietas = null; grietasMat.dispose(); geo.dispose();
+    quitarEstatuas();
     for (const m of [...capas, ...espirales]) m.material.dispose();
     for (const m of [polvo, suelo]) { m.geometry.dispose(); m.material.dispose(); }
     if (frag) { frag.mesh.geometry.dispose(); frag.mesh.material.dispose(); }
@@ -219,7 +239,7 @@ export function auroraShow(sk, c0, heightAt, onda) {
       F.shatter(x.root); // el bloque de hielo se rompe; su tiempo sigue congelado hasta el deshielo de siempre
       const e = x.ent;
       if (e === g.boss) sk.combat.damage(e, (DANO_FINAL_JEFE / 100) * e.hpMax, { cast: { def: { id: 'auroraFinal' } }, pct: DANO_FINAL_JEFE });
-      else if (e.hpMax > 0) sk.combat.damage(e, DANO_FINAL * e.hpMax);
+      else if (e.hp > 0) sk.combat.drain(e, e.hp + 1); // a cero: al estar congelado se rompe y desaparece
     }
     if (grietas) for (const c of grietas) c.padre.remove(c.m);
     grietas = null;
@@ -237,6 +257,11 @@ export function auroraShow(sk, c0, heightAt, onda) {
     for (const x of enemigoCongelado()) {
       if (vistos.has(x.ent) || golpe >= 0) continue;
       vistos.add(x.ent); dianas.push(x);
+      if (!x.ent.heavy) { // soldados y jefes de soldados se convierten en hielo (el jefe de zona no)
+        const mat = materialHielo();
+        for (const q of x.it.overlays) q.m.visible = false;
+        estatuas.push({ it: x.it, mat, born: t, copias: agrietar(x.root, mat) });
+      }
       if (espirales.length < 8) {
         const b = x.it.box, k = espirales.length % PALETA.length;
         const m = cortina(geo, PALETA[k][0], PALETA[k][1], { r: Math.max(0.6, (x.ent.radius || 0.5) + 0.3), a0: rnd(0, TAU), arc: TAU * 1.5, h: 0, tall: 0.55, speed: 2.6, ph: k, rise: Math.max(1.2, b.max.y - b.min.y) });
@@ -262,6 +287,11 @@ export function auroraShow(sk, c0, heightAt, onda) {
       if (x.shell) x.shell.material.emissive.copy(tono);
     }
     F.cMat.emissive.copy(tono);
+    for (const e of estatuas) {
+      const b = e.it.box;
+      e.mat.userData.u.uY.value = b.min.y - 0.1 + (b.max.y - b.min.y + 0.5) * suave((t - e.born) / 1.1);
+      if (e.it.shell) e.it.shell.material.opacity *= 0.3; // bloque más tenue: que se vea el cuerpo de hielo
+    }
     // grietas luminosas que se extienden antes de romperse
     const crece = golpe < 0 ? suave((GOLPE + 0.85 - queda) / 0.8) : 0;
     grietasMat.userData.u.uGrow.value = crece; grietasMat.userData.u.uT.value = t;
