@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { ui } from './ui.js';
 import { Audio3D as audio } from './audio.js';
 import { terrainH } from './terrain.js';
-import { PAL, Bag, rbox, cyl, ball, torus } from './gear/kit.js';
+import { PAL, Bag, rbox, cyl, ball, torus, fundir } from './gear/kit.js';
 
 export const BRAZOS = { press: 100, liftCost: 34, cutCost: 22, regen: 5, heatPer: 34, cool: 9, lock: 8, reach: 3.3, near: 3.7 };
 
@@ -30,7 +30,7 @@ function segment(r, M) {
   bag.into(g);
   // pistón hidráulico bajo el tramo
   const barrel = new THREE.Mesh(cyl(r * 0.34, r * 0.34, 0.42, 10).rotateX(Math.PI / 2), M.K); barrel.position.set(0, -r * 1.2, 0.34); g.add(barrel);
-  const rod = new THREE.Mesh(cyl(r * 0.18, r * 0.18, 0.4, 8).rotateX(Math.PI / 2), M.S); rod.position.set(0, -r * 1.2, 0.6); g.add(rod);
+  const rod = new THREE.Group(); rod.add(new THREE.Mesh(cyl(r * 0.18, r * 0.18, 0.4, 8).rotateX(Math.PI / 2), M.S)); rod.position.set(0, -r * 1.2, 0.6); g.add(rod);
   g.userData = { barrel, rod };
   return g;
 }
@@ -92,7 +92,7 @@ export function buildBrazos(fit) {
       return fb.into(parent);
     };
     const jaws = [-1, 1].map((j) => { const p = new THREE.Group(); p.position.set(0, 0, r * 2.4); claw.add(p); finger(p, j * r * 1.0, 0); return p; });
-    const cutter = new THREE.Group(); head.add(cutter); cutter.visible = false;
+    const cutter = new THREE.Group(); head.add(cutter); cutter.scale.setScalar(0);
     const blades = [-1, 1].map((j) => {
       const p = new THREE.Group(); p.position.set(0, 0, r * 2.4); cutter.add(p);
       const cb = new Bag();
@@ -106,7 +106,7 @@ export function buildBrazos(fit) {
     rest.push({ E: new THREE.Vector3(side * (fuera + 0.24 * s), techo + 0.23 * s, -0.09 * s), T: new THREE.Vector3(side * (fuera + 0.2 * s), techo + 0.32 * s, 0.13 * s) });
   }
   g.userData = { pack, arms, gauge, heat, rest, LUZ: M.LUZ };
-  return g;
+  return fundir(g);
 }
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _f = new THREE.Vector3(), _m = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
@@ -134,7 +134,7 @@ export function poseBrazos(model, tips, ext, tool, grip, t) {
     const q2 = new THREE.Quaternion().setFromRotationMatrix(_m.lookAt(T, E, _up));
     A.seg2.position.set(0, 0, 0); A.seg2.quaternion.copy(q2); A.seg2.scale.set(1, 1, E.distanceTo(T));
     A.wrist.position.copy(T); A.wrist.quaternion.copy(q2);
-    A.claw.visible = tool === 'garra'; A.cutter.visible = tool === 'cizalla';
+    A.claw.scale.setScalar(tool === 'garra' ? 1 : 0); A.cutter.scale.setScalar(tool === 'cizalla' ? 1 : 0);
     const open = 0.55 * (1 - grip) * (0.35 + 0.65 * e);               // grip 1 = cerrada
     A.jaws.forEach((p, k) => { p.rotation.y = (k ? 1 : -1) * open; });
     const cut = 0.45 * (0.5 + 0.5 * Math.sin(t * 22)) * (grip > 0.5 ? 1 : 0.1);

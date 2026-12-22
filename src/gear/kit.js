@@ -109,8 +109,38 @@ function smoothNormals(g, count) {
   for (let i = 0; i < count; i++) { const a = acc.get(key(i)).clone().normalize(); n.setXYZ(i, a.x, a.y, a.z); }
 }
 
+/* objeto articulado en una malla por material: cada vértice sigue al nodo del que colgaba su pieza (que hace de hueso), así los nodos se
+   animan igual que antes con muchas menos llamadas de dibujo. Para ocultar una parte se pone su nodo a escala 0 (`visible` no le afecta). */
+export function fundir(root) {
+  const meshes = [], bones = [], porMat = new Map();
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    let b = bones.indexOf(o.parent); if (b < 0) b = bones.push(o.parent) - 1;
+    o.updateMatrix();
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(o.matrix);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const n = g.attributes.position.count, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { idx[i * 4] = b; w[i * 4] = 1; }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    if (!porMat.has(o.material)) porMat.set(o.material, []);
+    porMat.get(o.material).push(g);
+    o.parent.remove(o); o.geometry.dispose();
+  }
+  // la geometría ya está en las coordenadas de cada nodo: las matrices de enlace son la identidad
+  const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+  for (const [mat, list] of porMat) {
+    const mesh = new THREE.SkinnedMesh(mergeGeometries(list), mat);
+    root.add(mesh); mesh.bind(skeleton, new THREE.Matrix4());
+    mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
+    list.forEach((g) => g.dispose());
+  }
+  return root;
+}
+
 /* libera la memoria de un objeto de equipo (al cambiar de héroe se vuelve a construir a su medida) */
 export function dispose(obj) {
-  obj.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
+  obj.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.skeleton) o.skeleton.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
   if (obj.parent) obj.parent.remove(obj);
 }
