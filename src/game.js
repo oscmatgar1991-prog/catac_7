@@ -416,7 +416,8 @@ export class Game {
       }
       if (used) { this.energy.spend(cost); this.wardChill('velocidad'); }
       if (used && this.boss) {
-        this.boss.onPlayerAttack(p.pos);
+        // el tornado de Ámbar solo daña por contacto (speedfx2.js), no al activarlo a distancia
+        if (p.hero.power.type !== 'rocket') this.boss.onPlayerAttack(p.pos);
         ui.battleLog(`⚡ ${this.hero.name}: ${a.name}`, 'hero');
       }
       return used;

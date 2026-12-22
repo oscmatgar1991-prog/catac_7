@@ -411,9 +411,21 @@ export class Player {
     // estado de agua
     const surfaceY = this.floorY(pos.x, pos.z, pos.y);
     this.depth = w.waterY - surfaceY;
-    const deep = this.depth > 1.15;
+    // NADAR o PISAR: según la estatura de cada héroe. Con suelo firme al alcance de los pies (agua hasta el pecho) se
+    // anda, no se nada; el margen entre entrar (80 %) y salir (75 %) evita que parpadee en el límite
+    let deep = this.depth > this.H * (this._wasSwim ? 0.75 : 0.8);
+    // en una orilla empinada el cuerpo tumbado llega a tierra antes que los pies: se pone de pie en cuanto lo de delante es bajo
+    if (deep && this.depth < this.H && !this.diveOn && !this.fly && this.vy < 4) {
+      const d = 1.1 * this.H / 1.8;
+      if (w.waterY - this.floorY(pos.x + Math.sin(this.facing) * d, pos.z + Math.cos(this.facing) * d, pos.y + 0.8) < this.H * 0.5) deep = false;
+    }
     const surfing = this.surfT > 0 && this.depth > 0.1;
     this.swimming = deep && !surfing;
+    // al salir nadando se apoya directamente en el suelo (sin «caída» intermedia); lo visual baja suave (stepY)
+    if (this._wasSwim && !this.swimming && !surfing && !this.fly && this.vy < 4) { // (vy ≥ 4 = ha saltado)
+      const alto = pos.y - surfaceY;
+      if (alto > -1 && alto < 1.4) { this.stepY = alto; pos.y = surfaceY; this.vy = 0; this.grounded = true; this.coyote = 0.11; }
+    }
     this.wading = !this.swimming && !surfing && this.depth > 0.3;
     this.surfing = surfing;
     if (!this.swimming) this.diveOn = this.diving = false;
@@ -599,6 +611,7 @@ export class Player {
     if (this.model) {
       const m = this.model;
       m.root.position.copy(pos);
+      if (this.stepY) { m.root.position.y += this.stepY; this.stepY = Math.abs(this.stepY) < 0.01 ? 0 : damp(this.stepY, 0, 12, dt); }
       m.root.rotation.y = this.facing;
       const runRef = st.speed;
       m.update(dt, {

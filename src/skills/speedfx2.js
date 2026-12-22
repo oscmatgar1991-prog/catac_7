@@ -7,6 +7,7 @@ import { Trail } from '../weapons/system.js';
 import { cometDisc, speedLines } from './magicfx.js';
 import { cloudMat } from './fx3.js';
 import { addExtra } from './animesp.js';
+import { HERO_SKILLS } from './config.js';
 
 // MEJORAS DEL BOTÓN DE VELOCIDAD (se instalan sobre SpeedFxSkill, en powers2.js):
 //  · KAIRO — carrera de FUEGO tipo cometa: llamas en los pies, estela de fuego dinámica y chispas, todo por debajo
@@ -493,17 +494,20 @@ export const SPEED2 = {
       const a = rnd(0, TAU), r = R * rnd(0.6, 1.3), tg = 6 + 6 * W.k;
       fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + 0.1, p.pos.z + Math.sin(a) * r, -Math.sin(a) * tg - Math.cos(a) * 1.5, rnd(4, 8), Math.cos(a) * tg - Math.sin(a) * 1.5, rnd(0.6, 1.0), 0.07, 0.05, Math.random() < 0.5 ? 0x8a7a62 : 0x6a8a3a, 0x5a4a3a, 0.95, 0, -6, 0);
     }
-    // IMPACTO SOBRE LOS ENEMIGOS: el remolino los atrapa, los hace girar a su alrededor, los electrocuta y los
-    // despide hacia fuera (cada enemigo, como mucho cada 0,6 s)
+    // ARROLLA COMO LA ROCA DE JAGLION: mismo daño, empuje e intervalo por objetivo (se leen de su configuración), sobre
+    // enemigos, jefes y todo lo destructible (troncos, escombros, rocas). Solo por CONTACTO con el embudo: su radio y
+    // su altura. Lo destructible se rompe al avanzar (como al rodar); a un enemigo que siga dentro le sigue dando.
     if (W.ph !== 'out' && W.k > 0.5 && this.combat) {
+      const { hitDamage, hitForce, hitEvery } = HERO_SKILLS.jago.rock;
       this.tornHit = this.tornHit || new Map();
       for (const [t, c] of this.tornHit) this.tornHit.set(t, c - dt);
-      for (const t of this.combat.inCircle(p.pos.x, p.pos.z, R * 1.7 + 0.4)) {
-        if (t.prop || (this.tornHit.get(t) || 0) > 0) continue;
-        this.tornHit.set(t, 0.6);
+      for (const t of this.combat.inCircle(p.pos.x, p.pos.z, R + 0.2)) {
+        if ((this.tornHit.get(t) || 0) > 0 || (t.prop && sp < 2)) continue;
+        if (p.pos.y > t.pos.y + (t.barH || (t.S && t.S.height) || 2) || p.pos.y + p.H < t.pos.y - 0.5) continue; // pasa por encima o por debajo
+        this.tornHit.set(t, hitEvery);
         const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
-        this.combat.damage(t, 3);
-        this.combat.push(t, dx / l * 0.6 - dz / l, dz / l * 0.6 + dx / l, 9); // tangencial + hacia fuera: sale girando
+        this.combat.damage(t, hitDamage);
+        this.combat.push(t, dx / l * 0.6 - dz / l, dz / l * 0.6 + dx / l, hitForce); // tangencial + hacia fuera: sale girando
         this.vfx.bolt(V(p.pos.x, p.pos.y + H * 0.5, p.pos.z), V(t.pos.x, t.pos.y + 0.8, t.pos.z), { color: 0x9fd0ff, life: 0.1, jag: 0.4, segs: 8 });
         this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: 1.4, dur: 0.3, color: 0xcfe6ff, opacity: 0.5 });
       }

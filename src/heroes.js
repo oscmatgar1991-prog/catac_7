@@ -1539,6 +1539,10 @@ class GLBHero {
     const run = clamp(s.speed || 0, 0, 1.7);
     const swim = !!s.swimming;
     const air = !s.grounded && !swim && !s.surfing;
+    // recién salido de nadar: durante un momento la postura se endereza deprisa (no se queda tumbado sobre la orilla)
+    if (this._nadaba && !swim) this.salidaT = 0.6;
+    this._nadaba = swim;
+    this.salidaT = Math.max(0, (this.salidaT || 0) - dt);
     this.phase += dt * (3 + run * 7) * (run > 0.05 ? 1 : 0);
     if (this.mixer) {
       // aterrizaje: tras un rato en el aire, al tocar el suelo
@@ -1550,6 +1554,7 @@ class GLBHero {
       let name = 'idle', sp = 1, fade = 0.22;
       const wade = !swim && s.wading && (s.depth || 0) > 0.55 && s.grounded;
       if (swim !== this._wasSwim || wade !== this._wasWade) fade = 0.4; // entrar y salir del agua: transición más suave
+      if (this.salidaT > 0.4) fade = 0.2; // ...pero al salir de nadar, rápida: en tierra ya no se bracea
       this._wasSwim = swim; this._wasWade = wade;
       if (s.celebrate && C.cele) name = 'cele';
       else if (swim && C.swim) {
@@ -1600,7 +1605,7 @@ class GLBHero {
     if (s.celebrate) { y += Math.abs(Math.sin(this.t * 6)) * 0.15; this.spin += dt * 3.2; }
     else this.spin = damp(this.spin, Math.round(this.spin / TAU) * TAU, 6, dt);
     const inWater = swim || this._wasWade;
-    b.rotation.x = damp(b.rotation.x, lean, inWater ? 5 : 12, dt); // en el agua el cuerpo gira despacio (sin saltos)
+    b.rotation.x = damp(b.rotation.x, lean, this.salidaT > 0 && !swim ? 18 : inWater ? 5 : 12, dt); // en el agua el cuerpo gira despacio (sin saltos)
     b.rotation.y = this.spin;
     b.position.y = damp(b.position.y, y, inWater ? 6 : 14, dt);
     if (s.power > 0) this.glowPulse = Math.max(this.glowPulse, Math.sin(clamp(s.power, 0, 1) * Math.PI));
