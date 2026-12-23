@@ -322,24 +322,24 @@ export function augmentSkeleton(model) {
 /* Pose de los huesos nuevos (cada fotograma, después de la animación del GLB).
    grip 0 = mano relajada · 1 = puño cerrado sobre el mango · walk = fase de la zancada */
 const _q = new THREE.Quaternion();
-export function poseAnatomy(an, { gripL = 0, gripR = 0, fistL = 0, fistR = 0, wristL = 0, wristR = 0, walk = 0, speed = 0, grounded = true } = {}) {
+export function poseAnatomy(an, { gripL = 0, gripR = 0, fistL = 0, fistR = 0, wristL = 0, wristR = 0, wrapL = 0, wrapR = 0, walk = 0, speed = 0, grounded = true } = {}) {
   if (!an) return;
   for (const S of ['L', 'R']) {
     const h = an.hands[S];
     if (h) {
       const gr = Math.max(S === 'L' ? gripL : gripR, S === 'L' ? fistL : fistR); // agarre del arma o puño (expresión)
       const c = h.curlSign;
-      const relax = 0.12;
+      const relax = 0.12, wrap = S === 'L' ? wrapL : wrapR; // cierre extra del puño sobre el mango
       h.fingers.forEach((ch, f) => {
         const spread = (f - 1.5) * 0.02;
-        const k = relax + gr * (0.42 - f * 0.02);
+        const k = relax + gr * (0.42 + wrap - f * 0.02);
         ch[0].quaternion.setFromAxisAngle(h.axis.w, c * k * 1.0);
         ch[1].quaternion.setFromAxisAngle(h.axis.w, c * k * 1.15);
         ch[2].quaternion.setFromAxisAngle(h.axis.w, c * k * 0.9);
         _q.setFromAxisAngle(h.axis.n, spread * (1 - gr));
         ch[0].quaternion.multiply(_q);
       });
-      h.thumb[0].quaternion.setFromAxisAngle(h.axis.a, h.thumbSign * (0.08 + gr * 0.3));
+      h.thumb[0].quaternion.setFromAxisAngle(h.axis.a, h.thumbSign * (0.08 + gr * (0.3 + wrap)));
       h.thumb[1].quaternion.setFromAxisAngle(h.axis.w, c * (0.06 + gr * 0.28));
       const wr = S === 'L' ? wristL : wristR;
       h.carpo.quaternion.setFromAxisAngle(h.axis.w, wr);

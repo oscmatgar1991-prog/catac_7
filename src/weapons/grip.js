@@ -13,8 +13,9 @@ import * as THREE from 'three';
 export const STANCES = {
   // Jaglion: líder espadachín, hoja por delante y algo cruzada, peso adelantado
   jago:   { hand: [0.22, -0.72, 0.48], dir: [-0.42, 0.38, 0.82], side: [1, 0.2, 0.3], pole: [0.7, -0.5, -0.6], lean: 0.05, twist: 0.12, breath: 2.1 },
-  // Kairo: martillo pesado a dos manos, bajo y firme, cabeza del martillo arriba y a un lado
-  kairo:  { hand: [-0.35, -0.33, 0.32], dir: [0.9, 0.35, 0.25], side: [0, 0, 1], pole: [0.8, -0.4, -0.4], lean: 0.08, twist: -0.08, breath: 1.5, two: -0.24 },
+  // Kairo: guardián. Martillo a una mano al costado (sus brazos cortos no llegan a dos sin forzarlos),
+  // muñeca recta (neutral), puño cerrado sobre el mango (wrap) y el otro puño preparado; vale también en el aire
+  kairo:  { hand: [0.42, -0.66, 0.4], dir: [0.62, 0.76, 0.18], pole: [0.75, -0.25, -0.6], lean: 0.06, twist: -0.1, breath: 1.5, neutral: true, wrap: 0.28, fist: 0.75, air: true },
   // Kyra: hacha baja, suelta y ligera
   kyra:   { hand: [0.55, -0.72, 0.28], dir: [0.6, 0.3, 0.74], side: [0, 1, -0.4], pole: [0.7, -0.3, -0.7], lean: 0.03, twist: -0.14, breath: 2.4 },
   // Bada: cañón a dos manos, apuntando al frente
@@ -94,6 +95,7 @@ const dirW = (out, a, sx) => out.set(a[0] * sx, a[1], a[2]).normalize().applyQua
 export function applyStance(inst, dt, fx) {
   const c = STANCES[inst.heroId], model = inst.model, B = model.bones;
   if (!c || !B) return;
+  if (c.wrap && model.handPose) model.handPose[`wrap${inst.parts[0].S}`] = c.wrap; // dedos cerrados también al atacar
   // peso de la postura: entra suave y se retira deprisa (ataque, defensa, habilidad)
   const goal = inst.stanceOn ? 1 : 0;
   inst.sw = (inst.sw || 0) + (goal - (inst.sw || 0)) * (1 - Math.exp(-(goal ? 7 : 22) * dt));
@@ -122,6 +124,7 @@ export function applyStance(inst, dt, fx) {
   const target = v().copy(S).add(off);
   reach(model, hb, target, dirW(v(), c.pole, sx), w);
 
+  if (c.neutral) { neutral(inst, pt, c, w); return; }
   // orientación: eje del mango (Y del arma) y cara de la hoja (X)
   const Y = dirW(v(), c.dir, sx), X = dirW(v(), c.side, sx);
   X.addScaledVector(Y, -X.dot(Y)).normalize();
@@ -133,6 +136,24 @@ export function applyStance(inst, dt, fx) {
 
   // segunda mano sobre el asta
   if (c.two) two(inst, pt, c, w);
+}
+
+// MUÑECA RECTA: la mano sigue la línea del antebrazo y el mango se orienta girando el antebrazo sobre su eje
+// (como al empuñar de verdad), nunca doblando la muñeca.
+function neutral(inst, pt, c, w) {
+  const model = inst.model, hb = pt.bones, an = model.anatomy && model.anatomy.hands[pt.S];
+  if (!an) return;
+  const fingers = () => v().copy(an.axis.a).applyQuaternion(an.metacarpo.getWorldQuaternion(q())).normalize();
+  hb.hand.getWorldPosition(H); hb.fore.getWorldPosition(E);
+  const f = v().subVectors(H, E).normalize();
+  turn(model, hb.hand, q().setFromUnitVectors(fingers(), f).slerp(ID, 1 - w));
+  const s = v().set(0, 1, 0).applyQuaternion(pt.holder.getWorldQuaternion(q()));
+  const want = dirW(v(), c.dir, pt.side);
+  s.addScaledVector(f, -s.dot(f)).normalize(); want.addScaledVector(f, -want.dot(f)).normalize();
+  const ang = clamp(Math.atan2(v().crossVectors(s, want).dot(f), s.dot(want)), -2.4, 2.4);
+  turn(model, hb.fore, q().setFromAxisAngle(f, ang * w));
+  const other = pt.S === 'R' ? 'L' : 'R';
+  if (c.fist && model.handPose) model.handPose[`grip${other}`] = c.fist * w;
 }
 
 function two(inst, pt, c, w) {

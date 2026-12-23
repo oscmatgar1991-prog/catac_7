@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyStance } from './grip.js';
+import { applyStance, STANCES } from './grip.js';
 import { WEAPONS } from './models.js';
 import { ui } from '../ui.js';
 import { flashBurst, glintSprite } from '../skills/impactfx.js';
@@ -209,7 +209,7 @@ export class WeaponSystem {
     inst.glints = parts.map((p) => { const gs = glintSprite(p.w.trail.color); this.g.scene.add(gs); return gs; });
     this.inst.set(model, inst);
     // capa del brazo: se aplica en cada fotograma después de la animación del modelo
-    model.armFx = (bones, dt, t, fx) => this.applyArm(inst, dt, fx);
+    inst.armFx = model.armFx = (bones, dt, t, fx) => this.applyArm(inst, dt, fx);
     return inst;
   }
   // Disco sujeto por el ala: va colgado del hueso de la muñeca del ala (wing_X_3), justo por fuera del borde de las
@@ -376,7 +376,7 @@ export class WeaponSystem {
     // POSTURA CON ARMA (grip.js): solo en guardia; al atacar, defender o usar una habilidad se retira
     const pl = this.g.player;
     const ally = this.cur !== inst && inst.k > 0.99; // compañero del equipo que lleva el arma en la mano
-    const busy = active && (this.armT > 0 || this.defT > 0 || this.swingT > 0 || pl.casting > 0 || pl.scripted || pl.swimming || !pl.grounded);
+    const busy = active && (this.armT > 0 || this.defT > 0 || this.swingT > 0 || pl.casting > 0 || pl.scripted || pl.swimming || (!pl.grounded && !STANCES[inst.heroId]?.air));
     inst.stanceOn = (show && this.out && !busy && !inst.model.boneFx) || ally;
     inst.speed = active ? Math.hypot(pl.vx, pl.vz) : 0;
     inst.phase = inst.model.phase;
@@ -619,6 +619,8 @@ export class WeaponSystem {
     this.armT = Math.max(0, this.armT - dt);
     this.defT = Math.max(0, this.defT - dt);
     if (!inst) { this.light.intensity = 0; return; }
+    // al pasar por la pantalla de selección el héroe se restaura y pierde la capa del brazo: se reconecta
+    if (!inst.model.armFx) inst.model.armFx = inst.armFx;
     if (this.out) { this.idleT += dt; if (this.idleT > AUTO_HOLSTER && this.swingT <= 0) this.holster(); }
     // TRANSICIÓN FUNDA ⇄ MANO: al sacarla, se desvanece de la espalda y se materializa en la mano (rebote);
     // al guardarla, se encoge en la mano y aparece en la funda de la espalda
