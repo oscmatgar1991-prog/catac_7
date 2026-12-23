@@ -2,7 +2,8 @@
 // habilidad original y estas clases la EXTIENDEN. Se registran desde hero.js (especiales(SKILLS, ...)).
 import { corrientesNilo, prisionAgua } from './aguagfx.js';
 import * as THREE from 'three';
-import { OjoDesierto } from './ojodesierto.js';
+import { OjoDesierto, estallar, polvo } from './ojodesierto.js';
+import { Cinta } from './dona_vfx.js';
 import { mkSplashFront } from '../eventos.js';
 import { GEOS, COLORS } from '../characters/kyratails.js';
 import { V, ease, clamp, lerp } from './base.js';
@@ -670,213 +671,170 @@ function atrapaCola(Skill) {
   };
 }
 
-/* ---------- FENECO: VUELO DE OREJAS + IMPACTO DE ARENA AL ATERRIZAR (el vuelo es el mismo) ---------- */
+/* ---------- FENECO: OJO DEL DESIERTO ----------
+   Sube en vertical desde donde está batiendo sus orejas como dos hélices, se queda suspendida, invoca el sello justo
+   debajo, lo hace estallar desde el aire y vuelve a posarse en el mismo sitio. No hay vuelo libre ni apuntado. */
+// pose del cuerpo por fase (ángulos en el espacio del cuerpo); el valor actual persigue al objetivo: movimiento fluido
+const OJO0 = { aR: 0, aRz: 0, eR: 0, aL: 0, aLz: 0, eL: 0, tR: 0, sR: 0, tL: 0, sL: 0, tz: 0, pecho: 0, cab: 0, dy: 0, rx: 0 };
+const OJO = {
+  impulso: () => ({ dy: -0.15, rx: 0.1, tR: -0.6, sR: 1.1, tL: -0.6, sL: 1.1, tz: 0.18, aR: 0.6, aRz: 0.45, eR: -0.7, aL: 0.6, aLz: 0.45, eL: -0.7, pecho: 0.22, cab: 0.15 }),
+  ascenso: () => ({ tR: -0.15, sR: 0.45, tL: -0.5, sL: 0.85, tz: 0.08, aR: 0.15, aRz: 0.85, eR: -0.45, aL: 0.15, aLz: 0.85, eL: -0.45, pecho: -0.08, cab: -0.1 }),
+  // invoca: primero manos abiertas hacia el sello, luego las levanta como si arrancara la arena del suelo
+  invocar: (k) => k < 0.45
+    ? { rx: 0.14, tR: -0.35, sR: 0.8, tL: -0.6, sL: 1.05, tz: 0.14, aR: -0.55, aRz: 0.95, eR: -0.25, aL: -0.55, aLz: 0.95, eL: -0.25, pecho: 0.18, cab: 0.34 }
+    : { tR: -0.2, sR: 0.6, tL: -0.55, sL: 1.0, tz: 0.18, aR: -1.7, aRz: 0.75, eR: -0.6, aL: -1.7, aLz: 0.75, eL: -0.6, pecho: -0.12, cab: 0.18 },
+  golpe: (k) => k < 0.42
+    ? { rx: -0.14, tR: -0.8, sR: 1.45, tL: -0.8, sL: 1.45, tz: 0.12, aR: -2.75, aRz: 0.3, eR: -0.35, aL: -2.75, aLz: 0.3, eL: -0.35, pecho: -0.3, cab: -0.15 }
+    : { rx: 0.4, tR: 0.15, sR: 0.35, tL: -0.35, sL: 0.6, tz: 0.22, aR: 0.55, aRz: 0.75, eR: -0.15, aL: 0.55, aLz: 0.75, eL: -0.15, pecho: 0.4, cab: 0.25 },
+  bajada: () => ({ tR: -0.3, sR: 0.55, tL: -0.45, sL: 0.7, aR: -0.1, aRz: 0.6, eR: -0.5, aL: -0.1, aLz: 0.6, eL: -0.5 }),
+  aterrizaje: (k) => k < 0.4 ? { dy: -0.13, tR: -0.55, sR: 1.0, tL: -0.55, sL: 1.0, tz: 0.16, aRz: 0.5, aLz: 0.5, eR: -0.6, eL: -0.6, pecho: 0.18 } : {},
+};
 function vueloArena(FlightSkill) {
   return class VueloArenaSkill extends FlightSkill {
+    get canRecast() { return false; }
     build() {
       const d = this.def;
-      const stages = super.build();
-      stages.pop(); // el aterrizaje original se sustituye por el Ojo del Desierto
-      return [...stages,
-        { name: 'apuntar', dur: d.aimT, enter: this.enterAim, tick: this.tickAim },
-        { name: 'concentrar', dur: d.gatherT, enter: this.enterGather, tick: this.tickRecoger },
-        { name: 'caida', dur: d.strikeT, enter: this.enterDive, tick: this.tickDive, exit: this.golpear },
-        { name: 'aterrizaje', dur: d.settleT, tick: (dt, k) => { this.pose.sy = k < 0.3 ? 0.74 : lerp(0.74, 1, ease((k - 0.3) / 0.7)); this.pose.rx = 0.35 * (1 - ease(k)); this.pose.dy = 0; } },
+      return [
+        { name: 'impulso', dur: d.impulsoT, enter: this.enterImpulso, tick: this.tickOjo },
+        { name: 'ascenso', dur: d.ascensoT, enter: this.enterAscenso, tick: this.tickOjo },
+        { name: 'invocar', dur: d.invocaT, enter: this.enterInvocar, tick: this.tickOjo },
+        { name: 'golpe', dur: d.golpeT, tick: this.tickOjo },
+        { name: 'bajada', dur: d.bajaT, tick: this.tickOjo },
+        { name: 'aterrizaje', dur: d.settleT, enter: this.enterPosar, tick: this.tickOjo },
       ];
     }
-    // EL VUELO ES EL MISMO: solo al agotarse (cuando empezaría a bajar, o si ya ha tocado suelo) pasa a apuntar
-    tickFly(dt) {
-      const p = this.p, f = p.fly;
-      if (!f || f.t >= f.max - 0.05 || f.ending) { this.endStage(); return; }
-      super.tickFly(dt);
+    suelo(x, z) { return this.p.floorY(x, z, this.sueloY + 0.5); }
+    // altura a la que puede subir: la pedida o la que quepa bajo un techo
+    techo() {
+      const p = this.p, q = p.pos, w = this.g.world;
+      let alto = this.def.altura;
+      if (w && w.solidsNear) for (const s of w.solidsNear(q.x - 0.6, q.x + 0.6, q.z - 0.6, q.z + 0.6, [])) if (s.y0 > this.sueloY + 1) alto = Math.min(alto, s.y0 - this.sueloY - p.H - 0.4);
+      return Math.max(0.6, alto);
     }
-    suelo(x, z) { const p = this.p; return p.floorY(x, z, p.pos.y); }
-    enterAim() {
-      const p = this.p, ch = this.g.chase;
-      p.fly = null; this.dash = null;
-      this.script(true);
-      this.lock(true);
-      const gy = this.suelo(p.pos.x, p.pos.z);
-      this.hover = gy + Math.min(6, Math.max(4, p.pos.y - gy)); // se suspende a buena altura
-      this.origin = { x: p.pos.x, z: p.pos.z };
-      const d = this.def;
-      this.aim = { x: p.pos.x, z: p.pos.z };
-      for (let r = 6; r > 0; r -= 1.5) { const q = { x: p.pos.x + Math.sin(p.facing) * r, z: p.pos.z + Math.cos(p.facing) * r }; if (this.libre(q.x, q.z)) { this.aim = q; break; } }
-      this.seal = new OjoDesierto(this.g.scene, d.blastR, (x, z) => this.suelo(x, z));
-      this.camWas = this.camWas || { dist: ch.distTarget };
-      ch.distTarget = p.cam.dist + 7;
-      this.pitchAntes = ch.pitch;
-      this.saltoAntes = true; this.aimT = 0;
-      ui.banner('find', '👁️', 'Ojo del Desierto: mueve el sello · pulsa Especial para atacar · Saltar cancela');
-      this.sfx('shimmer');
-    }
-    // ¿puede ir ahí el sello? dentro del alcance, con suelo alcanzable y sin una pared entre el Feneco y el punto
-    libre(x, z) {
-      const o = this.origin, W = this.g.world;
-      const dx = x - o.x, dz = z - o.z, L = Math.hypot(dx, dz);
-      if (L > this.def.range) return false;
-      let prev = this.suelo(o.x, o.z);
-      const n = Math.max(1, Math.ceil(L / 0.8)), box = [];
-      for (let i = 1; i <= n; i++) {
-        const px = o.x + dx * (i / n), pz = o.z + dz * (i / n), h = this.suelo(px, pz);
-        if (Math.abs(h - prev) > 2.5) return false; // muro de terreno o barranco
-        prev = h;
-        for (const s of W.solidsNear(px - 0.2, px + 0.2, pz - 0.2, pz + 0.2, box)) if (px > s.x0 && px < s.x1 && pz > s.z0 && pz < s.z1 && s.y0 < h + 2 && s.y1 > h + 1.3) return false;
-      }
-      return true;
-    }
-    saltoPulsado() { const i = this.g.input; return !!(i && (i.keys.has('Space') || i.touch.jumpHeld || i.pad.jump)); }
-    flotar(dt) {
+    enterImpulso() {
       const p = this.p;
-      p.pos.y += (this.hover - p.pos.y) * Math.min(1, dt * 5);
-      p.vx = p.vz = p.vy = 0;
-      this.pose.dy = 0.06 * Math.sin(this.t * 4);
-      this.flapRate = 1.3;
-      this.face(this.aim.x, this.aim.z);
-    }
-    tickAim(dt) {
-      const d = this.def;
-      this.aimT += dt;
-      const p0 = this.p.pos, dir = this.inputDir();
-      if (dir) {
-        // por ejes: si un lado está tapado, el sello resbala por el otro
-        const sx = this.aim.x + dir.x * d.aimSpeed * dt, sz = this.aim.z + dir.z * d.aimSpeed * dt;
-        if (this.libre(sx, sz)) { this.aim.x = sx; this.aim.z = sz; }
-        else if (this.libre(sx, this.aim.z)) this.aim.x = sx;
-        else if (this.libre(this.aim.x, sz)) this.aim.z = sz;
-      }
-      this.flotar(dt);
-      // cámara alta y detrás del Feneco, mirando al sello: se ve entero el círculo y a quién alcanza
-      const ch = this.g.chase, k = Math.min(1, dt * 4), dx = this.aim.x - p0.x, dz = this.aim.z - p0.z;
-      ch.pitch = lerp(ch.pitch, 0.95, k);
-      if (Math.hypot(dx, dz) > 2) { const want = Math.atan2(-dx, -dz), d = Math.atan2(Math.sin(want - ch.yaw), Math.cos(want - ch.yaw)); if (!dir) ch.yaw += d * k * 0.6; }
-      // en el último segundo el sello se intensifica: va a atacar solo
-      this.seal.update(dt, this.aim.x, this.aim.z, this.aimT > d.aimT - 1.1 ? 1 : 0);
-      const salto = this.saltoPulsado();
-      if (salto && !this.saltoAntes) this.cancelar();
-      this.saltoAntes = salto;
-    }
-    cancelar() {
-      this.cancelled = true;
-      for (const s of this.stages) if (s.name === 'concentrar' || s.name === 'caida' || s.name === 'aterrizaje') s.dur = 0.001;
-      this.quitarSello(); this.script(false); this.lock(false); this.restoreCam(); this.clearBones();
-      ui.banner('find', '👁️', 'Ataque cancelado');
-      this.endStage();
-    }
-    quitarSello() {
-      if (this.seal) { this.seal.dispose(); this.seal = null; }
-      if (this.pitchAntes !== undefined) { this.g.chase.pitch = this.pitchAntes; this.pitchAntes = undefined; }
-    }
-    cleanup() { this.quitarSello(); }
-    get canRecast() { return this.stageName === 'apuntar' || super.canRecast; }
-    recast() {
-      if (this.stageName !== 'apuntar') return super.recast();
-      this.endStage(); // confirmado
-      return true;
-    }
-    enterGather() {
-      if (this.cancelled) return;
-      const ears = this.earB;
-      this.sfx('wind'); this.sfx('shimmer');
-      if (ears) this.setBones((bones, dt, t, fx) => {
-        const s = this.stageName, k = this.stageK, q = s === 'concentrar' ? ease(k) : s === 'caida' ? 1 : 1 - ease(k);
-        [...ears.L, ...ears.R].forEach((b, i) => fx.rot(b, 1, 0, 0, 0.55 * q * (i % ears.L.length === 0 ? 1 : 0.4)));
-      });
-    }
-    // remolino de arena que se cierra sobre el Feneco antes de caer (el sello, intensificado)
-    tickRecoger(dt, k) {
-      if (this.cancelled) return;
-      const p = this.p, fx = this.g.fx;
-      this.flotar(dt);
-      this.pose.sy = 1 - 0.14 * Math.sin(k * Math.PI); this.pose.rx = -0.2 * k;
-      this.seal.update(dt, this.aim.x, this.aim.z, 1);
-      for (let i = 0; i < 5; i++) { const a = this.t * 14 + (i / 5) * TAU, r = 2.2 * (1 - k) + 0.4; fx.sparkle(p.pos.x + Math.cos(a) * r, p.pos.y + 0.3 + i * 0.22, p.pos.z + Math.sin(a) * r, 0xffd36a, 1.4); if (i % 2) fx.dustPuff(p.pos.x + Math.cos(a) * r, p.pos.y + 0.2, p.pos.z + Math.sin(a) * r, 0.6); }
-    }
-    enterDive() {
-      if (this.cancelled) return;
-      this.from = this.p.pos.clone();
-      this.to = new THREE.Vector3(this.aim.x, this.suelo(this.aim.x, this.aim.z), this.aim.z);
+      p.fly = null; this.dash = null;
+      this.sueloY = p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5);
+      this.origen = p.pos.clone();
+      this.hover = Math.max(this.origen.y, this.sueloY + this.techo());
+      this.script(true); this.lock(true);
+      this.P = { ...OJO0 }; this.ph = 0; this.rotor = 0; this.ritmo = 1.2; this.golpeado = false;
+      this.setBones((B, dt, t, fx) => this.huesos(B, dt, fx));
+      this.estelas = this.earB ? [0, 1].map(() => new Cinta(36, { c0: 0xffe9b0, c1: 0xe89a28, add: true, op: 0.55 })) : [];
+      this.puntas = [[], []];
+      for (const c of this.estelas) this.vfx.group.add(c.mesh);
+      const ch = this.g.chase;
+      this.camWas = { dist: ch.distTarget }; this.pitchAntes = ch.pitch;
       this.sfx('wind');
+      polvo(this.vfx, p.pos, 16, 0.6);
     }
-    tickDive(dt, k) {
-      if (this.cancelled) return;
-      const p = this.p, fx = this.g.fx;
-      p.pos.lerpVectors(this.from, this.to, k * k);
-      p.pos.y += Math.sin(k * Math.PI) * 1.4;
-      this.pose.rx = 0.55 * k; this.pose.sy = 1.12; this.pose.dy = 0;
-      this.seal.update(dt, this.aim.x, this.aim.z, 1);
-      for (let i = 0; i < 5; i++) fx.sparkle(p.pos.x + rnd(-0.4, 0.4), p.pos.y + rnd(0.2, 1.6), p.pos.z + rnd(-0.4, 0.4), i % 2 ? 0xffd36a : 0xfff0c0, 1.6);
-      fx.dustPuff(p.pos.x, p.pos.y + 0.5, p.pos.z, 0.9);
+    enterAscenso() { this.sfx('flap'); polvo(this.vfx, this.origen, 46, 1.1); }
+    enterInvocar() {
+      this.seal = new OjoDesierto(this.g.scene, this.def.blastR, (x, z) => this.suelo(x, z));
+      this.sfx('shimmer'); audio.noiseBurst(1.2, 420, 0.5, 'lowpass');
+      ui.banner('find', '👁️', 'Ojo del Desierto');
+    }
+    enterPosar() { this.sfx('land'); polvo(this.vfx, new THREE.Vector3(this.origen.x, this.sueloY, this.origen.z), 22, 0.8); this.restoreCam(); }
+    tickOjo(dt, k) {
+      const p = this.p, s = this.stageName, o = this.origen, fx = this.g.fx;
+      // cuerpo
+      const obj = OJO[s] ? OJO[s](k) : {}, ease0 = Math.min(1, dt * (s === 'golpe' ? 18 : 10));
+      for (const n in OJO0) this.P[n] += ((obj[n] || 0) - this.P[n]) * ease0;
+      this.pose.rx = this.P.rx;
+      // orejas: cuánto se abren como rotor y a qué ritmo giran
+      const quiero = s === 'impulso' ? ease(k) : s === 'aterrizaje' ? 1 - ease(k) : 1;
+      this.rotor += (quiero - this.rotor) * Math.min(1, dt * 8);
+      this.ritmo = s === 'impulso' ? 1.2 + 2.2 * k : s === 'ascenso' ? 3.6 : s === 'invocar' ? 2.7 + 0.5 * k : s === 'golpe' ? 4.4 : s === 'bajada' ? 2.2 : 1.4;
+      // altura: sube en vertical, flota y baja al mismo punto
+      let y = o.y, flota = 0;
+      if (s === 'ascenso') y = lerp(o.y, this.hover, 1 - (1 - k) * (1 - k));
+      else if (s === 'invocar' || s === 'golpe') { y = this.hover; flota = 1; }
+      else if (s === 'bajada') y = lerp(this.hover, this.sueloY, ease(k));
+      else if (s === 'aterrizaje') y = this.sueloY;
+      p.pos.set(o.x, y + flota * 0.11 * Math.sin(this.ph * 0.5), o.z);
+      p.vx = p.vz = p.vy = 0;
+      this.pose.dy = this.P.dy + (s === 'ascenso' || flota ? 0.04 * Math.sin(this.ph) : 0);
+      this.pose.rz = flota * (0.05 * Math.sin(this.ph * 0.5 + 1) + 0.025 * Math.sin(this.ph * 0.21));
+      // cámara: se abre para ver a la Feneco arriba y el sello entero abajo
+      if (s !== 'aterrizaje') { const ch = this.g.chase, c = Math.min(1, dt * 2.5); ch.distTarget = lerp(ch.distTarget, p.cam.dist + 7, c); ch.pitch = lerp(ch.pitch, 0.62, c); }
+      // aleteo audible y polvo levantado por el aire de las hélices
+      this.flapT = (this.flapT || 0) - dt;
+      if (this.flapT <= 0 && s !== 'aterrizaje') { this.flapT = 1.4 / Math.max(1, this.ritmo); this.sfx('flap'); }
+      this.estelaOrejas();
+      // sello
+      if (this.seal) {
+        const hot = s === 'golpe' ? 1 : s === 'invocar' ? clamp((k - 0.7) / 0.3, 0, 1) : 0;
+        this.seal.update(dt, o.x, o.z, hot);
+        if (s === 'invocar' || (s === 'golpe' && k < 0.55)) { // arena que sube del sello hacia sus manos
+          const a = rnd(0, TAU), r = rnd(0.3, 2.4), u = Math.random();
+          fx.sparkle(o.x + Math.cos(a) * r * (1 - u), lerp(this.sueloY + 0.3, p.pos.y + 0.5, u), o.z + Math.sin(a) * r * (1 - u), Math.random() < 0.6 ? 0xffd36a : 0xfff0c0, 1.3);
+        }
+      }
+      if (s === 'golpe' && k >= 0.55 && !this.golpeado) this.golpear();
+    }
+    /* LAS OREJAS SON DOS HÉLICES: cada una se abre y su punta describe un círculo, en sentidos contrarios, con
+       ritmos ligeramente distintos y la punta rezagada respecto a la base (asimétrico y orgánico, sin retorcer la malla) */
+    huesos(B, dt, fx) {
+      const P = this.P;
+      if (!P) return;
+      this.ph += dt * TAU * this.ritmo;
+      fx.rot(B.chest, 1, 0, 0, P.pecho); fx.rot(B.head, 1, 0, 0, P.cab);
+      fx.rot(B.upper_arm_R, 1, 0, 0, P.aR); fx.rot(B.upper_arm_R, 0, 0, 1, -P.aRz); fx.rot(B.forearm_R, 1, 0, 0, P.eR);
+      fx.rot(B.upper_arm_L, 1, 0, 0, P.aL); fx.rot(B.upper_arm_L, 0, 0, 1, P.aLz); fx.rot(B.forearm_L, 1, 0, 0, P.eL);
+      fx.rot(B.thigh_R, 1, 0, 0, P.tR); fx.rot(B.thigh_R, 0, 0, 1, -P.tz); fx.rot(B.shin_R, 1, 0, 0, P.sR);
+      fx.rot(B.thigh_L, 1, 0, 0, P.tL); fx.rot(B.thigh_L, 0, 0, 1, P.tz); fx.rot(B.shin_L, 1, 0, 0, P.sL);
+      if (!this.earB) return;
+      const w = this.rotor, a = this.ph, b = -this.ph * 0.92 + 2.2;
+      const oreja = (cadena, lado, f, abre, cono) => cadena.forEach((hueso, i) => {
+        const g = f - (lado < 0 ? 1 : -1) * i * 0.95, m = i === 0 ? 1 : 0.42;
+        fx.rot(hueso, 0, 0, 1, lado * w * m * ((i === 0 ? abre : 0) + cono * Math.cos(g) + 0.05 * Math.sin(this.t * 3.3 + lado)));
+        fx.rot(hueso, 1, 0, 0, w * m * cono * 1.15 * Math.sin(g));
+      });
+      oreja(this.earB.L, -1, a, 0.6, 0.55);
+      oreja(this.earB.R, 1, b, 0.54, 0.49);
+    }
+    // estela que dibuja el círculo de cada punta: se guarda respecto al cuerpo para que no se estire al subir
+    estelaOrejas() {
+      if (!this.estelas.length) return;
+      const tips = this.earTips(), q = this.p.pos, cam = this.g.camera;
+      this.estelas.forEach((c, i) => {
+        const L = this.puntas[i];
+        const cad = i ? this.earB.R : this.earB.L, base = cad[cad.length - 2];
+        if (base) tips[i].addScaledVector(tips[i].clone().sub(base.getWorldPosition(new THREE.Vector3())), 0.9); // hasta la punta real de la oreja
+        L.unshift(tips[i].clone().sub(q));
+        if (L.length > 9) L.length = 9;
+        c.mat.uniforms.uT.value = this.t; c.mat.uniforms.uA.value = 0.42 * this.rotor;
+        c.trazar((u, out) => { const x = u * (L.length - 1), j = Math.floor(x); out.copy(L[j]).lerp(L[Math.min(L.length - 1, j + 1)], x - j).add(q); }, 0.065, cam);
+      });
     }
     golpear() {
-      if (this.cancelled) return;
-      const p = this.p, vfx = this.vfx;
-      p.pos.copy(this.to);
+      this.golpeado = true;
+      const d = this.def, o = this.origen, R = d.blastR, fx = this.g.fx;
+      const c = new THREE.Vector3(o.x, this.sueloY, o.z);
       this.quitarSello();
-      this.script(false);
-      p.grounded = true;
-      this.restoreCam();
-      vfx.sand(p.pos.x, p.pos.y + 0.1, p.pos.z, 24);
-      for (let i = 0; i < 18; i++) this.g.fx.dustPuff(p.pos.x + rnd(-0.8, 0.8), p.pos.y + i * 0.22, p.pos.z + rnd(-0.8, 0.8), 1.6); // columna de polvo
-      // cráter temporal: mancha oscura que se borra poco a poco
-      const crater = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32), new THREE.MeshBasicMaterial({ color: 0x5a3c1c, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
-      crater.rotation.x = -Math.PI / 2; crater.position.set(p.pos.x, p.pos.y + 0.07, p.pos.z);
-      crater.userData.temp = true;
-      vfx.add(crater, 2.6, (it) => { crater.material.opacity = 0.55 * Math.min(1, (2.6 - it.t) / 1.6); });
-      this.impacto();
-    }
-    impacto() {
-      const d = this.def, p = this.p, c = p.pos.clone(), R = d.blastR, vfx = this.vfx, fx = this.g.fx;
-      this.shake(0.4);
-      this.sfx('boom'); audio.noiseBurst(0.6, 700, 0.7, 'lowpass');
-      this.lock(false);
-      // ANILLO DE ARENA que se levanta y avanza
-      const mat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        uniforms: { uT: { value: 0 }, uA: { value: 1 } },
-        vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: `uniform float uT; uniform float uA; varying vec2 vU;
-          float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
-          void main(){ float top = 0.62 + sin(vU.x*88.0 + uT*7.0)*0.14 + sin(vU.x*37.0 - uT*5.0)*0.16; if (vU.y > top) discard;
-            float g = h(floor(vec2(vU.x*260.0 - uT*30.0, vU.y*22.0 - uT*16.0)));
-            vec3 col = mix(vec3(0.72,0.5,0.22), vec3(1.0,0.86,0.55), g);
-            gl_FragColor = vec4(col, (0.3 + 0.5*g) * (1.0 - vU.y/top*0.6) * uA); }`,
-      });
-      const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.18, 1, 64, 1, true), mat);
-      wall.position.set(c.x, c.y, c.z); wall.renderOrder = 6;
-      wall.userData.temp = true;
-      vfx.add(wall, 0.85, (it) => { const u = clamp(it.t / 0.7, 0, 1), r = 0.6 + (R - 0.6) * (1 - (1 - u) * (1 - u)), h = 1.9 * (1 - 0.6 * u); wall.scale.set(r, h, r); wall.position.y = c.y + h * 0.5; mat.uniforms.uT.value = it.t; mat.uniforms.uA.value = 1 - ease(clamp((it.t - 0.4) / 0.45, 0, 1)); });
-      // calima: cúpula tenue que ondula (simula la distorsión del aire caliente)
-      const haze = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
-      haze.position.copy(c);
-      haze.userData.temp = true;
-      vfx.add(haze, 0.9, (it) => { const u = it.t / 0.9, r = 0.5 + R * 0.8 * ease(Math.min(1, u)); haze.scale.set(r * (1 + 0.04 * Math.sin(it.t * 40)), r * 0.35 * (1 + 0.15 * Math.sin(it.t * 31)), r * (1 + 0.04 * Math.cos(it.t * 37))); haze.material.opacity = 0.2 * (1 - u); });
-      for (let i = 0; i < 3; i++) vfx.ring(c.x, null, c.z, { r0: 0.3, r1: R * (1 - i * 0.22), dur: 0.45 + i * 0.12, color: [0xffe8b0, 0xd8a050, 0xfff6d8][i], opacity: 0.8 });
-      // PIEDRECILLAS que saltan y vuelven a caer
-      const N = 34, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.95, flatShading: true }), N), o = new THREE.Object3D();
-      const P = Array.from({ length: N }, () => ({ a: rnd(0, TAU), v: rnd(3, R * 1.3), up: rnd(3, 7), s: rnd(0.07, 0.2), w: rnd(4, 12) }));
-      rocks.frustumCulled = false;
-      rocks.userData.temp = true;
-      vfx.add(rocks, 1.3, (it) => {
-        P.forEach((q, i) => {
-          const t = it.t, air = Math.min(t, q.up / 9), y = Math.max(0.05, q.up * t - 9 * t * t);
-          o.position.set(c.x + Math.cos(q.a) * (0.6 + q.v * air), c.y + y, c.z + Math.sin(q.a) * (0.6 + q.v * air));
-          o.rotation.set(air * q.w, air * q.w * 0.7, 0); o.scale.setScalar(q.s * (1 - clamp((t - 0.9) / 0.4, 0, 1)) + 1e-4); o.updateMatrix();
-          rocks.setMatrixAt(i, o.matrix);
-        });
-        rocks.instanceMatrix.needsUpdate = true;
-      });
-      for (let i = 0; i < 28; i++) { const a = i * TAU / 28 + rnd(-0.1, 0.1), r = rnd(1, R * 0.75), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r; fx.dustPuff(x, p.floorY(x, z, c.y + 1.5) + 0.2, z, rnd(1.4, 2.6)); }
-      vfx.sand(c.x, c.y + 0.2, c.z, 14);
+      estallar(this.vfx, c, R, (x, z) => this.suelo(x, z));
+      this.shake(0.45);
+      this.sfx('boom'); audio.noiseBurst(0.7, 650, 0.8, 'lowpass');
       // DAÑO y EMPUJE una sola vez por enemigo, según su categoría
       for (const t of this.combat.inCircle(c.x, c.z, R)) {
         const kind = rango(t), { dx, dz } = this.awayFrom(t, c.x, c.z);
         this.hit(t, d.blast[kind]);
-        fx.dustPuff(t.pos.x, t.pos.y + 0.6, t.pos.z, 1.8);
+        polvo(this.vfx, t.pos, 10, 0.6);
         if (t.prop || t.dead || kind === 'jefe') continue;
         this.combat.push(t, dx, dz, kind === 'soldado' ? 12 : 6);
         retener(this.combat, t, kind === 'soldado' ? 0.8 : 0.45, { lift: kind === 'soldado' ? 0.9 : 0.3, giro: kind === 'soldado' ? 7 : 0 });
       }
+    }
+    quitarSello() { if (this.seal) { this.seal.dispose(); this.seal = null; } }
+    restoreCam() {
+      super.restoreCam();
+      if (this.pitchAntes !== undefined) { this.g.chase.pitch = this.pitchAntes; this.pitchAntes = undefined; }
+    }
+    cleanup() {
+      this.quitarSello(); this.restoreCam();
+      for (const c of this.estelas || []) { this.vfx.group.remove(c.mesh); c.dispose(); }
+      this.estelas = [];
+      if (this.origen && !this.g.player.fly) this.p.pose.dy = 0;
     }
   };
 }

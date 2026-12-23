@@ -382,10 +382,10 @@ HERO_SKILLS.kairo.atrapacola = {
   lift: { soldado: 2.4, capitan: 1.4, jefe: 0.35 }, damage: { soldado: 26, capitan: 22, jefe: 20 }, splash: 8, splashR: 3,
 };
 
-// FENECO · doble clic en Especial: el mismo vuelo; al aterrizar golpea el suelo y lanza una onda de arena
+// FENECO · doble clic en Especial: sube en vertical con las orejas-hélice, invoca el sello justo debajo y lo hace estallar
 HERO_SKILLS.halley.vueloarena = {
-  ...HERO_SKILLS.halley.ears, name: 'Ojo del Desierto', doubleTap: undefined, cls: 'vueloarena', // id 'ears': mismo vuelo
-  aimT: 5, aimSpeed: 15, range: 14, gatherT: 0.35, strikeT: 0.34, settleT: 0.45, blastR: 8, blast: { soldado: 20, capitan: 16, jefe: 14 },
+  ...HERO_SKILLS.halley.ears, name: 'Ojo del Desierto', doubleTap: undefined, cls: 'vueloarena', // id 'ears': orejas como hélices
+  impulsoT: 0.35, ascensoT: 0.8, invocaT: 1.5, golpeT: 0.6, bajaT: 0.65, settleT: 0.3, altura: 5, blastR: 8, blast: { soldado: 20, capitan: 16, jefe: 14 },
 };
 
 // KYRA · ESCUDO (1 clic): vórtice de hojas otoñales que la protege (2 clics: Escudo de Primavera)
