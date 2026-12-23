@@ -975,7 +975,7 @@ function canon(w, grip, tipG, body, brillo, M, T) {
 
   const cola0 = T.cola.map((o) => o.position.y), tip0 = tipG.position.clone(), paso = (k, a, b) => { const t = Math.max(0, Math.min(1, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
   let giro = 0;
-  w.morph = (k, carga = 0, dt = 0) => {
+  const despliega = (k, carga, dt) => {
     g.visible = k > 0.02;
     const punta = paso(k, 0, 0.45), cuerpo = paso(k, 0.15, 0.5), largo = paso(k, 0.3, 0.75), abre = paso(k, 0.45, 0.85), fin = paso(k, 0.65, 1);
     // la culata se recoge dentro del cuerpo (el extremo trasero avanza 24 cm)
@@ -998,6 +998,9 @@ function canon(w, grip, tipG, body, brillo, M, T) {
     fogon.material.opacity = carga * carga; fogon.scale.setScalar(0.12 + 0.35 * carga * carga);
     asa.scale.set(1, 1, Math.max(0.01, abre)); asa.visible = abre > 0;
   };
+  // UNA SOLA ARMA: lo que Bada lleva en la mano (y en la espalda) es siempre el cañón con el que dispara. La habilidad
+  // sigue marcando cuándo dispara (postura y carga de energía), pero la geometría ya no vuelve a plegarse en lanza.
+  w.morph = (_k, carga = 0, dt = 0) => despliega(1, carga, dt);
   w.morph(0);
   w.muzzle = marker(g, 0, 0.82, 0);
 }

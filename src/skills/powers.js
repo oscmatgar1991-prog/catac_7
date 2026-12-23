@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EscudoEspejismo } from './escudo_espejismo.js';
 import { astro, corona, sombras, halos, sangre } from './dona_vfx.js';
 import { crearGeoda } from '../geoda.js';
 import { guardianKairo } from './guardian_kairo.js';
@@ -661,6 +662,8 @@ BloodMoonSkill.prototype.waveFront = function (dt, k) {
 /*  escudo se elige uno y hace su especialidad (skills/fenecclones.js).   */
 /* ====================================================================== */
 export class MirageSkill extends Skill {
+  // si la elección termina en el mismo fotograma en que se confirma, el escudo se deshace hacia el clon
+  soltarEscudo() { if (this.escudo) { this.escudo.disolver(this.picked); this.escudo = null; } }
   static background = true;
   begin() {
     if (!this.p.model) return false;
@@ -679,7 +682,7 @@ export class MirageSkill extends Skill {
       // PROTECCIÓN: los clones orbitan a su alrededor, absorben golpes y se pueden elegir
       { name: 'fata-morgana', dur: 1e9, tick: this.tickLive }, // protegen `life` s; esperan sin límite a que el jugador elija
       // DESACTIVACIÓN: los clones que no trabajan vuelven a ella y se desvanecen
-      { name: 'disipar', dur: 0.5, enter: () => { closeSelect(this); if (this.ward) this.ward.end(); this.sfx('shimmer'); }, tick: (dt) => { if (this.ward) this.ward.update(dt); tickJobs(this, dt); }, exit: this.fadeOut },
+      { name: 'disipar', dur: 0.5, enter: () => { this.soltarEscudo(); closeSelect(this); if (this.ward) this.ward.end(); this.sfx('shimmer'); }, tick: (dt) => { if (this.ward) this.ward.update(dt); tickJobs(this, dt); }, exit: this.fadeOut },
       // CLONES TRABAJANDO: el escudo ya terminó, pero el clon rojo (o el azul) acaba su especialidad
       { name: 'clones', dur: 9999, enter: this.enterJobs, tick: this.tickJobsOnly },
     ];
@@ -704,7 +707,10 @@ export class MirageSkill extends Skill {
     this.vfx.sand(q.x, q.y + 0.3, q.z, 4);
     this.vfx.ring(q.x, null, q.z, { r0: 0.4, r1: d.radius + 1.2, dur: 0.5, color: 0xffd890 });
     this.vfx.ring(q.x, null, q.z, { r0: 0.3, r1: d.radius + 0.6, dur: 0.4, color: 0xc89aff });
-    if (this.v2) this.v2.shell(new THREE.Vector3(q.x, q.y + p.H * 0.5, q.z), { r: d.radius, color: 0xc89aff, rim: 0xffe6b0, opacity: 0.5, life: 0.35 });
+    // ESCUDO DE ESPEJISMO: envuelve a Bada mientras elige (sustituye a la cúpula cilíndrica de los clones)
+    if (this.ward.dome) this.ward.dome.visible = false;
+    this.escudo = new EscudoEspejismo(this.g);
+    this.track({ kill: () => { if (this.escudo) { this.escudo.dispose(); this.escudo = null; } } });
     ui.banner('find', '🪞 FATA MORGANA', 'Elige uno de los tres clones: solo actuará ese');
     openSelect(this);
   }
@@ -716,13 +722,20 @@ export class MirageSkill extends Skill {
     tickJobs(this, dt);
     if (w.done || this.decided) { this.endStage(); return; } // ya se eligió: queda ejecutar
     this.liveT += dt;
-    w.shielding = this.liveT <= this.def.life;
-    if (w.shielding) this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: 4 s sin daño; después los clones siguen esperando, sin proteger
+    // PROTECCIÓN: mientras elige clon no hay límite de tiempo; ya elegido, queda lo que reste de los `life` s
+    const eligiendo = this.selecting && this.phase === 'clone';
+    w.shielding = eligiendo || this.liveT <= this.def.life;
+    if (w.shielding) this.p.evadeT = Math.max(this.p.evadeT, 0.15);
+    if (this.escudo) {
+      if (eligiendo) this.escudo.update(dt);
+      else { this.escudo.disolver(this.picked); this.escudo = null; } // clon confirmado
+    }
   }
   // El juego avisa de un golpe bloqueado: la cúpula lo absorbe (los clones no se rompen: esperan a que se elija)
   absorb(from) {
     if (this.stageName !== 'fata-morgana' || !this.ward || !this.ward.shielding) return false;
     if (!this.ward.absorb(from)) return false;
+    if (this.escudo) this.escudo.golpe(from);
     this.sfx('warp');
     return true;
   }

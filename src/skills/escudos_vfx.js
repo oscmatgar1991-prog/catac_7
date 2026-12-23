@@ -4,7 +4,7 @@ import { Cinta } from './dona_vfx.js';
 
 /* ======================================================================
    ESCUDOS POR HÉROE (solo dibujo: la protección, su duración y los daños no cambian).
-   · Escudo propio para quienes no tenían uno (Jaglion, Kairo, Bada): roca orbitando, membrana de magma, velo de arena.
+   · Escudo propio para quienes no tenían uno (Jaglion, Kairo): roca orbitando y membrana de magma.
    · golpeEscudo(): cada héroe responde al golpe con su materia, desde el lado por el que llega.
    ====================================================================== */
 const TAU = Math.PI * 2;
@@ -52,7 +52,7 @@ export function golpeEscudo(g, id, from) {
   });
 }
 
-/* ---------------- membrana irregular (magma o velo de arena): solo se ve en el filo y en sus vetas ---------------- */
+/* ---------------- membrana irregular de magma: solo se ve en el filo y en sus vetas ---------------- */
 function membrana(c0, c1, c2, modo) {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
@@ -85,7 +85,7 @@ function membrana(c0, c1, c2, modo) {
   return { mesh: m, mat };
 }
 
-/* ---------------- los tres escudos ---------------- */
+/* ---------------- escudos propios ---------------- */
 function roca(g) {
   const geos = [guijarro(2), guijarro(9)];
   const mat = new THREE.MeshStandardMaterial({ color: 0x8a7a5c, roughness: 0.95, flatShading: true, emissive: 0x141008 });
@@ -135,36 +135,8 @@ function magma(g) {
   };
 }
 
-function velo(g) {
-  // rosa cobrizo + violeta amatista + champán
-  const M = membrana(0xfae6c4, 0xc87868, 0x6a3a8c, 1);
-  const cintas = [0xc87868, 0x8a54b4, 0xf0d4a4, 0xc87868].map((c) => new Cinta(34, { c0: c, c1: 0xfff0d8, op: 0.8 }));
-  const grano = new Nube(90, { c0: 0xfae6c4, c1: 0xd89070, c2: 0x7a4a9a, op: 0.9, maxPx: 50 });
-  let ac = 0;
-  return {
-    piezas: [M.mesh, ...cintas.map((c) => c.mesh), grano.points],
-    tick(dt, t, a, golpe) {
-      const p = g.player.pos, H = g.player.H, s = 0.5 + 0.5 * a;
-      M.mesh.position.set(p.x, p.y + H * 0.52, p.z);
-      M.mesh.scale.set(H * 0.68 * s, H * 0.72 * s, H * 0.68 * s);
-      M.mat.uniforms.uT.value = t; M.mat.uniforms.uA.value = 0.8 * a; M.mat.uniforms.uHit.value = golpe;
-      cintas.forEach((c, i) => {
-        const giro = t * (2.4 + 0.3 * i) + i * (TAU / cintas.length), base = i / cintas.length;
-        c.trazar((u, q) => {
-          const an = giro - u * 3.4, alto = (base + u * 0.45) % 1.1, R = H * (0.74 + 0.12 * Math.sin(u * 5 + t * 3 + i)) * s;
-          q.set(p.x + Math.cos(an) * R, p.y + H * (0.08 + alto * 0.95), p.z + Math.sin(an) * R);
-        }, H * 0.14, g.camera);
-        c.mat.uniforms.uT.value = t; c.mat.uniforms.uA.value = 0.8 * a;
-      });
-      ac += dt * 30 * a;
-      for (; ac >= 1; ac--) { const an = rnd(0, TAU), R = H * rnd(0.6, 0.9); grano.emit(p.x + Math.cos(an) * R, p.y + rnd(0.05, H), p.z + Math.sin(an) * R, -Math.sin(an) * 2.6, rnd(-0.2, 0.6), Math.cos(an) * 2.6, rnd(0.4, 0.8), 0.12, 0.04); }
-      grano.update(dt, { drag: 1.2 });
-    },
-    fin() { M.mesh.geometry.dispose(); M.mat.dispose(); for (const c of cintas) c.dispose(); grano.dispose(); },
-  };
-}
-
-const PROPIOS = { jago: roca, kairo: magma, halley: velo };
+// Bada no está aquí: su escudo es FATA MORGANA y lo dibuja escudo_espejismo.js, atado a la elección del clon
+const PROPIOS = { jago: roca, kairo: magma };
 
 // Director: enciende el escudo del héroe mientras dura su protección y lo deshace al terminar
 export class Escudos {
