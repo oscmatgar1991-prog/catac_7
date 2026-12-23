@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { guardianKairo } from './guardian_kairo.js';
+import { lanzamientoKairo } from './lanzamiento_kairo.js';
 import { BUTTON_TIMES, recharge } from './config.js';
 import { rnd, TAU } from './attack.js';
 import { Skill, DEG, ease, lerp, clamp, V, boneWorld } from './base.js';
@@ -175,16 +176,18 @@ export class BlackLavaSkill extends Skill {
   }
   build() {
     const d = this.def, pose = this.pose;
+    let A = null; // animación corporal del lanzamiento (skills/lanzamiento_kairo.js); sin esqueleto, la inclinación de siempre
     return [
-      { name: 'preparacion', dur: d.prep, enter: () => { this.lock(true); this.sfx('hiss'); }, tick: (dt, k) => { // aspira y se encorva
-        pose.rx = -0.25 * k; pose.sy = 1 - 0.08 * k;
+      { name: 'preparacion', dur: d.prep, enter: () => { this.lock(true); this.sfx('hiss'); A = this.anim = lanzamientoKairo(this); }, tick: (dt, k) => { // carga el brazo
+        if (A) A.tick(); else { pose.rx = -0.25 * k; pose.sy = 1 - 0.08 * k; }
         const c = this.center(0.55);
         this.g.fx.smokePuff(c.x + this.dir.x * 0.6, c.y, c.z + this.dir.z * 0.6, 0.5, 0x15100e);
       } },
       { name: 'propagacion', dur: d.spreadT, enter: this.enterFlow, tick: this.tickFlow },
-      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.leaveZone(); if (this.doused) ui.banner('good', `🌑 ¡La lava negra sofoca ${this.doused} ${this.doused > 1 ? 'focos' : 'foco'}!`, `+${30 * this.doused} puntos`); }, tick: (dt, k) => { pose.rx = lerp(0.35, 0, k); pose.sy = lerp(1.05, 1, k); } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.leaveZone(); if (A) A.salir(); if (this.doused) ui.banner('good', `🌑 ¡La lava negra sofoca ${this.doused} ${this.doused > 1 ? 'focos' : 'foco'}!`, `+${30 * this.doused} puntos`); }, tick: (dt, k) => { if (A) A.tick(); else { pose.rx = lerp(0.35, 0, k); pose.sy = lerp(1.05, 1, k); } }, exit: () => { if (A) A.fin(); } },
     ];
   }
+  dispose() { if (this.anim) this.anim.limpiar(); super.dispose(); }
   // LA LAVA NEGRA CUBRE MUCHO TERRENO: un río principal ancho y largo y, desde su mitad, dos brazos que
   // se abren a los lados. Todo avanza de forma progresiva (primero el río, luego los brazos), con un charco
   // en el origen, grietas incandescentes en las orillas y suelo quemado que queda después.
@@ -205,7 +208,7 @@ export class BlackLavaSkill extends Skill {
   }
   tickFlow(dt, k) {
     const d = this.def, pose = this.pose;
-    pose.rx = 0.35; pose.sy = 1.05; // escupe / empuja la lava hacia delante
+    if (this.anim) this.anim.tick(); else { pose.rx = 0.35; pose.sy = 1.05; } // escupe / empuja la lava hacia delante
     this.shake(0.05 + 0.05 * Math.sin(this.t * 20)); // el suelo retumba mientras se extiende
     for (const f of this.flows) {
       const kk = clamp((k - f.t0) / (f.t1 - f.t0), 0, 1), e = back(kk);
