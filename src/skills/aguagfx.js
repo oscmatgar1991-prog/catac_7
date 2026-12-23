@@ -135,13 +135,13 @@ export const ESFERA = new THREE.SphereGeometry(1, 48, 32);
 export function pielAgua() {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uT: { value: 0 }, uA: { value: 1 }, uSello: { value: 0 }, uRompe: { value: 0 }, uOla: { value: 1 } },
+    uniforms: { uT: { value: 0 }, uA: { value: 1 }, uSello: { value: 0 }, uRompe: { value: 0 }, uOla: { value: 1 }, uLat: { value: 0 } },
     vertexShader: `uniform float uT; uniform float uOla; varying vec3 vN; varying vec3 vV; varying vec3 vP;
       void main(){
         float o = sin(uT*4.2 + position.y*7.0 + position.x*3.0)*0.030 + sin(uT*6.3 + position.x*9.0 - position.z*5.0)*0.020 + sin(uT*3.1 + position.z*11.0)*0.018;
         vec3 p = position * (1.0 + o * uOla);
         vec4 mv = modelViewMatrix * vec4(p,1.0); vN = normalize(normalMatrix * (normal + position.yzx * o * uOla * 3.0)); vV = -mv.xyz; vP = position; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uT; uniform float uA; uniform float uSello; uniform float uRompe; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    fragmentShader: `uniform float uT; uniform float uA; uniform float uSello; uniform float uRompe; uniform float uLat; varying vec3 vN; varying vec3 vV; varying vec3 vP;
       float red(vec3 p, float t){ vec3 q = p*4.2 + vec3(sin(p.y*5.0+t*1.3), sin(p.z*4.0-t*1.1), sin(p.x*6.0+t*0.9))*0.9;
         float v = abs(sin(q.x+t*0.7) + sin(q.y*1.3-t) + sin(q.z*0.9+t*0.5)); return pow(1.0 - clamp(v*0.9, 0.0, 1.0), 4.0); }
       void main(){
@@ -156,7 +156,10 @@ export function pielAgua() {
         float linea = abs(sin(vP.x*9.0 + sin(vP.y*13.0)*1.4) + sin(vP.z*11.0 + sin(vP.x*7.0)*1.6));
         float grieta = uRompe * (1.0 - smoothstep(0.0, 0.16, linea));
         col += grieta * vec3(1.2, 1.4, 1.6) + uSello * vec3(0.7, 0.95, 1.0) * (0.35 + f);
-        float a = 0.035 + f * 0.62 + c * 0.34 + brillo + grieta + uSello * (0.12 + 0.5 * f);
+        // reflejo ancho que se desliza por la superficie y luz del latido
+        float banda = pow(max(0.0, sin(dot(vP, vec3(0.6, 1.0, 0.35)) * 3.2 - uT * 3.0)), 14.0);
+        col += banda * vec3(0.55, 0.85, 0.95) + uLat * vec3(0.25, 0.55, 0.7) * (0.3 + f);
+        float a = 0.035 + f * 0.62 + c * 0.34 + brillo + grieta + uSello * (0.12 + 0.5 * f) + banda * 0.22 + uLat * (0.05 + 0.25 * f);
         gl_FragColor = vec4(col, clamp(a, 0.0, 1.0) * uA);
       }`,
   });
@@ -181,7 +184,7 @@ export function prisionAgua(skill, R, alto, fuerte) {
   const vortice = Array.from({ length: fuerte ? 5 : 3 }, () => chorro(scene, seg));
   const surcos = Array.from({ length: fuerte ? 4 : 2 }, (_, i) => ({ ch: chorro(scene, seg, 5), eje: new THREE.Vector3(rnd(-1, 1), rnd(0.2, 1), rnd(-1, 1)).normalize(), v: rnd(2.2, 3.6) * (i % 2 ? -1 : 1), f: rnd(0, TAU) }));
   const sellos = Array.from({ length: fuerte ? 2 : 1 }, () => chorro(scene, seg, 5));
-  const nG = (fuerte ? 60 : 34) * (movil ? 0.6 : 1) | 0, G = gotas(scene, nG), nB = movil ? 14 : 26, B = gotas(scene, nB, 0xffffff, 0.6);
+  const nG = (fuerte ? 60 : 34) * (movil ? 0.6 : 1) | 0, G = gotas(scene, nG), nB = movil ? 26 : 52, B = gotas(scene, nB, 0xffffff, 0.75);
   const semillas = Array.from({ length: nG }, () => ({ a: rnd(0, TAU), r: rnd(0.9, 1.8), y: rnd(0, 1.2), v: rnd(3, 6), s: rnd(0.018, 0.055) }));
   const burbujas = Array.from({ length: nB }, () => ({ a: rnd(0, TAU), r: Math.sqrt(Math.random()) * 0.82, y: rnd(0, 1), v: rnd(0.25, 0.6), s: rnd(0.012, 0.055) }));
   const u1 = new THREE.Vector3(), u2 = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
@@ -194,7 +197,15 @@ export function prisionAgua(skill, R, alto, fuerte) {
       grupo.position.set(x, cy, z);
       const late = 1 + 0.02 * Math.sin(edad * 5) - 0.09 * sello * Math.sin((edad - 0.6) * 22); // el sellado la aprieta y rebota
       grupo.scale.setScalar(Math.max(0.001, R * (0.25 + 0.75 * cierra) * late * (1 + rompe * 0.06)));
-      piel.uniforms.uT.value = edad; piel.uniforms.uA.value = suave((edad - 0.12) / 0.3) * (fuerte ? 0.75 : 1); // burbuja grande: más clara, para que se vea bien al jefe piel.uniforms.uSello.value = sello * (fuerte ? 1.3 : 0.9); piel.uniforms.uRompe.value = rompe; piel.uniforms.uOla.value = 2.2 - 1.4 * suave((edad - 0.6) / 0.5) + rompe * 2;
+      piel.uniforms.uT.value = edad; piel.uniforms.uA.value = suave((edad - 0.12) / 0.3) * (fuerte ? 0.75 : 1); // burbuja grande: más clara, para que se vea bien al jefe
+      piel.uniforms.uSello.value = sello * (fuerte ? 1.3 : 0.9); piel.uniforms.uRompe.value = rompe; piel.uniforms.uOla.value = 2.2 - 1.4 * suave((edad - 0.6) / 0.5) + rompe * 2;
+      // LATIDO mientras retiene, y gelatina al cerrarse: se estira y encoge hasta asentarse
+      const latido = edad > 1.1 && rompe < 0.05 ? Math.pow(Math.max(0, Math.sin((edad - 1.1) * 7.5)), 10) : 0;
+      piel.uniforms.uLat.value = latido;
+      const gel = edad > 0.45 ? Math.sin((edad - 0.45) * 15) * Math.exp(-(edad - 0.45) * 3.2) * 0.2 : 0;
+      const aprieta = 1 - 0.2 * suave((edad - (total - 0.24)) / 0.22); // justo antes de reventar se comprime
+      const radio = grupo.scale.x * (1 + 0.055 * latido) * aprieta;
+      grupo.scale.set(radio * (1 - gel * 0.6), radio * (1 + gel), radio * (1 - gel * 0.6));
       if (lente) lente.visible = cierra > 0.6;
       // VÓRTICE: corrientes que suben en espiral desde el suelo, lo envuelven y se funden con la esfera
       const vida = 1 - suave((edad - 0.55) / 0.4);
@@ -252,4 +263,35 @@ export function prisionAgua(skill, R, alto, fuerte) {
       vortice.forEach((c) => c.quitar()); surcos.forEach((s) => s.ch.quitar()); sellos.forEach((c) => c.quitar()); G.quitar(); B.quitar();
     },
   };
+}
+
+/* ---------- EL ESTALLIDO: corona de agua que salta, gotas que caen y un charco que se va secando ---------- */
+export function reventon(skill, x, y, suelo, z, R, fuerte) {
+  const scene = skill.g.scene, grupo = skill.vfx.group;
+  const n = MOVIL() ? 50 : 100, G = gotas(scene, n, 0x35c4f5, 0.72);
+  const P = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * TAU + rnd(-0.15, 0.15), corona = i % 2 === 0;
+    return { x: x + Math.cos(a) * R * 0.7, y: y + rnd(-0.5, 0.5) * R, z: z + Math.sin(a) * R * 0.7, vx: Math.cos(a) * rnd(2.5, corona ? 4 : 7), vy: corona ? rnd(5, 8) : rnd(0.5, 4), vz: Math.sin(a) * rnd(2.5, corona ? 4 : 7), s: rnd(0.018, fuerte ? 0.075 : 0.055) };
+  });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2fb6ee, emissive: 0x08557f, roughness: 0.04, metalness: 0.25, transparent: true, opacity: 0, depthWrite: false });
+  const geo = new THREE.CircleGeometry(1, 36), P0 = geo.attributes.position;
+  for (let i = 1; i < P0.count; i++) { const k = 1 + 0.07 * Math.sin((i / 36) * TAU * 3) + 0.04 * Math.sin((i / 36) * TAU * 5); P0.setXY(i, P0.getX(i) * k, P0.getY(i) * k); }
+  const charco = new THREE.Mesh(geo, mat); charco.rotation.x = -Math.PI / 2; charco.position.set(x, suelo + 0.04, z); grupo.add(charco);
+  const vida = 2.6;
+  let t = 0;
+  skill.linger({
+    life: vida,
+    update: (dt) => {
+      t += dt;
+      charco.scale.setScalar(R * (0.4 + 1.3 * suave(t / 0.3)));
+      mat.opacity = 0.62 * suave(t / 0.12) * sat((vida - t) / 1.4);
+      G.actualiza((i, o) => {
+        const q = P[i], py = q.y + q.vy * t - 9 * t * t, cae = py <= suelo + 0.05;
+        o.position.set(q.x + q.vx * t * (cae ? 0.8 : 1), cae ? suelo + 0.05 : py, q.z + q.vz * t * (cae ? 0.8 : 1));
+        const s = q.s * sat((1.3 - t) / 0.6);
+        o.scale.set(s, s * (cae ? 0.25 : 1.9), s).addScalar(1e-4);
+      });
+    },
+    end: () => { G.quitar(); grupo.remove(charco); geo.dispose(); mat.dispose(); },
+  });
 }

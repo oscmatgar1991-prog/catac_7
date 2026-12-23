@@ -1,6 +1,6 @@
 // VARIANTES DE DOBLE CLIC de las habilidades especiales. No sustituyen nada: el clic simple sigue lanzando la
 // habilidad original y estas clases la EXTIENDEN. Se registran desde hero.js (especiales(SKILLS, ...)).
-import { corrientesNilo, prisionAgua } from './aguagfx.js';
+import { corrientesNilo, prisionAgua, reventon } from './aguagfx.js';
 import { anticipoAgua } from './anticipo.js';
 import { colaKairo, grietas } from './colafx.js';
 import * as THREE from 'three';
@@ -125,11 +125,11 @@ function blinkOnda(BlinkSkill) {
       this.origin = c; this.done = new Set();
       this.shake(0.28);
       audio.splash(); audio.noiseBurst(0.5, 500, 0.6, 'lowpass');
-      for (let i = 0; i < 2; i++) this.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: d.waveR * (1 - i * 0.25), dur: d.waveT + i * 0.2, color: i ? 0x49b8ff : 0xe8fbff });
+      for (let i = 0; i < 2; i++) this.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: d.waveR * (1 - i * 0.25), dur: d.waveT + i * 0.2, color: i ? 0x49b8ff : 0xe8fbff, opacity: i ? 0.3 : 0.45 });
       // corona de salpicaduras (modelo original) que brota al paso de la onda
       for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 7; i++) {
         const a = (i + ring * 0.5) / 7 * TAU, r = d.waveR * (ring ? 0.85 : 0.45), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
-        salpicadura(this, x, this.p.floorY(x, z, c.y + 1.5), z, { h: ring ? 0.9 : 1.3, w: 1.5, delay: d.waveT * (ring ? 0.55 : 0.2), dur: 0.75 });
+        salpicadura(this, x, this.p.floorY(x, z, c.y + 1.5), z, { h: ring ? 0.55 : 0.8, w: 1.1, delay: d.waveT * (ring ? 0.55 : 0.2), dur: 0.6 });
       }
     }
     tickOnda(dt, k) {
@@ -170,6 +170,8 @@ function blinkOnda(BlinkSkill) {
           audio.splash();
           if (!t.dead) this.combat.slow(t, 0.5, 1.2); // recupera el control poco a poco
           prision.quitar();
+          reventon(this, t.pos.x, t.pos.y + (t.liftY || 0) + alto * 0.5, t.pos.y, t.pos.z, R, kind !== 'soldado');
+          this.shake(kind === 'jefe' ? 0.3 : 0.18);
         },
       });
       if (!ok) prision.quitar();
