@@ -55,6 +55,7 @@ export class Vfx {
     if (!it || it.dead) return;
     it.dead = true;
     this.group.remove(it.obj);
+    if (it.obj.userData.alMorir) it.obj.userData.alMorir(); // piezas que viven fuera del objeto
     // efectos de un solo uso (userData.temp): liberan también su geometría y material en la GPU
     if (it.obj.userData.temp) it.obj.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     it.obj.traverse((o) => { if (o.material && o.material.dispose && o.userData.own) o.material.dispose(); });

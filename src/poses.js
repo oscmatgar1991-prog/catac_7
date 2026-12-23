@@ -150,6 +150,77 @@ const G = {
     if (et === 'transformacion') return k < 0.55 ? mezcla({}, comprime, suave(k / 0.55)) : mezcla(comprime, pecho, golpe((k - 0.55) / 0.35));
     return null;
   },
+  // NILO · TSUNAMI: recoge el agua desde atrás como una brazada, la levanta por encima y la lanza con todo el cuerpo
+  'nilo:tsunami': (et, k, t) => {
+    const recoge = P({ ...piernas(0.9, 1.35, 0.36), incl: 0.45, cab: -0.2, ...brazos(-0.75, 0.55, 0, 0.3) });
+    const ola = P({ ...piernas(0.25, 0.4, 0.3, -0.05, 0.2), incl: -0.35, cab: -0.35, ...brazos(2.75, 0.45, 0, 0.25) });
+    const lanza = P({ ...piernas(1.0, 1.25, 0.34, -0.1, 0.35), incl: 0.55, cab: -0.4, ...brazos(1.35, 0.25, 0, 0.05) });
+    if (et === 'acumulacion') return mezcla({}, recoge, suave(k * 1.2));
+    if (et === 'formacion') return mezcla(recoge, ola, golpe(k * 1.15));
+    if (et === 'avance') return mezcla(ola, lanza, golpe(t / 0.16));
+    if (et === 'rompiente') { const s = Math.sin(t * 5); return { ...lanza, giro: 0.22 * s, fR: 1.35 + 0.3 * s, fL: 1.35 - 0.3 * s }; }
+    if (et === 'recuperacion') return mezcla(lanza, {}, suave(k));
+    return null;
+  },
+
+  // KYRA · SOLSTICIO: danza de sol; abraza la luz, la eleva sobre la cabeza y la arroja girando sobre su cadera
+  'kyra:solstice': (et, k, t) => {
+    const abraza = P({ ...piernas(0.5, 0.85, -0.04, 0.1, 0.4), incl: 0.3, cab: 0.3, giro: 0.3, ...brazos(0.95, 0.1, 1.0, 1.5), orejas: -0.25 });
+    const eleva = P({ ...piernas(0.1, 0.2, 0.2, 0.45, 0.85), incl: -0.3, cab: -0.45, lado: 0.12, ...brazos(2.7, 0.55, 0, 0.35), orejas: 0.3 });
+    const atras = P({ ...piernas(0.3, 0.55, 0.25, 0.6, 0.9), giro: -0.9, incl: -0.2, cabY: 0.55, ...R(2.3, 0.7, 0, 0.6), ...L(1.3, 0.25, 0.5, 0.4) });
+    const arroja = P({ ...piernas(0.9, 1.1, 0.3, -0.15, 0.3), giro: 0.75, incl: 0.45, cabY: -0.4, ...R(1.2, 0.1, 0.6, 0.05), ...L(0.2, 1.2, 0, 0.2), orejas: 0.45 });
+    if (et === 'aura-solar') return mezcla(mezcla({}, abraza, suave(k / 0.35)), eleva, golpe((k - 0.4) / 0.6));
+    if (et === 'contener') return { ...eleva, lado: 0.12 * Math.sin(t * 3.4), giro: 0.18 * Math.sin(t * 2.2), orejas: 0.3 + 0.1 * Math.sin(t * 14) };
+    if (et === 'lanzamiento') return k < 0.55 ? mezcla(eleva, atras, suave(k / 0.55)) : mezcla(atras, arroja, golpe((k - 0.55) / 0.35));
+    if (et === 'expansion') return mezcla(arroja, P({ ...piernas(0.2, 0.3, 0.2), incl: -0.22, cab: -0.3, ...brazos(1.2, 1.35, 0, 0.15), orejas: 0.3 }), suave(k * 2));
+    if (et === 'recuperacion') return mezcla(P({ incl: -0.2, ...brazos(1.0, 1.2, 0, 0.15) }), {}, suave(k));
+    return null;
+  },
+
+  // KYRA · AURORA POLAR: serena; una mano dibuja la aurora en el cielo y luego ambas la sostienen en abanico
+  'kyra:aurora': (et, k, t) => {
+    const recogida = P({ ...piernas(0.3, 0.55, -0.05), incl: 0.2, cab: 0.3, ...brazos(0.8, 0, 1.05, 1.85), orejas: -0.2 });
+    const abanico = P({ ...piernas(0.05, 0.1, -0.08, 0.3, 0.7), incl: -0.24, cab: -0.42, ...brazos(1.75, 1.25, 0, 0.1), orejas: 0.3 });
+    if (et === 'canalizar') { const trazo = P({ ...piernas(0.2, 0.3, 0.05), incl: -0.2, lado: -0.2, giro: -0.4, cab: -0.4, cabY: -0.3, ...R(2.8, 0.55, 0, 0.1), ...L(0.6, 0.5, 0.3, 1.0) }); return k < 0.4 ? mezcla({}, recogida, suave(k / 0.4)) : mezcla(recogida, trazo, golpe((k - 0.4) / 0.6)); }
+    if (et === 'zona-polar') { const s = Math.sin(t * 1.9); return mezcla(P({ cab: -0.4, ...R(2.8, 0.55, 0, 0.1) }), { ...abanico, lado: 0.14 * s, giro: 0.25 * s, oR: 1.25 + 0.15 * s, oL: 1.25 - 0.15 * s }, suave(t / 0.5)); }
+    if (et === 'recuperacion') return mezcla(abanico, {}, suave(k));
+    return null;
+  },
+
+  // DONA · TAPETUM: la cazadora se agazapa, lleva las garras junto a los ojos y barre el entorno con la mirada
+  'lira:vision': (et, k, t) => {
+    const ojos = P({ ...piernas(0.7, 1.1, 0.4), incl: 0.3, cab: 0.3, ...brazos(1.55, 0.3, 0.6, 2.1) });
+    const acecha = P({ ...piernas(0.95, 1.4, 0.5, 0.5, 1.0), incl: 0.45, cab: -0.55, ...R(0.6, 0.6, 0.15, 1.5), ...L(0.35, 0.7, 0, 1.4) });
+    if (et === 'activar-ojos') return mezcla({}, ojos, golpe(k));
+    if (et === 'vision') { const s = Math.sin(t * 1.5), q = mezcla(ojos, acecha, golpe(t / 0.45)); return { ...q, giro: 0.3 * s * sat(t - 0.4), cabY: 0.45 * s * sat(t - 0.4) }; }
+    if (et === 'recuperacion') return mezcla(acecha, {}, suave(k));
+    return null;
+  },
+
+  // ÁMBAR · TORMENTA ELÉCTRICA: se encoge como un ave antes de alzar el vuelo, abre pecho al cielo y abate
+  'ambar:storm': (et, k, t) => {
+    const encoge = P({ ...piernas(0.95, 1.4, 0.26), incl: 0.5, cab: 0.3, ...brazos(0.6, 0, 1.15, 1.7) });
+    const cielo = P({ ...piernas(0.12, 0.2, 0.34), incl: -0.42, cab: -0.55, ...brazos(1.9, 1.3, 0, 0.1) });
+    const abate = P({ ...piernas(0.7, 1.05, 0.42), incl: 0.35, cab: -0.3, ...brazos(0.5, 1.0, 0, 0.3) });
+    if (et === 'acumular') return k < 0.55 ? mezcla({}, encoge, suave(k / 0.55)) : mezcla(encoge, cielo, golpe((k - 0.55) / 0.4));
+    if (et === 'tormenta') { const c = (t * 1.5) % 1, q = c < 0.6 ? mezcla(abate, cielo, suave(c / 0.6)) : mezcla(cielo, abate, golpe((c - 0.6) / 0.18)); return { ...q, giro: 0.25 * Math.sin(t * 1.7) }; }
+    if (et === 'disipar') return mezcla(abate, {}, suave(k));
+    return null;
+  },
+
+  // VOYA · GRIETA GRAVITATORIA: paso ancho, empuja el espacio con las dos manos, lo estruja contra el pecho y lo suelta
+  'voya:rift': (et, k, t) => {
+    const extiende = P({ ...piernas(0.75, 0.95, 0.46, -0.05, 0.25), giro: -0.25, incl: 0.2, ...brazos(1.55, 0.25, 0, 0.15) });
+    const sostiene = P({ ...piernas(0.6, 0.9, 0.55), incl: -0.06, cab: -0.15, ...brazos(1.7, 0.75, 0, 0.55, 0.3) });
+    const estruja = P({ ...piernas(0.95, 1.4, 0.52), incl: 0.42, cab: 0.15, ...brazos(1.15, 0.05, 1.0, 1.7) });
+    const suelta = P({ ...piernas(0.2, 0.35, 0.55), incl: -0.38, cab: -0.45, ...brazos(0.6, 1.4, 0, 0.05) });
+    if (et === 'extender') return mezcla({}, extiende, golpe(k));
+    if (et === 'gravedad') { const s = Math.sin(t * 2.6); return { ...mezcla(extiende, sostiene, suave(t / 0.45)), lado: 0.08 * s, giro: 0.2 * s }; }
+    if (et === 'comprimir') { const q = mezcla(sostiene, estruja, suave(k)); return { ...q, incl: q.incl + 0.035 * Math.sin(t * 34) * k }; }
+    if (et === 'onda') return t < 0.45 ? mezcla(estruja, suelta, golpe(t / 0.13)) : mezcla(suelta, {}, suave((t - 0.45) / 0.45));
+    return null;
+  },
+
 };
 
 const PIES = ['toe_L', 'toe_R', 'foot_L', 'foot_R'];

@@ -1104,7 +1104,11 @@ export class AuroraSkill extends Skill {
     const T0 = d.prep, END = total, sk = this;
     this.shieldK = 0;
     this.fx0 = { shield, area };
-    this.fx0.item = this.vfx.add(new THREE.Group(), END + 0.3, (it) => {
+    // el escudo y el área se liberan una sola vez: al terminar, al deshacer o si el juego limpia los efectos (reinicio)
+    const portador = new THREE.Group(); let libre = false;
+    const libera = () => { if (libre) return; libre = true; shield.dispose(); area.dispose(); if (sk.fx0 && sk.fx0.shield === shield) sk.fx0 = null; };
+    portador.userData.alMorir = libera;
+    this.fx0.item = this.vfx.add(portador, END + 0.3, (it) => {
       const t = it.t, c = p.pos, z = sk.c0 || p.pos;
       // escudo: crece en la invocación, se mantiene mientras dura la congelación y se apaga suavemente al final
       const F = p.model && p.model.tailFuse, fusion = !!F && 'core' in F; // durante la Convergencia el escudo se aparta: las colas deben verse
@@ -1121,7 +1125,7 @@ export class AuroraSkill extends Skill {
         const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * d.radius;
         sk.g.fx.sparkle(z.x + Math.cos(a) * r, gy + rnd(0.1, 1.6), z.z + Math.sin(a) * r, [0x60ffa0, 0x40e0ff, 0xa070ff, 0xe8fbff][Math.floor(Math.random() * 4)], 0.6);
       }
-      if (t >= END - 0.001 && sk.fx0) { shield.dispose(); area.dispose(); sk.fx0 = null; }
+      if (t >= END - 0.001) libera();
     });
   }
   tickCall(dt, k) {
@@ -1205,7 +1209,7 @@ export class AuroraSkill extends Skill {
   soltarColas() { if (this.alza && this.p.model && this.p.model.tailFuse === this.alza) this.p.model.tailFuse = null; this.alza = null; }
   // el segundo clic deshace lo que el primero dejó en la escena (escudo, área, hielo)
   undo() {
-    if (this.fx0) { this.fx0.shield.dispose(); this.fx0.area.dispose(); this.vfx.kill(this.fx0.item); this.fx0 = null; }
+    if (this.fx0) { this.vfx.kill(this.fx0.item); this.fx0 = null; }
     if (this.picos) this.vfx.kill(this.picos);
     if (this.show) this.show.kill();
     if (this.hielo && this.g.frost) { this.g.frost.T = 0; this.g.frost.clear(); }
