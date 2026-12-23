@@ -5,18 +5,16 @@
 export const HERO_SKILLS = {
   // JAGLION — COLA ELÁSTICA: se engancha a un punto (balanceo/impulso) o alcanza enemigos (atraer ligeros / golpear pesados)
   jago: {
-    // TRANSFORMACIÓN EN ROCA: se hace bola y rueda a gran velocidad (lo controla el jugador); arrolla enemigos
+    // GEODA: se hace bola y rueda a gran velocidad (lo controla el jugador); arrolla enemigos
     rock: {
-      id: 'rock', name: 'Transformación en Roca', icon: '🥌', cd: 10,
+      id: 'rock', name: 'Geoda', icon: '🥌', cd: 10,
       transformT: 1.15, rollT: 4.4, recover: 0.7, // anticipación + petrificación + roca, rodar, volver a su forma (vuelve a pulsar para salir antes)
       accelT: 0.9,                                // aceleración progresiva al empezar a rodar (s)
       speedMul: 2.2, radius: 0.95,                // velocidad (× la normal) y radio de la bola (× media altura del héroe)
       hitDamage: 10, hitForce: 12, hitEvery: 0.6, // golpe al arrollar (por objetivo, cada hitEvery s)
       shake: 0.08,
-      // 1 pulsación = transformación en roca · 2 pulsaciones rápidas = ROCA EMERGENTE (pillar)
-      doubleTap: { window: 0.9, double: 'pillar' },
     },
-    // ROCA EMERGENTE (doble pulsación del botón de la roca; antes era de Dona): una roca sale del suelo y lo eleva
+    // ROCA EMERGENTE (doble pulsación del botón ESPECIAL, el de la Cola Elástica; antes era de Dona): una roca sale del suelo y lo eleva
     pillar: {
       id: 'rockpillar', name: 'Roca emergente', icon: '🪨',
       height: 8,                      // altura a la que lo sube la roca (m)
@@ -41,6 +39,8 @@ export const HERO_SKILLS = {
       segments: 30,                 // articulaciones de la cola elástica (más = más flexible)
       wobble: 0.55,                 // ondulación elástica al salir disparada
       climbT: 0.35,                 // trepar el último tramo tras el balanceo
+      // 1 pulsación = Cola Elástica · 2 pulsaciones rápidas = ROCA EMERGENTE (pillar)
+      doubleTap: { window: 0.9, double: 'pillar' },
     },
     // OBSIDIANA — AVALANCHA: oleada de fragmentos de obsidiana que avanza por el escenario
     obsidian: {

@@ -391,7 +391,7 @@ export class Game {
     if (a.dbl && a.dbl.variant && this.skills.canRecast(a.dbl.key)) return this.skills.recast(a.dbl.key);
     // segunda pulsación (Fata Morgana, aterrizar, salir de la roca); colgado de la cola o la lengua sí se puede
     // lanzar la otra herramienta (encadenar balanceos)
-    if (this.player.scripted && !(a.hs && this.skills.swinging)) return false;
+    if (this.player.scripted && !(a.hs && (this.skills.swinging || (this.tapPending && this.tapPending.a === a)))) return false;
     // DOBLE PULSACIÓN DE VELOCIDAD (Dona: cola muelle · Voya: puños telescópicos). La primera pulsación espera la ventana
     // y, si no llega la segunda, lanza el poder de velocidad de siempre (tickTap); con el poder en marcha (o la cadena
     // de saltos de Voya abierta) no se intercepta nada, así que no se rompe ni se duplica.
@@ -436,12 +436,12 @@ export class Game {
       audio.click();
       return true;
     }
-    // BOTÓN DE DOBLE PULSACIÓN (config `doubleTap` del poder del botón: Primavera de Kyra, roca de Jaglion): la
+    // BOTÓN DE DOBLE PULSACIÓN (config `doubleTap` del poder del botón: Primavera de Kyra, especial de Jaglion): la
     // 1.ª pulsación no lanza nada todavía. Si llega otra dentro de la ventana se lanza el poder de DOBLE pulsación
     // (tap.double); si no llega, al cerrarse la ventana se lanza el poder ORIGINAL del botón por el camino de
     // siempre (tickTap). Así nunca salen los dos a la vez ni se confunden.
     const tap = !this._tapBypass && this.hero && a.hs && (HERO_SKILLS[this.hero.id] || {})[a.key] && HERO_SKILLS[this.hero.id][a.key].doubleTap;
-    if (tap && !(a.hs && this.skills.canRecast(a.key))) {
+    if (tap && !(a.hs && this.skills.canRecast(a.key)) && !(this.skills.swinging && !(this.tapPending && this.tapPending.a === a))) {
       const set = HERO_SKILLS[this.hero.id];
       const propia = tap.ownCd ? { id: 'hs:' + tap.double, cd: set[tap.double].cd, name: set[tap.double].name, icon: set[tap.double].icon } : null;
       return this.dosToques(a, tap.window, tap.variant ? { forced: { ...a, ...propia, key: tap.double, dbl: null, variant: true }, propia: !!propia } : { fire: tap.double });

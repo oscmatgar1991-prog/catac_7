@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { crearGeoda } from '../geoda.js';
 import { guardianKairo } from './guardian_kairo.js';
 import { lanzamientoKairo } from './lanzamiento_kairo.js';
 import { BUTTON_TIMES, recharge } from './config.js';
@@ -1473,6 +1474,7 @@ function blobTex() { // sombra de contacto: mancha oscura de bordes suaves
   BLOB_TEX = new THREE.CanvasTexture(c);
   return BLOB_TEX;
 }
+const _qv = new THREE.Quaternion(), _ev = new THREE.Vector3();
 export class RockSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
@@ -1488,9 +1490,17 @@ export class RockSkill extends Skill {
   // la bola: un grupo que se aplasta y se inclina (inercia) y, dentro, la roca que rueda
   makeBall() {
     const R = this.ballR();
-    const real = propModel('roca');
+    const geoda = crearGeoda();
+    this.geoda = geoda;
     let rock;
-    if (real) {
+    if (geoda) {
+      rock = new THREE.Group();
+      rock.add(geoda.group);
+      rock.rotation.set(rnd(0, TAU), rnd(0, TAU), 0); // cada transformación muestra otra cara
+      this.chunkMat = geoda.matAstilla;
+      this._pg = geoda.astilla;
+    } else if (propModel('roca')) {
+      const real = propModel('roca');
       // ROCA 3D DEL ARCHIVO roca.glb: se respetan su malla y sus materiales (color, normales y rugosidad).
       // El modelo llega normalizado (base en y=0, altura 1, ≈1 de ancho): se escala a diámetro 2 y se baja 1 para
       // que su CENTRO quede en el pivote → gira sobre su eje real y, con el grupo a escala R, mide R de radio.
@@ -1654,8 +1664,9 @@ export class RockSkill extends Skill {
     this.pose.sc = 1;
     // cae con todo su peso: aplastamiento, polvo y una sacudida corta
     this.impact(0.55, 0.16);
-    this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.4, r1: 2.6, dur: 0.4, color: 0xc8b090, opacity: 0.5 });
-    for (let i = 0; i < 6; i++) this.g.fx.dustPuff(p.pos.x + rnd(-R, R), p.pos.y + 0.1, p.pos.z + rnd(-R, R), 0.9);
+    this.choque(p.pos.x, p.pos.y, p.pos.z, 1);
+    this.restos = [];
+    this.sueltaT = 0; this.dirPrev = null; this.giroT = 0;
     this.wasGround = true; this.airVy = 0;
   }
   // impacto: el muelle de aplastamiento recibe un empujón (k = fuerza 0..1)
@@ -1704,16 +1715,41 @@ export class RockSkill extends Skill {
       this.slPrev = sl;
     }
     this.gPrev = gyN;
-    this.grp.position.set(p.pos.x, p.pos.y + R * (1 + sq), p.pos.z);
+    if (this.geoda) {
+      // QUIETA: la energía late dentro y la corteza vibra muy poco
+      const quieta = p.grounded ? clamp(1 - sp / 1.5, 0, 1) : 0;
+      this.rock.quaternion.copy(this.roll);
+      if (quieta > 0) this.rock.quaternion.multiply(_qv.setFromAxisAngle(_ev.set(Math.sin(this.t * 7.3), Math.sin(this.t * 5.1), Math.cos(this.t * 8.7)).normalize(), 0.016 * quieta * Math.sin(this.t * 31)));
+      this.geoda.pulso(this.t, 0.85 + 0.35 * quieta + Math.max(0, this.sqV * -0.12));
+      // apoya en su punto más bajo real: ni se hunde ni flota; el vaivén de la silueta le da peso
+      const alto = this.geoda.apoyo(this.rock.quaternion, this.grp.scale, this.grp.rotation);
+      this.altoS = this.altoS === undefined || alto > this.altoS ? alto : dampK(this.altoS, alto, 18, dt);
+      this.grp.position.set(p.pos.x, p.pos.y + this.altoS, p.pos.z);
+      // CAMBIO DE DIRECCIÓN BRUSCO: derrapa, se sacude y despide grava hacia fuera
+      this.giroT -= dt;
+      if (sp > 3) {
+        const d = Math.atan2(mx, mz);
+        if (this.dirPrev !== null && this.giroT <= 0 && Math.abs(Math.atan2(Math.sin(d - this.dirPrev), Math.cos(d - this.dirPrev))) > 0.3 && p.grounded) {
+          this.giroT = 0.35; this.impact(0.25, 0.06); this.sfx('roll');
+          for (let i = 0; i < 5; i++) { this.g.fx.dustPuff(p.pos.x + rnd(-R, R), p.pos.y + 0.1, p.pos.z + rnd(-R, R), 1); this.g.fx.rock(p.pos.x + rnd(-R, R) * 0.6, p.pos.y + 0.2, p.pos.z + rnd(-R, R) * 0.6); }
+        }
+        this.dirPrev = d;
+      }
+      // FRAGMENTOS que se desprenden al rodar y destellos minerales en las cavidades
+      if ((this.sueltaT -= dt) <= 0 && sp > 2) { this.sueltaT = rnd(0.12, 0.28); this.fragmento(p.pos.x + rnd(-R, R) * 0.7, p.pos.y + rnd(0.1, R), p.pos.z + rnd(-R, R) * 0.7, rnd(0.05, 0.11), -mx / (dist || 1) * 1.5, rnd(1, 2.5), -mz / (dist || 1) * 1.5); }
+      if (Math.random() < 0.22) {
+        const h = this.geoda.huecos[Math.floor(Math.random() * this.geoda.huecos.length)];
+        _ev.copy(h.d).applyQuaternion(this.rock.quaternion).multiply(this.grp.scale).applyEuler(this.grp.rotation);
+        if (_ev.y > -0.3 * R) this.g.fx.sparkle(p.pos.x + _ev.x, this.grp.position.y + _ev.y, p.pos.z + _ev.z, Math.random() < 0.5 ? 0xffb030 : 0xffe0a0, 0.5);
+      }
+    } else this.grp.position.set(p.pos.x, p.pos.y + R * (1 + sq), p.pos.z);
     this.updBlob(R, 1);
     // ATERRIZAJE: tras un salto o una caída, golpe proporcional a la velocidad de caída (fragmentos y polvo)
     if (!p.grounded) this.airVy = Math.min(this.airVy, p.vy);
     if (p.grounded && !this.wasGround) {
       const f = clamp(-this.airVy / 14, 0.15, 1);
       this.impact(f, 0.05 + 0.18 * f);
-      for (let i = 0; i < 4 + Math.round(6 * f); i++) this.g.fx.rock(p.pos.x + rnd(-R, R) * 0.6, p.pos.y + 0.2, p.pos.z + rnd(-R, R) * 0.6);
-      for (let i = 0; i < 3; i++) this.g.fx.dustPuff(p.pos.x + rnd(-R, R), p.pos.y + 0.1, p.pos.z + rnd(-R, R), 0.8 + f);
-      if (f > 0.4) this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.3, r1: 2 + 2 * f, dur: 0.35, color: 0xc8b090, opacity: 0.45 });
+      this.choque(p.pos.x, p.pos.y, p.pos.z, f);
       this.sfx('roll');
       this.airVy = 0;
     }
@@ -1735,12 +1771,32 @@ export class RockSkill extends Skill {
       this.hit(t, d.hitDamage);
       this.combat.push(t, p.vx || 0.1, p.vz, d.hitForce);
       this.impact(0.35, 0.2); this.sfx('stick');
-      this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.4, r1: 2.4, dur: 0.35, color: 0xd8c0a0, opacity: 0.6 });
-      for (let i = 0; i < 6; i++) this.g.fx.rock(t.pos.x, t.pos.y + 0.5, t.pos.z);
+      this.choque(t.pos.x, t.pos.y + 0.4, t.pos.z, 0.7);
     }
   }
   exitRoll() {
     this.p.moveMul = 1;
+  }
+  // trozo de corteza que salta, cae, rebota una vez y se consume
+  fragmento(x, y, z, s, vx, vy, vz) {
+    if (!this.geoda || (this.restos || []).length > 22) return;
+    const c = new THREE.Mesh(this.geoda.astilla, this.geoda.matAstilla), p = this.p, suelo = p.floorY ? p.floorY(x, z, y + 0.5) : terrainH(x, z);
+    c.position.set(x, y, z); c.scale.setScalar(s); c.castShadow = true;
+    const v = V(vx, vy, vz), eje = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), w = rnd(5, 12);
+    this.restos = this.restos || [];
+    this.restos.push(c);
+    this.vfx.add(c, 1.1, (it, dt) => {
+      v.y -= 14 * dt; c.position.addScaledVector(v, dt); c.rotateOnAxis(eje, w * dt);
+      if (c.position.y < suelo + s * 0.5) { c.position.y = suelo + s * 0.5; v.set(v.x * 0.5, Math.abs(v.y) * 0.3, v.z * 0.5); }
+      c.scale.setScalar(s * Math.min(1, (1.1 - it.t) * 4));
+      if (it.t >= 1.05) { const i = this.restos.indexOf(c); if (i >= 0) this.restos.splice(i, 1); }
+    });
+  }
+  // golpe contra el suelo o un enemigo: polvo en corona y corteza que salta
+  choque(x, y, z, f) {
+    const R = this.ballR();
+    for (let i = 0; i < 6 + Math.round(8 * f); i++) { const a = rnd(0, TAU), r = R * rnd(0.6, 1.5); this.g.fx.dustPuff(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, 0.7 + f); }
+    for (let i = 0; i < 3 + Math.round(8 * f); i++) { const a = rnd(0, TAU), v = rnd(2, 4) + 2 * f; this.fragmento(x + Math.cos(a) * R * 0.7, y + 0.2, z + Math.sin(a) * R * 0.7, rnd(0.07, 0.15), Math.cos(a) * v, rnd(2, 4) + 2 * f, Math.sin(a) * v); this.g.fx.rock(x + Math.cos(a) * R * 0.5, y + 0.2, z + Math.sin(a) * R * 0.5); }
   }
   // RECUPERAR SU FORMA: la roca se abre en fragmentos y Jaglion se despliega con un pequeño rebote (seguimiento)
   enterRecover() {
@@ -1749,7 +1805,7 @@ export class RockSkill extends Skill {
     this.shake(0.14);
     for (let i = 0; i < 12; i++) this.g.fx.rock(p.pos.x + rnd(-R, R) * 0.5, p.pos.y + R, p.pos.z + rnd(-R, R) * 0.5);
     for (let i = 0; i < 5; i++) this.g.fx.dustPuff(p.pos.x + rnd(-R, R), p.pos.y + 0.1, p.pos.z + rnd(-R, R), 0.9);
-    this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.3, r1: 2.4, dur: 0.4, color: 0xd8c0a0, opacity: 0.5 });
+    this.choque(p.pos.x, p.pos.y, p.pos.z, 0.8);
   }
   tickRecover(dt, k) {
     const pose = this.pose, p = this.p, R = this.ballR();
@@ -1767,7 +1823,7 @@ export class RockSkill extends Skill {
   }
   get canRecast() { return this.stageName === 'rodar'; }
   recast() { this.endStage(); return true; }
-  dispose() { this.p.moveMul = 1; if (this._pg) { this._pg.dispose(); this._pg = null; } super.dispose(); }
+  dispose() { this.p.moveMul = 1; if (this._pg && !this.geoda) this._pg.dispose(); this._pg = null; super.dispose(); }
 }
 
 

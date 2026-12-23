@@ -1,3 +1,4 @@
+import { pasoEspejismo, actualizaEspejismo } from './mirage.js';
 import { abrirManual } from './guia_manual.js';
 import { dialogo } from './voces/director.js';
 import { crearLuces } from './luces.js';
@@ -80,7 +81,7 @@ let scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 1600);
 camera.position.set(0, 40, 100);
 
-let composer, bloomPass, gradePass, renderPass;
+let composer, bloomPass, gradePass, renderPass, miragePass;
 let luces = null; // luces puntuales con número fijo (src/luces.js): ningún poder recompila los sombreadores
 let baseExposure = 0.95; // exposición del escenario (world.look); la zona de entrega la baja un poco al acercarse
 const GradeShader = {
@@ -111,6 +112,8 @@ function buildComposer(w, h) {
   composer.setSize(w, h);
   renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
+  miragePass = pasoEspejismo(); // refracción del Cañón de Rosetta: apagado salvo durante sus efectos
+  composer.addPass(miragePass);
   bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), TOON.bloom.strength, TOON.bloom.radius, TOON.bloom.threshold);
   bloomPass.enabled = quality === 'high' && URLQ.get('bloom') !== '0';
   bloomPass.threshold = world && world.look.bloom ? Math.min(world.look.bloom, TOON.bloom.threshold + 0.04) : TOON.bloom.threshold;
@@ -475,6 +478,7 @@ function frame(now) {
   const sumergido = (mode === 'playing' || mode === 'paused') && world?.sc?.velo && camera.position.y < world.waterY && terrainH(camera.position.x, camera.position.z) < world.waterY;
   if (sumergido && !velo) { velo = document.createElement('div'); velo.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(40,120,150,.34),rgba(8,45,70,.6))'; renderer.domElement.after(velo); }
   if (velo) velo.style.display = sumergido ? 'block' : 'none';
+  if (miragePass) actualizaEspejismo(miragePass, camera, mode === 'paused' ? 0 : dt);
   if (luces) luces((mode === 'playing' || mode === 'paused' || mode === 'end') && player ? player.pos : camera.position);
   composer.render();
 }

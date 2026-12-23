@@ -13,6 +13,7 @@ import { R as REMATES } from './remates.js';
 import { rnd, TAU } from './attack.js';
 import { lerp, V } from './base.js';
 import { terrainH } from '../terrain.js';
+import { espejismo } from '../mirage.js';
 
 const ARRIBA = V(0, 1, 0);
 const n_ = (n) => (MOVIL ? Math.ceil(n * 0.6) : n);
@@ -23,7 +24,8 @@ const E = {
   kairo: { pal: { o: [0.03, 0.004, 0.0], m: [0.50, 0.07, 0.0], a: [1.0, 0.35, 0.02], f: [1.0, 0.62, 0.06], f2: [0.80, 0.05, 0.0], b: [1.0, 0.95, 0.70] }, chispa: 0xff9020, humo: 0x2a1d18, solido: 'roca', mat: { color: 0x1c1210, rugoso: 0.75, metal: 0.15, borde: [0.6, 0.12, 0.0], veta: [1.0, 0.30, 0.02], fuerza: 3.2 } },
   kyra: { pal: { o: [0.01, 0.08, 0.20], m: [0.10, 0.42, 0.75], a: [0.40, 0.85, 1.0], f: [0.65, 0.95, 1.0], f2: [0.45, 0.20, 0.90], b: [1.0, 1.0, 1.0] }, chispa: 0xcff4ff, humo: 0xbfe0f0, solido: 'hielo', mat: { color: 0x4a9fe0, rugoso: 0.06, metal: 0.35, borde: [0.20, 0.55, 1.0], veta: [0.45, 0.80, 1.0], fuerza: 0.6, alfa: 0.78 } },
   lira: { pal: { o: [0.035, 0.02, 0.006], m: [0.24, 0.14, 0.04], a: [0.30, 0.80, 0.30], f: [0.70, 0.95, 0.30], f2: [0.40, 0.24, 0.06], b: [1.0, 0.97, 0.80] }, chispa: 0xc8e860, humo: 0x8a6e50, solido: 'roca', mat: { color: 0x6b4a2e, rugoso: 0.92, metal: 0.02, borde: [0.10, 0.22, 0.05], veta: [0.20, 0.85, 0.35], fuerza: 0.9 } },
-  halley: { pal: { o: [0.18, 0.08, 0.015], m: [0.66, 0.40, 0.12], a: [1.0, 0.74, 0.28], f: [1.0, 0.86, 0.45], f2: [0.75, 0.36, 0.07], b: [1.0, 0.97, 0.85] }, chispa: 0xffd880, humo: 0xd0a466, solido: 'hoja', mat: { color: 0xc99a50, rugoso: 0.6, metal: 0.35, borde: [0.9, 0.55, 0.15], veta: [1.0, 0.75, 0.3], fuerza: 0.9 } },
+  // Bada — ESPEJISMO CREPUSCULAR: cobre rosado, rosa empolvado, amatista, champán y ciruela (colores de su pelaje y su traje)
+  halley: { pal: { o: [0.10, 0.02, 0.14], m: [0.36, 0.13, 0.62], a: [0.96, 0.46, 0.46], f: [1.0, 0.84, 0.70], f2: [0.82, 0.34, 0.58], b: [1.0, 0.95, 0.88] }, chispa: 0xf4a6b4, humo: 0xc090b8, solido: 'hielo', mat: { color: 0x7a34a8, rugoso: 0.1, metal: 0.35, borde: [0.95, 0.45, 0.55], veta: [1.0, 0.78, 0.68], fuerza: 1.3, alfa: 0.85 } },
   voya: { pal: { o: [0.01, 0.01, 0.09], m: [0.10, 0.14, 0.62], a: [0.35, 0.60, 1.0], f: [1.0, 0.82, 0.42], f2: [0.55, 0.25, 1.0], b: [1.0, 0.97, 0.92] }, chispa: 0xa8c8ff, humo: 0x3a3a80, solido: 'hoja', mat: { color: 0x141a40, rugoso: 0.1, metal: 0.6, borde: [0.3, 0.5, 1.0], veta: [1.0, 0.8, 0.4], fuerza: 2.0 } },
   nilo: { pal: { o: [0.0, 0.07, 0.18], m: [0.02, 0.36, 0.66], a: [0.35, 0.85, 1.0], f: [0.85, 0.98, 1.0], f2: [0.05, 0.45, 0.90], b: [1.0, 1.0, 1.0] }, chispa: 0xbfeaff, humo: 0xd8f2ff, solido: null },
   ambar: { pal: { o: [0.02, 0.12, 0.22], m: [0.06, 0.42, 0.62], a: [0.35, 0.95, 1.0], f: [1.0, 0.70, 0.06], f2: [0.10, 0.60, 0.95], b: [1.0, 0.98, 0.90] }, chispa: 0xffe070, humo: 0xe8f4ff, solido: null },
@@ -358,11 +360,12 @@ const REM = {
     });
     fogonazo(S, V(cx, y + 0.8, cz), 3.5, 0.22, pal);
   },
-  halley(c, P) { // torbellino de arena con cuchillas doradas
+  halley(c, P) { // espejismo crepuscular: espirales rosa-violeta, cristales de luz y refracción
     const S = sobre(c), y = suelo(c.p, P.x, P.z), pie = V(P.x, y, P.z), pal = E.halley.pal;
-    grietas(S, P.x, P.z, c.p.facing, 3.4, 3.3, 1.4, pal);
+    espejismo({ pos: V(P.x, y + 1.1, P.z), r: 1.2, crece: 2.6, fuerza: 1, vida: 1.0 });
+    luego(S, 0.8, () => espejismo({ pos: V(P.x, y + 1, P.z), r: 0.8, crece: 4.5, fuerza: 1.2, vida: 0.55, onda: true }));
     for (let i = 0; i < 7; i++) helice(S, 'halley', pie, { r0: 0.4 + i * 0.05, r1: 1.4 + i * 0.22, h0: i * 0.12, h1: 2.4 + i * 0.25, vueltas: 1.5, fase: i * 0.9, ancho: 0.55, barrido: 0.42, resto: 0.45, retraso: i * 0.05 });
-    durante(S, 0.85, (t) => { for (let j = 0; j < 3; j++) { const h = rnd(0, 3), r = 0.5 + h * 0.5, a = t * 12 + j * 2.1 + h; materia(S).humo(V(P.x + Math.cos(a) * r, y + h, P.z + Math.sin(a) * r), V(-Math.sin(a) * 5, rnd(0.2, 1), Math.cos(a) * 5), { tam: rnd(0.45, 0.85), crece: 0.8, life: 0.45, color: j ? 0xd0a466 : 0xf0cc88, alfa: 0.65, freno: 2 }); materia(S).chispa(V(P.x + Math.cos(a) * r, y + h, P.z + Math.sin(a) * r), V(-Math.sin(a) * 7, 0.5, Math.cos(a) * 7), { color: 0xffe0a0, tam: 0.05, life: 0.25, grav: 0 }); } });
+    durante(S, 0.85, (t) => { for (let j = 0; j < 3; j++) { const h = rnd(0, 3), r = 0.5 + h * 0.5, a = t * 12 + j * 2.1 + h; materia(S).humo(V(P.x + Math.cos(a) * r, y + h, P.z + Math.sin(a) * r), V(-Math.sin(a) * 5, rnd(0.2, 1), Math.cos(a) * 5), { tam: rnd(0.45, 0.85), crece: 0.8, life: 0.45, color: j ? 0x9a5ab0 : 0xd890b0, alfa: 0.4, freno: 2 }); materia(S).chispa(V(P.x + Math.cos(a) * r, y + h, P.z + Math.sin(a) * r), V(-Math.sin(a) * 7, 0.5, Math.cos(a) * 7), { color: j ? 0xf4a6b4 : 0xffe6cc, tam: 0.05, life: 0.3, grav: 0 }); } });
     solidos(S, 'halley', 10, 1.15, (q) => { q.a = (q.i / 10) * TAU; q.h = rnd(0.4, 2.6); q.r = rnd(1.1, 2.2); q.l = rnd(0.5, 0.85); },
       (q, t) => { const a = q.a + t * 8, r = q.r * (0.5 + 0.5 * out3(t / 0.3)); q.pos.set(P.x + Math.cos(a) * r, y + q.h * out3(t / 0.35), P.z + Math.sin(a) * r); q.dir.set(-Math.sin(a), 0.15, Math.cos(a)).normalize(); q.largo = q.l; q.calor = 0.8; q.dis = sat((t - 0.75) / 0.4) || 1 - sat(t / 0.12); });
     luego(S, 0.8, () => { onda(S, 'halley', P.x, y, P.z, 24, 7.5); fogonazo(S, V(P.x, y + 1, P.z), 3.5, 0.2, pal); chispas(S, 'halley', V(P.x, y + 0.8, P.z), 40, { v: 8, grav: 7 }); });

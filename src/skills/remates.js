@@ -202,9 +202,9 @@ export const R = {
     hit: { height: 1.7, spin: -1.2, dur: 0.8 },
   },
 
-  /* BADA — ARENA: la embestida deja un torbellino de arena dorada que atrapa y hace girar; se deshace como un reloj de arena */
+  /* BADA — ESPEJISMO: la embestida deja un remolino de luz rosa-violeta que atrapa y hace girar (su dibujo: vfx_elementos.js) */
   halley: {
-    dur: 0.3, color: 0xe8c078, color2: 0xffe9a0, reach: 4.5, delay: 0.55,
+    dur: 0.3, color: 0xc070e0, color2: 0xffe6cc, reach: 4.5, delay: 0.55,
     pose: { x: -0.8, y: -0.6, f: -1.6, w: 0, r: 0.3 }, body: { spin: -1.1, rx: 0.1, sy: 0.9, dy: -0.05 },
     charge(c, k) { const p = c.p; for (let i = 0; i < 3; i++) { const a = k * 14 + i * 2.1, r = 1.3 * (1 - k * 0.5), y = p.pos.y + 0.15 + k * 0.9 + i * 0.12; c.g.fx.sparkle(p.pos.x + Math.cos(a) * r, y, p.pos.z + Math.sin(a) * r, i % 2 ? 0xffe9a0 : 0xd8a860, 0.3); if (i === 0) c.g.fx.dustPuff(p.pos.x + Math.cos(a) * r, p.pos.y + 0.1, p.pos.z + Math.sin(a) * r, 0.7); } },
     burst(c, P) {

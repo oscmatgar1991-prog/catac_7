@@ -50,7 +50,7 @@ export const HEROES = [
 // Toda la interfaz recorre esta lista tal cual: no reordenar.
   {
     id: 'jago', name: 'Jaglion', species: 'Jaglión', element: 'roca', leader: true, // líder del grupo: siempre el primero
-    power: { type: 'dash', icon: '🥌', name: 'Transformación en Roca', cd: 10, desc: 'Se encoge, se cubre de roca y se convierte en una bola de piedra pesada que rueda a gran velocidad arrollando lo que encuentra (vuelve a pulsar para recuperar su forma).' },
+    power: { type: 'dash', icon: '🥌', name: 'Geoda', cd: 10, desc: 'Se encoge, se cubre de roca y se convierte en una geoda gigante de corteza oscura con cristales en sus grietas, que rueda a gran velocidad arrollando lo que encuentra (vuelve a pulsar para recuperar su forma).' },
     stats: { speed: 7.6, jump: 9.0, swim: 3.9, carry: 2 },
     bio: 'Jaglión valiente, leal, audaz, resistente y explorador. Su cola es su herramienta principal para escalar, trepar y moverse en terrenos difíciles. "La montaña no es un límite… es mi hogar."',
   },
