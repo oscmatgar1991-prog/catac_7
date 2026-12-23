@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { astro, corona, sombras, halos, sangre } from './dona_vfx.js';
 import { crearGeoda } from '../geoda.js';
 import { guardianKairo } from './guardian_kairo.js';
 import { lanzamientoKairo } from './lanzamiento_kairo.js';
@@ -28,14 +29,14 @@ const back = (k) => 1 - Math.pow(1 - k, 3); // salida rápida y frenada suave
 
 // ESCUDO QUE ACOMPAÑA AL HÉROE: burbuja ajustada a su cuerpo, centrada en él en CADA fotograma (camina, salta y gira
 // con él; nunca se queda donde se activó). Translúcida: el modelo se ve siempre. end() la apaga suavemente.
-export function followShield(sk, { color, rim, band = 0xffffff, band2 = null, op = 0.34, fin = 0.35 } = {}) {
+export function followShield(sk, { color, rim, band = 0xffffff, band2 = null, op = 0.34, fin = 0.35, aros = true } = {}) {
   const p = sk.p;
   const sh = sk.v2.shell(sk.center(0.5), { r: 1, color, rim, opacity: 0, power: 2.8, core: 0.02, life: 0 });
   const mk = (c) => { const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }); m.userData.own = true; return m; };
   const bm = mk(band), bm2 = mk(band2 ?? band);
   const geo = new THREE.TorusGeometry(1.03, 0.012, 6, 72);
   const t1 = new THREE.Mesh(geo, bm), t2 = new THREE.Mesh(geo, bm2), t3 = new THREE.Mesh(geo, bm);
-  sh.mesh.add(t1, t2, t3);
+  if (aros) sh.mesh.add(t1, t2, t3);
   let endAt = 0;
   sh.onUpdate = (t) => {
     const k = Math.min(1, t / fin) * (endAt ? Math.max(0, 1 - (t - endAt) / 0.45) : 1);
@@ -328,19 +329,21 @@ export class UmbraSkill extends Skill {
     return conRemolino(this, [
       { name: 'oscurecer', dur: d.prep, enter: this.enterDark, tick: this.tickDark },
       { name: 'energia-oscura', dur: d.exec, enter: this.enterBurst, tick: this.tickBurst },
-      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); }, tick: (dt, k) => { pose.dy = lerp(0.5, 0, k); pose.rx = lerp(-0.2, 0, k); } },
-    ], { r: d.radius * 0.8, colors: [0x07040e, 0x5a2290, 0xffc84a], flow: -1, spin: -1, arms: 3, n: 90, grow: (s, i, k) => (i === 0 ? 0.3 + 0.5 * k : 0.8 + 0.2 * Math.sin(s.t * 3)), alpha: (s, i, k) => (i === 0 ? k : 1) });
+      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); this.sombra.fin(); }, tick: (dt, k) => { pose.dy = lerp(0.5, 0, k); pose.rx = lerp(-0.2, 0, k); } },
+    ], { r: d.radius * 0.8, colors: [0x07040e, 0x3a1470, 0x9a4ae8], flow: -1, spin: -1, arms: 3, n: 90, grow: (s, i, k) => (i === 0 ? 0.3 + 0.5 * k : 0.8 + 0.2 * Math.sin(s.t * 3)), alpha: (s, i, k) => (i === 0 ? k : 1) });
   }
   enterDark() {
     const d = this.def, total = d.prep + d.exec + d.recover + 0.6;
     this.lock(true);
     this.amb = this.v2.ambience({ color: '#1a1030', alpha: 0.62, blend: 'multiply', exposure: 0.55, dur: total, fin: d.prep, fout: 0.9 });
     this.sun = this.v2.skyBody('sun', { size: 10, life: total, glow: 0xffd070 });
+    astro(this.sun, 'sun', 10);
     this.moon = this.v2.shadowDisc(this.sun, 10.4);
-    this.corona = this.v2.coronaRing(this.sun, 10, 0xffe0a0);
+    this.sombra = sombras(this, d.radius);
+    this.corona = corona(this.v2.coronaRing(this.sun, 10, 0xffa040), 10);
     this.sfx('dark');
     // ESCUDO SOLAR: la rodea y la sigue durante todo el eclipse (oro, naranja y la corona del sol)
-    this.shield = followShield(this, { color: 0x3a1a00, rim: 0xffc84a, band: 0xffd070, band2: 0xff8a20, op: 0.42 });
+    this.shield = followShield(this, { color: 0x12042a, rim: 0x9a4ae8, op: 0.3, aros: false });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
   cleanup() { quitaRemolino(this); if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
@@ -355,14 +358,14 @@ export class UmbraSkill extends Skill {
     this.sun.haloMul = 1 - 0.8 * ease(k); // al taparse el sol se apaga su resplandor
     const c = this.center(0.6);
     if (Math.random() < 0.7) this.g.fx.smokePuff(c.x + rnd(-1, 1), c.y + rnd(-0.5, 0.5), c.z + rnd(-1, 1), 0.7, 0x05030a);
-    if (Math.random() < 0.4) this.vfx.sparks(c.x, c.y, c.z, 0xffd24a, 2, 1.2);
+    if (Math.random() < 0.4) this.vfx.sparks(c.x, c.y, c.z, 0xb060ff, 2, 1.2);
   }
   enterBurst() {
     this.moon.position.set(0, 0, 0.05);
     this.corona.material.opacity = 0.9;
     this.pulseI = 0;
     this.nextPulse = 0;
-    this.dome = this.track(this.v2.shell(this.center(0.5), { r: 1, color: 0x000000, rim: 0xffc84a, opacity: 0.95, power: 3.2, core: 0.55, additive: false, life: this.def.exec }));
+    this.dome = this.track(this.v2.shell(this.center(0.5), { r: 1, color: 0x000000, rim: 0x8a3ad8, opacity: 0.6, power: 3.2, core: 0.1, additive: false, life: this.def.exec }));
   }
   tickBurst(dt, k) {
     const d = this.def, p = this.p, pose = this.pose;
@@ -373,20 +376,21 @@ export class UmbraSkill extends Skill {
     const pk = (this.t % (d.exec / d.pulses)) / (d.exec / d.pulses);
     this.dome.mesh.position.copy(this.center(0.5));
     this.dome.mesh.scale.setScalar(1 + d.radius * ease(pk));
-    this.dome.mat.uniforms.uOp.value = 0.9 * (1 - pk);
+    this.dome.mat.uniforms.uOp.value = 0.45 * (1 - pk);
     if (this.t >= this.nextPulse && this.pulseI < d.pulses) { // pulso de energía oscura
       this.pulseI++;
       this.nextPulse += d.exec / d.pulses;
       this.shake(0.18);
       this.sfx('boom');
-      this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.6, r1: d.radius, dur: 0.7, color: 0xffc84a });
+      this.sombra.azotar(this.combat.inCircle(p.pos.x, p.pos.z, d.radius));
+      this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.6, r1: d.radius, dur: 0.7, color: 0x9a4ae8 });
       this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.3, r1: d.radius * 0.85, dur: 0.6, color: 0x2a1040, additive: false, opacity: 0.6 });
       for (let i = 0; i < 18; i++) { const a = rnd(0, TAU), r = rnd(1, d.radius); this.g.fx.smokePuff(p.pos.x + Math.cos(a) * r, p.pos.y + 0.4, p.pos.z + Math.sin(a) * r, 1, 0x06040c); }
       for (const t of this.combat.inCircle(p.pos.x, p.pos.z, d.radius)) {
         this.hit(t, d.damage);
         this.combat.blind(t, d.blindT);
         this.combat.mark(t, d.markT);
-        this.vfx.sparks(t.pos.x, t.pos.y + 0.8, t.pos.z, 0xffd24a, 8, 2.4);
+        this.vfx.sparks(t.pos.x, t.pos.y + 0.8, t.pos.z, 0xc07aff, 8, 2.4);
       }
     }
   }
@@ -407,25 +411,27 @@ export class PenumbraSkill extends Skill {
         this.moonShade(k * 0.4);
       } },
       { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
-      { name: 'disolver', dur: d.recover, enter: () => { if (this.shield) this.shield.end(); }, tick: (dt, k) => {
+      { name: 'disolver', dur: d.recover, enter: () => { if (this.shield) this.shield.end(); this.halo.fin(); }, tick: (dt, k) => {
         pose.rx = lerp(-0.1, 0, k);
         this.sphere.mesh.position.copy(this.center(0.45));
         this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.3 * k));
         this.sphere.mat.uniforms.uOp.value = 0.6 * (1 - k);
       }, exit: () => this.amb.end() },
-    ], { r: d.radius * 1.15, colors: [0x0e1640, 0x6a84ff, 0xeef3ff], flow: 1, spin: 1, arms: 5, n: 80, rise: 0.5, grow: (s, i, k) => (i === 0 ? 0.3 + 0.7 * ease(k) : 1), alpha: (s, i, k) => (i === 0 ? k : 0.9) });
+    ], { r: d.radius * 1.15, colors: [0x180c3a, 0x7a4ad8, 0xe8e0ff], flow: 1, spin: 1, arms: 5, n: 80, rise: 0.5, grow: (s, i, k) => (i === 0 ? 0.3 + 0.7 * ease(k) : 1), alpha: (s, i, k) => (i === 0 ? k : 0.9) });
   }
   enterCall() {
     const d = this.def, total = d.prep + d.exec + d.recover + 0.4;
     this.amb = this.v2.ambience({ color: '#3a4a78', alpha: 0.35, blend: 'multiply', exposure: 0.85, dur: total, fin: 0.6, fout: 0.6 });
-    this.moon = this.v2.skyBody('moon', { size: 8.5, life: total, glow: 0xb8c8ff, side: -0.45 });
+    this.moon = this.v2.skyBody('moon', { size: 8.5, life: total, glow: 0xb49aff, side: -0.45 });
+    astro(this.moon, 'moon', 8.5);
+    this.halo = halos(this);
     // sombra de la Tierra sobre la luna: tono gris-cobrizo que avanza (eclipse lunar, no tapa: tiñe)
     this.shade = this.v2.shadowDisc(this.moon, 8.8);
-    this.shade.material.color.set(0x5a3020);
-    this.sphere = this.track(this.v2.shell(this.center(0.45), { r: 0.2, color: 0x2a3a6a, rim: 0xe0e8ff, opacity: 0.6, power: 2.4, core: 0.08, life: total }));
+    this.shade.material.color.set(0x2a1650);
+    this.sphere = this.track(this.v2.shell(this.center(0.45), { r: 0.2, color: 0x3a2070, rim: 0xd8c8ff, opacity: 0.45, power: 3.2, core: 0.03, life: total }));
     this.sfx('moon');
     // ESCUDO LUNAR: plata y azul de la luna, ajustado a su cuerpo y siguiéndola en todo momento
-    this.shield = followShield(this, { color: 0x101a40, rim: 0xd8e4ff, band: 0xe8eeff, band2: 0x8aa0ff, op: 0.4 });
+    this.shield = followShield(this, { color: 0x1c0e42, rim: 0xe6dcff, op: 0.34, aros: false });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
   cleanup() { quitaRemolino(this); if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
@@ -439,7 +445,7 @@ export class PenumbraSkill extends Skill {
     const c = this.center(0.45);
     this.sphere.mesh.position.copy(c);
     this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.03 * Math.sin(this.t * 6)));
-    this.sphere.mat.uniforms.uOp.value = 0.55 + 0.1 * Math.sin(this.t * 4);
+    this.sphere.mat.uniforms.uOp.value = 0.32 + 0.08 * Math.sin(this.t * 4);
     this.moonShade(0.4 + 0.6 * k);
     p.evadeT = Math.max(p.evadeT, 0.15); // la esfera lunar anula los golpes
     this.combat.deflect(p.pos.x, p.pos.z, d.radius); // y devuelve los proyectiles
@@ -451,8 +457,8 @@ export class PenumbraSkill extends Skill {
     this.waveT -= dt;
     if (this.waveT <= 0) { // onda de luz plateada
       this.waveT = d.wave;
-      this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.5, r1: d.radius * 1.5, dur: 0.9, color: 0xd8e4ff, opacity: 0.7 });
-      this.vfx.ring(p.pos.x, p.pos.y + p.H * 0.5, p.pos.z, { r0: 0.4, r1: d.radius, dur: 0.7, color: 0x8aa0ff, opacity: 0.5 });
+      this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.5, r1: d.radius * 1.5, dur: 0.9, color: 0xe6dcff, opacity: 0.7 });
+      this.vfx.ring(p.pos.x, p.pos.y + p.H * 0.5, p.pos.z, { r0: 0.4, r1: d.radius, dur: 0.7, color: 0x9a6aff, opacity: 0.5 });
     }
     const a = this.t * 2.2;
     for (let i = 0; i < 2; i++) { // motas de luz lunar que orbitan
@@ -475,7 +481,7 @@ export class BloodMoonSkill extends Skill {
       // CARGADA: se queda en el suelo con la energía contenida hasta que el jugador vuelve a pulsar el botón
       { name: 'contener', dur: 1e9, enter: this.enterHold, tick: this.tickHold },
       { name: 'onda-carmesi', dur: d.exec, enter: this.enterWave, tick: this.tickWave },
-      { name: 'recuperacion', dur: d.recover, enter: () => { this.amb.end(); this.amb2.end(); this.moon.end(); }, tick: (dt, k) => { this.throwK = 1 - ease(k); this.chargeK = 0; pose.rx = lerp(0.12, 0, k); pose.sy = lerp(0.96, 1, k); } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { this.amb.end(); this.amb2.end(); this.moon.end(); this.rios.fin(); }, tick: (dt, k) => { this.throwK = 1 - ease(k); this.chargeK = 0; pose.rx = lerp(0.12, 0, k); pose.sy = lerp(0.96, 1, k); } },
     ], { r: d.radius * 0.75, colors: [0x2a0004, 0xc0121c, 0xff7a5a], flow: -1, spin: -1, arms: 4, n: 110, rise: 0.8, strength: 1.0, grow: (s, i, k) => (i === 0 ? 0.3 + 0.4 * k : i === 1 ? 0.7 + 0.1 * Math.sin(s.t * 5) : i === 2 ? 0.8 + 0.2 * k : 1), alpha: (s, i, k) => (i === 0 ? k : 1) });
   }
   get canRecast() { return this.stageName === 'contener'; }
@@ -491,6 +497,8 @@ export class BloodMoonSkill extends Skill {
     this.amb = this.v2.ambience({ color: '#ff1a10', alpha: 0.45, blend: 'multiply', exposure: 0.85, dur: 1e6, fin: d.prep * 0.8, fout: 1.2 });
     this.amb2 = this.v2.ambience({ color: '#ff2a2a', alpha: 0.14, blend: 'screen', exposure: 1, dur: 1e6, fin: d.prep, fout: 1.2 });
     this.moon = this.v2.skyBody('blood', { size: 24, dist: 55, hold: true, glow: 0xff2010 });
+    astro(this.moon, 'blood', 24);
+    this.rios = sangre(this, this.moon.group, () => this.handsPos());
     this.sfx('blood');
     this.shake(0.08);
     this.chargeK = 0; this.throwK = 0;
@@ -583,7 +591,8 @@ export class BloodMoonSkill extends Skill {
     this.shake(0.6); this.sfx('blast');
     this.g.chase.fovKick = 10;
     for (let i = 0; i < 4; i++) this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.5 + i, r1: d.radius * (1 - i * 0.12), dur: 0.7 + i * 0.25, color: i % 2 ? 0x8a0008 : 0xff2a2a, opacity: 0.9 });
-    this.wave = this.track(this.v2.shell(this.center(0.4), { r: 1, color: 0x400005, rim: 0xff3030, opacity: 0.9, power: 1.6, core: 0.12, life: d.exec }));
+    this.wave = this.track(this.v2.shell(this.center(0.4), { r: 1, color: 0x400005, rim: 0xff3030, opacity: 0.55, power: 2.6, core: 0.04, life: d.exec }));
+    this.rios.estallar(d.radius);
     // FASE 2 · OLEADA DE TIERRA CARMESÍ: sale de Dona y avanza por el terreno; golpea a cada enemigo cuando la
     // onda le alcanza (no todos a la vez) y lo lanza hacia fuera
     this.waveOrigin = p.pos.clone();
@@ -595,7 +604,7 @@ export class BloodMoonSkill extends Skill {
       const t = tg[i];
       const at = t ? V(t.pos.x, t.pos.y + 0.6, t.pos.z) : V(p.pos.x + rnd(-d.radius, d.radius) * 0.7, p.pos.y, p.pos.z + rnd(-d.radius, d.radius) * 0.7);
       this.vfx.bolt(V(m.x, m.y, m.z), at, { color: 0xff2a1a, life: 0.3, jag: 2.6, segs: 14 });
-      this.v2.beam(V(at.x, terrainH(at.x, at.z), at.z), V(at.x, terrainH(at.x, at.z) + 14, at.z), { r: 0.6, color: 0xff2a20, opacity: 0.8, life: 0.9 });
+      this.rios.penacho(at.x, terrainH(at.x, at.z), at.z);
       if (t) this.hit(t, d.boltDamage, t.heavy ? 0.5 : null);
     }
     for (let i = 0; i < 30; i++) { const a = rnd(0, TAU), r = rnd(0, d.radius); this.vfx.sparks(p.pos.x + Math.cos(a) * r, p.pos.y + 0.3, p.pos.z + Math.sin(a) * r, 0xff2a2a, 1, 3); }
@@ -607,7 +616,7 @@ export class BloodMoonSkill extends Skill {
     this.pose.dy = 0; this.pose.rx = 0.12; this.pose.spin = 0; this.pose.sy = 0.96;
     this.wave.mesh.position.copy(this.center(0.4));
     this.wave.mesh.scale.set(d.radius * back(k), d.radius * 0.45 * back(k), d.radius * back(k));
-    this.wave.mat.uniforms.uOp.value = 0.9 * (1 - k);
+    this.wave.mat.uniforms.uOp.value = 0.55 * (1 - k);
     if (Math.random() < 0.6) { const a = rnd(0, TAU), r = d.radius * back(k); this.g.fx.smokePuff(this.p.pos.x + Math.cos(a) * r, this.p.pos.y + 0.3, this.p.pos.z + Math.sin(a) * r, 1.2, 0x400008); }
   }
 }
