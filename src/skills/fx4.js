@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { terrainH } from '../terrain.js';
 import { cloudMat } from './fx3.js';
+import { Nube } from './nube.js';
+import { espejismo } from '../mirage.js';
 
 /* ======================================================================
    EFECTOS AVANZADOS DE HABILIDADES (4.ª tanda)
@@ -931,168 +933,84 @@ function shared() {
   };
   return SHARED;
 }
-const MAGMA = /* glsl */`
-  vec3 magma(float n, float vein, float boost){
-    vec3 dark = vec3(0.35, 0.05, 0.02), hot = vec3(1.0, 0.42, 0.06), white = vec3(1.0, 0.85, 0.45);
-    vec3 c = mix(dark, hot, smoothstep(0.25, 0.6, n));
-    return mix(c, white, clamp(vein * 0.7 + boost, 0.0, 1.0));
-  }`;
-
-// Columna de magma con volumen: brota con fuerza, ondula y se retuerce, sube en pulsos,
-// corona hirviente en lo alto, salpicaduras de gotas incandescentes que caen en arco,
-// anillo de salpicadura y charco de lava en la base. Mismo manejador que vfx2.geyser().
+// Erupción volcánica: no hay columna ni cono. La fuente la forman jirones de magma que salen disparados, se abren,
+// se enfrían y caen; goterones deformes de lava, humo que se acumula arriba, charco agrietado y aire que tiembla.
 export class MagmaGeyser {
   constructor(g, x, z, { r = 1.0, h = 7, life = 1.6 } = {}) {
-    const S = shared();
     this.g = g; this.x = x; this.z = z; this.r = r; this.h = h; this.life = life;
     this.y = terrainH(x, z);
-    this.height = 0; this.k = 0; this.prevK = 0; this.burst = false; this.t = 0;
+    this.height = 0; this.k = 0; this.burst = false;
     const group = this.group = new THREE.Group();
     group.position.set(x, this.y, z);
     this.mats = [];
-    const U = this.U = { uT: { value: 0 }, uA: { value: 1 }, uH: { value: 0.01 }, uR: { value: r }, uSeed: { value: Math.random() * 10 } };
-    // columna exterior y núcleo
-    const colVS = NOISE + `uniform float uT; uniform float uH; uniform float uR; uniform float uSeed; uniform float uScale; varying vec2 vUv; varying float vY;
-      void main(){
-        vUv = uv; float t = position.y; vY = t;
-        float y = t * uH;
-        float prof = 0.55 + 0.6 * exp(-t * 7.0) + 0.35 * smoothstep(0.72, 1.0, t);   // ensanchada en la base y en la boca
-        float surge = 0.16 * sin(y * 1.6 - uT * 13.0 + uSeed) + 0.1 * (vnoise(vec2(atan(position.x, position.z) * 2.0 + uSeed, y * 1.2 - uT * 6.0)) - 0.5);
-        float rad = uR * uScale * prof * (1.0 + surge);
-        vec2 sway = vec2(sin(t * 3.1 + uT * 2.3 + uSeed), cos(t * 2.7 + uT * 1.9 + uSeed)) * 0.22 * uR * t * t;
-        vec3 p = vec3(position.x * rad + sway.x, y, position.z * rad + sway.y);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-      }`;
-    const colFS = NOISE + MAGMA + `uniform float uT; uniform float uA; uniform float uH; uniform float uCore; varying vec2 vUv; varying float vY;
-      void main(){
-        float n = fbm(vec2(vUv.x * 8.0, vUv.y * uH * 0.55 - uT * 6.5));
-        float vein = smoothstep(0.55, 0.8, n);
-        float pulse = smoothstep(0.65, 1.0, sin(vUv.y * uH * 1.3 - uT * 15.0) * 0.5 + 0.5);   // pulsos que suben por la columna
-        vec3 c = magma(n, vein, pulse * 0.28 + uCore * 0.3);
-        float a = smoothstep(1.0, 0.82, vUv.y) * (0.86 + 0.14 * n) * uA;
-        gl_FragColor = vec4(c, a);
-      }`;
-    const mkCol = (scale, core, order) => {
-      const m = new THREE.ShaderMaterial({ uniforms: { ...U, uScale: { value: scale }, uCore: { value: core } }, vertexShader: colVS, fragmentShader: colFS, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
-      m.userData.own = true; this.mats.push(m);
-      const mesh = new THREE.Mesh(S.col, m); mesh.renderOrder = order; mesh.frustumCulled = false; group.add(mesh);
-      return mesh;
-    };
-    this.outer = mkCol(1, 0, 4);
-    this.core = mkCol(0.45, 1, 5);
-    // corona hirviente: magma que rebosa en lo alto y vuelve a caer
-    const crownMat = new THREE.ShaderMaterial({
-      uniforms: { uT: U.uT, uA: U.uA, uSeed: U.uSeed }, transparent: true, depthWrite: false, fog: false,
-      vertexShader: `uniform float uT; uniform float uSeed; varying vec3 vN; varying float vB;
-        void main(){ vec3 n = normalize(position);
-          float b = sin(n.x * 5.0 + uT * 7.0 + uSeed) * sin(n.y * 6.0 - uT * 9.0) * sin(n.z * 4.0 + uT * 6.0);
-          vB = b; vN = n;
-          vec3 p = n * (1.0 + 0.32 * b) * vec3(1.0, 0.7, 1.0);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: NOISE + MAGMA + `uniform float uT; uniform float uA; varying vec3 vN; varying float vB;
-        void main(){ float n = fbm(vN.xz * 3.0 + vec2(uT * 1.5, -uT * 2.0)) * 0.7 + (vB * 0.5 + 0.5) * 0.3;
-          vec3 c = magma(n * 1.1, smoothstep(0.5, 0.8, n), 0.2);
-          gl_FragColor = vec4(c, (0.92 + 0.08 * n) * uA); }`,
-    });
-    crownMat.userData.own = true; this.mats.push(crownMat);
-    this.crown = new THREE.Mesh(S.crown, crownMat); this.crown.renderOrder = 5; group.add(this.crown);
-    // anillo de salpicadura en la base y charco de lava
-    const splashMat = new THREE.ShaderMaterial({
-      uniforms: { uT: U.uT, uA: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; vec3 p = position; p.xz *= 1.0 + p.y * 0.9; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: NOISE + MAGMA + `uniform float uT; uniform float uA; varying vec2 vUv;
-        void main(){ float n = fbm(vec2(vUv.x * 14.0, vUv.y * 2.0 - uT * 3.0));
-          float tear = smoothstep(0.35, 0.7, n + (1.0 - vUv.y) * 0.5);
-          gl_FragColor = vec4(magma(n, smoothstep(0.6, 0.85, n), 0.2), tear * (1.0 - vUv.y) * uA); }`,
-    });
-    splashMat.userData.own = true; this.mats.push(splashMat); this.splashMat = splashMat;
-    this.splash = new THREE.Mesh(S.splash, splashMat); this.splash.renderOrder = 4; group.add(this.splash);
+    this.fuego = new Nube(150, { c0: 0xffc23a, c1: 0xe8420a, c2: 0x3a0c04, op: 0.96 });
+    this.brasa = new Nube(70, { c0: 0xffe9a0, c1: 0xff8a18, c2: 0x801800, op: 0.55, add: true });
+    this.humo = new Nube(40, { c0: 0x6a2a14, c1: 0x2c211e, c2: 0x4a4442, op: 0.6 });
+    for (const [n, o] of [[this.humo, 4], [this.fuego, 5], [this.brasa, 6]]) { n.points.renderOrder = o; group.add(n.points); }
+    // gotas de lava que salen disparadas, caen en arco enfriándose y dejan estela
+    this.gotas = new Nube(220, { c0: 0xfff0a0, c1: 0xff7a10, c2: 0x8a1400, op: 1, add: true, maxPx: 60 });
+    this.gotas.points.renderOrder = 7; group.add(this.gotas.points);
+    this.dp = Array.from({ length: 30 }, () => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 0 }));
+    // charco de magma de borde roto, con grietas incandescentes que se abren alrededor
+    this.U = { uT: { value: 0 }, uA: { value: 0 }, uG: { value: 0 } };
     const poolMat = new THREE.ShaderMaterial({
-      uniforms: { uT: U.uT, uA: { value: 0 } }, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4,
-      vertexShader: `varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: NOISE + MAGMA + `uniform float uT; uniform float uA; varying vec2 vP;
-        void main(){ float r = length(vP); float n = fbm(vP * 3.0 + vec2(uT * 0.4, -uT * 0.3));
-          float rim = smoothstep(1.0, 0.75, r) * (0.6 + 0.4 * smoothstep(0.55, 0.95, r + n * 0.2));
-          gl_FragColor = vec4(magma(n, smoothstep(0.6, 0.8, n), 0.0), rim * uA * 0.9); }`,
+      uniforms: this.U, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4,
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: NOISE + `uniform float uT; uniform float uA; uniform float uG; varying vec2 vP;
+        void main(){ float r = length(vP), a = atan(vP.y, vP.x);
+          float n = fbm(vP * 5.0 + vec2(uT * 0.5, -uT * 0.35));
+          float borde = r + (fbm(vec2(a * 2.2, 3.0)) - 0.5) * 0.3;
+          float charco = smoothstep(0.52, 0.36, borde);
+          float grieta = pow(1.0 - abs(sin(a * 7.0 + fbm(vP * 4.0) * 5.0)), 9.0) * smoothstep(uG, uG - 0.3, r) * smoothstep(0.35, 0.5, r);
+          vec3 c = mix(vec3(0.16, 0.03, 0.01), vec3(1.0, 0.36, 0.03), smoothstep(0.35, 0.65, n));
+          c = mix(c, vec3(1.0, 0.8, 0.35), smoothstep(0.62, 0.8, n));
+          c = mix(c, vec3(1.0, 0.45, 0.05), grieta * (1.0 - charco));
+          gl_FragColor = vec4(c, max(charco, grieta * 0.95) * uA); }`,
     });
-    poolMat.userData.own = true; this.mats.push(poolMat); this.poolMat = poolMat;
-    this.pool = new THREE.Mesh(S.pool, poolMat); this.pool.position.y = 0.05; this.pool.renderOrder = 3; group.add(this.pool);
-    // gotas incandescentes (instanciadas): salen de la boca y caen en arco, enfriándose
-    const N = this.N = 48;
-    const dropMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false });
-    dropMat.userData.own = true; this.mats.push(dropMat);
-    this.drops = new THREE.InstancedMesh(S.drop, dropMat, N);
-    this.drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.drops.frustumCulled = false; this.drops.renderOrder = 6;
-    this.dp = Array.from({ length: N }, () => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 0, age: 0 }));
-    this.dummy = new THREE.Object3D(); this.col = new THREE.Color();
-    for (let i = 0; i < N; i++) { this.dummy.scale.setScalar(0); this.dummy.updateMatrix(); this.drops.setMatrixAt(i, this.dummy.matrix); this.drops.setColorAt(i, this.col.set(0xffa040)); }
-    group.add(this.drops);
+    poolMat.userData.own = true; this.mats.push(poolMat);
+    this.pool = new THREE.Mesh(shared().pool, poolMat); this.pool.position.y = 0.06; this.pool.renderOrder = 3; group.add(this.pool);
+    espejismo({ pos: () => new THREE.Vector3(x, this.y + Math.max(1, this.height * 0.6), z), r: r * 1.2, crece: r * 2.2, fuerza: 0.7, vida: life * 0.8 });
     this.it = g.vfx.add(group, life, (it, dt) => this.tick(it, dt || 1 / 60));
     this.setHeight(0.01);
   }
   setHeight(k) { this.k = k; this.height = this.h * k; }
-  kill() { this.g.vfx.kill(this.it); }
-  spawnDrop(vScale = 1) {
+  kill() { this.g.vfx.kill(this.it); this.fuego.dispose(); this.brasa.dispose(); this.humo.dispose(); this.gotas.dispose(); }
+  spawnDrop(v = 1) {
     const d = this.dp.find((p) => !p.on); if (!d) return;
-    const top = Math.max(0.3, this.height), a = rnd(0, TAU), sp = rnd(1.5, 4.5) * vScale;
-    d.on = true; d.age = 0; d.s = rnd(0.06, 0.14) * (0.7 + this.r * 0.4);
-    d.x = Math.cos(a) * this.r * 0.4; d.z = Math.sin(a) * this.r * 0.4; d.y = top * rnd(0.85, 1.02);
-    d.vx = Math.cos(a) * sp; d.vz = Math.sin(a) * sp; d.vy = rnd(2, 6) * vScale;
+    const a = rnd(0, TAU), sp = rnd(1.2, 4.2);
+    d.on = true; d.s = rnd(0.16, 0.34) * (0.7 + this.r * 0.4);
+    d.x = Math.cos(a) * this.r * 0.3; d.z = Math.sin(a) * this.r * 0.3; d.y = 0.2;
+    d.vx = Math.cos(a) * sp; d.vz = Math.sin(a) * sp; d.vy = Math.sqrt(32 * Math.max(0.5, this.height)) * rnd(0.6, 1.05) * v;
   }
   tick(it, dt) {
-    const t = this.t = it.t, U = this.U, lk = it.t / this.life;
-    const fade = lk > 0.7 ? (1 - lk) / 0.3 : 1;
-    const rising = this.k > this.prevK + 1e-4, falling = this.k < this.prevK - 1e-4;
-    this.prevK = this.k;
-    // estallido inicial: al brotar, salpicadura y lluvia de gotas
+    const t = it.t, lk = t / this.life, fade = lk > 0.72 ? Math.max(0, (1 - lk) / 0.28) : 1, r = this.r;
     if (!this.burst && this.k > 0.05) {
       this.burst = true; this.burstT = t;
-      for (let i = 0; i < 22; i++) this.spawnDrop(1.5);
+      for (let i = 0; i < 16; i++) this.spawnDrop(1.15);
+      for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; this.humo.emit(Math.cos(a) * r * 0.4, 0.3, Math.sin(a) * r * 0.4, Math.cos(a) * rnd(3, 5), rnd(0.3, 1.2), Math.sin(a) * rnd(3, 5), rnd(0.6, 0.9), 0.5, rnd(1.2, 1.9)); } // onda de polvo al reventar el suelo
     }
+    const fuerza = this.burst ? fade * Math.min(1, this.k) : 0;
+    if (fuerza > 0.05) {
+      // presión a borbotones: la altura de cada jirón varía y el chorro cabecea
+      const empuje = 0.82 + 0.18 * Math.sin(t * 17) * Math.sin(t * 7.3), H = Math.max(0.5, this.height) * empuje;
+      const vy = () => Math.sqrt(2 * 13 * H) * rnd(0.55, 1.02), lado = Math.sin(t * 5) * 0.5;
+      this.a1 = (this.a1 || 0) + dt * 120 * fuerza; this.a2 = (this.a2 || 0) + dt * 55 * fuerza; this.a3 = (this.a3 || 0) + dt * 13 * fuerza; this.a4 = (this.a4 || 0) + dt * 14 * fuerza;
+      for (; this.a1 >= 1; this.a1--) { const a = rnd(0, TAU), q = rnd(0, 0.35) * r; this.fuego.emit(Math.cos(a) * q, 0.2, Math.sin(a) * q, Math.cos(a) * rnd(0.1, 1.5) + lado, vy(), Math.sin(a) * rnd(0.1, 1.5), rnd(0.55, 1.0), r * rnd(0.55, 0.85), r * rnd(1.2, 1.9)); }
+      for (; this.a2 >= 1; this.a2--) { const a = rnd(0, TAU), q = rnd(0, 0.2) * r; this.brasa.emit(Math.cos(a) * q, 0.15, Math.sin(a) * q, Math.cos(a) * 0.4 + lado * 0.6, vy() * 0.75, Math.sin(a) * 0.4, rnd(0.35, 0.65), r * 0.5, r * 1.0); }
+      for (; this.a3 >= 1; this.a3--) this.humo.emit(rnd(-0.4, 0.4) * r, H * rnd(0.6, 0.9), rnd(-0.4, 0.4) * r, rnd(-0.8, 0.8), rnd(1.5, 3.5), rnd(-0.8, 0.8), rnd(0.9, 1.5), r * 0.9, r * rnd(2.2, 3));
+      for (; this.a4 >= 1; this.a4--) this.spawnDrop(0.9);
+    }
+    this.fuego.update(dt, { grav: 13, drag: 0.6 }); this.brasa.update(dt, { grav: 11, drag: 0.8 }); this.humo.update(dt, { grav: -0.6, drag: 1.6 });
     const bt = this.burst ? t - this.burstT : 0;
-    const throb = 1 + 0.06 * Math.sin(t * 9 + U.uSeed.value) + 0.04 * Math.sin(t * 23);
-    const H = Math.max(0.01, this.height * throb);
-    U.uT.value = t; U.uA.value = fade; U.uH.value = H;
-    // corona: bulle en la boca; al caer el géiser se desploma con él
-    const cs = this.r * (0.85 + 0.25 * Math.sin(t * 11)) * Math.min(1, this.k * 3) * (falling ? 0.8 : 1);
-    this.crown.position.set(Math.sin(3.1 + t * 2.3 + U.uSeed.value) * 0.22 * this.r, H + cs * 0.15, Math.cos(2.7 + t * 1.9 + U.uSeed.value) * 0.22 * this.r);
-    this.crown.scale.setScalar(Math.max(0.001, cs));
-    this.crown.rotation.y += dt * 1.5;
-    // anillo de salpicadura: se abre de golpe y se deshace
-    const sk = clamp01(bt / 0.45);
-    this.splash.scale.set(this.r * (0.8 + 2.2 * easeOut(sk)), this.r * (1.4 * Math.sin(Math.PI * sk) + 0.05), this.r * (0.8 + 2.2 * easeOut(sk)));
-    this.splashMat.uniforms.uA.value = this.burst ? (1 - sk) * fade : 0;
-    // charco de lava que se extiende en la base
-    this.pool.scale.setScalar(this.r * (0.6 + 1.6 * easeOut(clamp01(bt / 0.6))));
-    this.poolMat.uniforms.uA.value = (this.burst ? 1 : 0) * fade;
-    // gotas: brotan mientras sube, llueven cuando cae
-    if (this.burst && fade > 0.2) {
-      const rate = falling ? 26 : rising ? 34 : 18;
-      this.acc = (this.acc || 0) + dt * rate;
-      while (this.acc >= 1) { this.acc--; this.spawnDrop(falling ? 0.6 : 1); }
+    this.pool.scale.setScalar(r * 2.6);
+    this.U.uT.value = t; this.U.uA.value = (this.burst ? 1 : 0) * fade; this.U.uG.value = 0.4 + 0.65 * easeOut(clamp01(bt / 0.35));
+    for (const d of this.dp) {
+      if (!d.on) continue;
+      d.vy -= 16 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      if (d.y <= 0.05 && d.vy < 0) { d.on = false; if (Math.random() < 0.35) this.g.fx.ember(this.x + d.x, this.y + 0.1, this.z + d.z, 0.8); continue; }
+      this.gotas.emit(d.x, d.y, d.z, 0, 0, 0, 0.16, d.s * fade, d.s * 0.35);
     }
-    const dm = this.dummy, col = this.col;
-    for (let i = 0; i < this.N; i++) {
-      const d = this.dp[i];
-      if (d.on) {
-        d.age += dt; d.vy -= 16 * dt;
-        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-        if (d.y <= 0.05) { // salpica en el suelo
-          d.on = false;
-          if (Math.random() < 0.35) this.g.fx.ember(this.x + d.x, this.y + 0.1, this.z + d.z, 0.8);
-        }
-      }
-      const s = d.on ? d.s * (1 - clamp01(d.age / 2.2)) : 0;
-      const sp = Math.hypot(d.vx, d.vy, d.vz);
-      dm.position.set(d.x, d.y, d.z);
-      dm.scale.set(s, s * (1 + Math.min(1.5, sp * 0.12)), s); // se estira con la velocidad
-      dm.lookAt(d.x + d.vx, d.y + d.vy, d.z + d.vz); dm.rotateX(Math.PI / 2);
-      dm.updateMatrix(); this.drops.setMatrixAt(i, dm.matrix);
-      if (d.on) this.drops.setColorAt(i, col.setRGB(lerp(1, 0.5, clamp01(d.age / 1.4)), lerp(0.6, 0.08, clamp01(d.age / 0.9)), lerp(0.16, 0.02, clamp01(d.age / 0.6))));
-    }
-    this.drops.instanceMatrix.needsUpdate = true;
-    if (this.drops.instanceColor) this.drops.instanceColor.needsUpdate = true;
+    this.gotas.update(dt);
   }
 }
 

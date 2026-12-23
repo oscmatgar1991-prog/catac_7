@@ -117,7 +117,7 @@ export class SandStorm {
     fGeo.translate(0, height * 0.475, 0);
     this.funnelMat = cloudMat({ dark: 0x7a5028, light: 0xffe2a8, opacity: 0.6, scale: 5, rise: 1.4, swirl: 1.1, puff: 0.15, rim: 0.25 });
     this.funnel = new THREE.Mesh(fGeo, this.funnelMat);
-    this.funnel.renderOrder = 5; this.funnel.frustumCulled = false;
+    this.funnel.renderOrder = 5; this.funnel.frustumCulled = false; this.funnel.visible = false; // el cono quedaba a la vista: el corazón lo forman los jirones de arena
     this.geos.push(fGeo); this.mats.push(this.funnelMat); this.group.add(this.funnel);
     // sombra de arena en el suelo
     const sGeo = new THREE.CircleGeometry(width * 0.8, 40);

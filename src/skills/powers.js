@@ -132,7 +132,6 @@ export class GeyserSkill extends Skill {
         s.g = new MagmaGeyser(this.g, s.x, s.z, { r: d.radius * 0.6, h: d.height * rnd(0.75, 1.1), life: d.exec - s.delay + 0.3 }); // columna de magma con volumen, corona y salpicaduras
         this.track(s.g);
         const y = s.g.y;
-        if (this.g.cores) this.g.cores.geyser(s.x, y, s.z, d.exec - s.delay + 0.3, d.height); // núcleo de fuego en el corazón del géiser (solo dibujo)
         this.vfx.ring(s.x, null, s.z, { r0: 0.3, r1: d.radius * 1.8, dur: 0.5, color: 0xffa040 });
         this.vfx.fire(s.x, y + 0.2, s.z, 4, 1.3);
         for (let i = 0; i < 6; i++) this.g.fx.rock(s.x, y + 0.3, s.z);
