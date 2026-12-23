@@ -29,6 +29,9 @@ const E = {
   ambar: { pal: { o: [0.02, 0.12, 0.22], m: [0.06, 0.42, 0.62], a: [0.35, 0.95, 1.0], f: [1.0, 0.70, 0.06], f2: [0.10, 0.60, 0.95], b: [1.0, 0.98, 0.90] }, chispa: 0xffe070, humo: 0xe8f4ff, solido: null },
 };
 
+// estela de los discos de Ámbar: viento dorado y anaranjado (solo ellos; el resto de sus efectos no cambia)
+E.ambarDisco = { ...E.ambar, pal: { o: [0.20, 0.07, 0.0], m: [0.80, 0.36, 0.02], a: [1.0, 0.66, 0.08], f: [1.0, 0.90, 0.45], f2: [1.0, 0.45, 0.02], b: [1.0, 0.97, 0.85] }, chispa: 0xffc030, humo: 0xffe2a8 };
+
 const AURORA = { o: [0.0, 0.08, 0.10], m: [0.0, 0.35, 0.40], a: [0.02, 0.85, 0.45], f: [0.10, 0.45, 1.0], f2: [0.55, 0.10, 0.90], b: [0.35, 0.90, 0.75] };
 
 /* ---------- ROCA tallada: esfera densa con relieve y caras fracturadas ---------- */
@@ -232,6 +235,7 @@ function impacto(S, hero, P, k) {
    crea se ocultan y, si se mueven (proyectiles, ondas), las sigue una estela. */
 const PRIM = /^(Ring|Circle|Cylinder|Cone|Octahedron|Sphere|Torus|Dodecahedron|Icosahedron|Box)Geometry$/;
 function seguidor(S, hero, obj, onUpdate) {
+  const clase = hero; if (obj.userData.disco) hero = 'ambarDisco';
   const prev = V(0, 0, 0), dir = V(0, 0, 0), lado = V(0, 0, 0);
   let puesto = false, viva = true, previo = false, ancho = 0.3, acum = 0, vuelta = 0;
   const caja = obj.userData.ancho || 0.34;
@@ -246,7 +250,9 @@ function seguidor(S, hero, obj, onUpdate) {
     viva = !!obj.parent && (it.life <= 0 || it.t < it.life - 0.02);
     if (!puesto) { // salida: ráfaga o chorro en el punto de lanzamiento
       puesto = true; prev.copy(obj.position); ancho = caja;
-      if (S.lanzada) { fogonazo(S, obj.position.clone(), 1.6, 0.18, E[hero].pal); chispas(S, hero, obj.position, 14, { v: 5, grav: hero === 'nilo' ? 12 : 3 }); humos(S, hero, obj.position, 4, { v: 2.2, tam: 0.6, alfa: 0.5, life: 0.4 }); for (let i = 0; i < 2; i++) helice(S, hero, obj.position, { r0: 0.3, r1: 1.1, h0: -0.5, h1: 0.5, vueltas: 0.9, fase: i * 3.14, ancho: 0.4, barrido: 0.14, resto: 0.22 }); }
+      if (S.lanzada && obj.userData.disco) { // discos: salida corta, que no los tape
+        fogonazo(S, obj.position.clone(), 0.7, 0.12, E[hero].pal); chispas(S, hero, obj.position, 10, { v: 5, grav: 3 });
+      } else if (S.lanzada) { fogonazo(S, obj.position.clone(), 1.6, 0.18, E[hero].pal); chispas(S, hero, obj.position, 14, { v: 5, grav: hero === 'nilo' ? 12 : 3 }); humos(S, hero, obj.position, 4, { v: 2.2, tam: 0.6, alfa: 0.5, life: 0.4 }); for (let i = 0; i < 2; i++) helice(S, hero, obj.position, { r0: 0.3, r1: 1.1, h0: -0.5, h1: 0.5, vueltas: 0.9, fase: i * 3.14, ancho: 0.4, barrido: 0.14, resto: 0.22 }); }
       return;
     }
     dir.subVectors(obj.position, prev); prev.copy(obj.position);
@@ -257,14 +263,14 @@ function seguidor(S, hero, obj, onUpdate) {
     if (acum < 0.03) return;
     acum = 0;
     vuelta += 1.9;
-    if (hero === 'nilo' || hero === 'ambar') remolino(S, hero, obj.position, dir, vuelta);
+    if (clase === 'nilo' || (clase === 'ambar' && !obj.userData.disco)) remolino(S, hero, obj.position, dir, vuelta); // en los discos tapaba el arma
     chispas(S, hero, obj.position, 2, { v: 2, grav: 4, life: 0.3 });
     if (hero === 'nilo') { // el agua gira con el arma y va soltando espuma y gotas
       humos(S, hero, obj.position, 1, { radio: 0.2, v: 0.7, tam: 0.6, alfa: 0.5, life: 0.45 });
       chispas(S, hero, obj.position, 4, { v: 3.5, grav: 14, sube: 1.4, tam: 0.08, life: 0.5 });
       helice(S, hero, obj.position, { r0: 0.55, r1: 0.75, h0: -0.1, h1: 0.1, vueltas: 0.75, fase: vuelta, ancho: 0.22, barrido: 0.07, resto: 0.14, cuerpo: false });
-    } else if (hero === 'ambar') { // el disco va envuelto en viento y suelta descargas
-      helice(S, hero, obj.position, { r0: 0.5, r1: 0.8, h0: -0.15, h1: 0.15, vueltas: 0.75, fase: vuelta, ancho: 0.2, barrido: 0.07, resto: 0.14, cuerpo: false });
+    } else if (clase === 'ambar') { // el disco va envuelto en viento y suelta descargas
+      if (!obj.userData.disco) helice(S, hero, obj.position, { r0: 0.3, r1: 0.42, h0: -0.1, h1: 0.1, vueltas: 0.6, fase: vuelta, ancho: 0.09, barrido: 0.07, resto: 0.1, cuerpo: false });
       if (Math.random() < 0.4) rayo(S, hero, obj.position.clone(), obj.position.clone().add(rv(0.9)), { ramas: 0, ancho: 0.12, salto: 0.25, life: 0.09 });
     } else if (hero === 'halley') humos(S, hero, obj.position, 1, { radio: 0.15, v: 0.5, tam: 0.6, alfa: 0.5, life: 0.4 });
     if (hero === 'kairo') llamas(S, obj.position, 1, { tam: 0.4 });
@@ -284,7 +290,7 @@ function filtro(sk, hero, V0) {
   q.bolt = (a, b) => rayo(S(), hero === 'lira' ? 'lira' : hero, a.clone(), b.clone(), { ramas: 0, ancho: 0.14, salto: 0.3, life: 0.1 });
   q.add = (obj, life, onUpdate) => {
     let oculto = false, ancho = 0;
-    obj.traverse((o) => { if (o.isMesh && o.geometry && PRIM.test(o.geometry.type)) { o.visible = false; oculto = true; if (o.geometry.type === 'RingGeometry') ancho = 1.4; } });
+    obj.traverse((o) => { if (o.isMesh && o.geometry && !o.userData.arma && PRIM.test(o.geometry.type)) { o.visible = false; oculto = true; if (o.geometry.type === 'RingGeometry') ancho = 1.4; } });
     if (ancho) obj.userData.ancho = ancho;
     if (oculto || q.seguir) { const s = S(); s.lanzada = !!q.seguir; return V0.add(obj, life, seguidor(s, hero, obj, onUpdate)); }
     return V0.add(obj, life, onUpdate);
@@ -496,7 +502,7 @@ export function installElementos(clases) {
       return stages.map((st) => {
         const enter = st.enter, antes = primera;
         primera = false;
-        return { ...st, enter: sinFx(function () { if (antes && sk.step < 2) estelaArma(sk, hero, 0.55); if (enter) enter.call(this); }), tick: sinFx(st.tick), exit: sinFx(st.exit) };
+        return { ...st, enter: sinFx(function () { if (antes && sk.step < 2 && !sk.cannonShot) estelaArma(sk, hero, 0.55); if (enter) enter.call(this); }), tick: sinFx(st.tick), exit: sinFx(st.exit) };
       });
     };
 

@@ -20,6 +20,9 @@ export const STANCES = {
   kyra:   { hand: [0.46, -0.66, 0.42], dir: [0.55, 0.55, 0.62], pole: [0.72, -0.25, -0.65], lean: 0.03, twist: -0.14, breath: 2.4, neutral: true, wrap: 0.3, fist: 0.5, air: true },
   // Bada: cañón a dos manos, apuntando al frente
   halley: { hand: [0.14, -0.68, 0.3], dir: [-0.28, 0.28, 0.92], side: [1, 0, 0.3], pole: [0.8, -0.4, -0.5], lean: 0.02, twist: 0.2, breath: 2.0, two: 0.36 },
+  // Bada con el cañón desplegado: artillería pesada, arma a la cadera apuntando recto al frente, la otra mano en el
+  // asa delantera, cuerpo echado sobre el arma y piernas abiertas para aguantar el peso
+  halleyCannon: { aim: true, hand: [0, -0.45, 0.3], pole: [1, -0.3, -0.45], lean: 0.12, twist: -0.65, breath: 3.2, two: 0.2, twoZ: -0.19, brace: 0.3 },
   // Dona: dalle cruzado ante el cuerpo, a dos manos
   lira:   { hand: [-0.42, -0.68, 0.42], dir: [0.9, 0.35, 0.25], turn: 3.14, pole: [0.8, -0.45, -0.4], lean: 0.04, twist: 0.1, breath: 2.2, neutral: true, wrap: 0.28, two: -0.24, passes: 4, air: true },
   // Nilo: bumerán junto a la cadera, relajado y listo para lanzar
@@ -93,15 +96,17 @@ function orient(model, hb, wanted, w) {
 const dirW = (out, a, sx) => out.set(a[0] * sx, a[1], a[2]).normalize().applyQuaternion(body);
 
 export function applyStance(inst, dt, fx) {
-  const c = STANCES[inst.heroId], model = inst.model, B = model.bones;
+  const cannon = inst.cannonW || 0;
+  const c = cannon > 0.01 ? STANCES[`${inst.heroId}Cannon`] : STANCES[inst.heroId], model = inst.model, B = model.bones;
   if (!c || !B) return;
   if (c.wrap && model.handPose) model.handPose[`wrap${inst.parts[0].S}`] = c.wrap; // dedos cerrados también al atacar
   // peso de la postura: entra suave y se retira deprisa (ataque, defensa, habilidad)
   const goal = inst.stanceOn ? 1 : 0;
   inst.sw = (inst.sw || 0) + (goal - (inst.sw || 0)) * (1 - Math.exp(-(goal ? 7 : 22) * dt));
-  const w = inst.sw;
+  const w = cannon > 0.01 ? cannon : inst.sw; // el cañón manda aunque se esté atacando
   // turn: giro del arma sobre su propio mango (dentro del puño) para lucir el filo; solo en la postura
   if (c.turn) inst.parts[0].w.group.rotation.y = c.turn * (w < 0.01 ? 0 : w);
+  if (inst.aiming && (w < 0.01 || !c.aim)) { inst.parts[0].w.group.quaternion.identity(); inst.aiming = false; }
   if (w < 0.01) return;
   inst.st = (inst.st || 0) + dt;
   const t = inst.st, mv = clamp((inst.speed || 0) / 4, 0, 1), still = w * (1 - mv);
@@ -111,6 +116,12 @@ export function applyStance(inst, dt, fx) {
   if (B.spine) { fx.rot(B.spine, 1, 0, 0, (c.lean + br * 0.012) * still); fx.rot(B.spine, 0, 0, 1, sway * 0.018 * still); }
   if (B.chest) { fx.rot(B.chest, 0, 1, 0, c.twist * still); fx.rot(B.chest, 1, 0, 0, br * 0.022 * still); }
   if (B.head) { fx.rot(B.head, 0, 1, 0, -c.twist * still + sway * 0.06 * still); fx.rot(B.head, 1, 0, 0, -c.lean * still); }
+  if (c.brace) { // piernas abiertas y una adelantada
+    for (const [n, k] of [['L', 1], ['R', -1]]) {
+      if (B[`thigh_${n}`]) { fx.rot(B[`thigh_${n}`], 0, 0, 1, k * c.brace * 0.35 * w); fx.rot(B[`thigh_${n}`], 1, 0, 0, -k * c.brace * 0.7 * w * (1 - mv)); }
+      if (B[`foot_${n}`]) { fx.rot(B[`foot_${n}`], 0, 0, 1, -k * c.brace * 0.35 * w); fx.rot(B[`foot_${n}`], 1, 0, 0, k * c.brace * 0.7 * w * (1 - mv)); }
+    }
+  }
   model.root.updateMatrixWorld(true);
   if (c.body) return;
 
@@ -126,6 +137,19 @@ export function applyStance(inst, dt, fx) {
   const target = v().copy(S).add(off);
   reach(model, hb, target, dirW(v(), c.pole, sx), w);
 
+  // CAÑÓN: muñeca recta y el arma fija al frente, horizontal y con la mira arriba (nunca pierde la alineación)
+  if (c.aim) {
+    neutral(inst, pt, { dir: [0, 0, 1] }, w);
+    pt.holder.updateWorldMatrix(true, false);
+    const front = model.root.getWorldQuaternion(q()); // siempre hacia donde mira Bada (hacia el enemigo)
+    const fw = v().set(0, 0, 1).applyQuaternion(front), up = v().set(0, 1, 0).applyQuaternion(front);
+    const want = q().setFromRotationMatrix(m4.makeBasis(v().crossVectors(fw, up), fw, up));
+    pt.w.group.quaternion.identity().slerp(pt.holder.getWorldQuaternion(q()).invert().multiply(want), w);
+    pt.w.group.updateMatrixWorld(true);
+    inst.aiming = true;
+    two(inst, pt, c, w);
+    return;
+  }
   if (c.neutral) { neutral(inst, pt, c, w); return; }
   // orientación: eje del mango (Y del arma) y cara de la hoja (X)
   const Y = dirW(v(), c.dir, sx), X = dirW(v(), c.side, sx);
@@ -164,9 +188,10 @@ function two(inst, pt, c, w) {
   const hb = { upper: B[`upper_arm_${other}`], fore: B[`forearm_${other}`], hand: B[`hand_${other}`] };
   const an = model.anatomy && model.anatomy.hands[other];
   if (!hb.upper || !hb.fore || !hb.hand || !an) return;
-  pt.holder.updateWorldMatrix(true, false);
-  const point = pt.holder.localToWorld(v().set(0, c.two, 0));
-  const shaft = v().set(0, 1, 0).applyQuaternion(pt.holder.getWorldQuaternion(q()));
+  const base = c.twoZ ? pt.w.group : pt.holder; // el asa del cañón está en coordenadas del arma
+  base.updateWorldMatrix(true, false);
+  const point = base.localToWorld(v().set(0, c.two, c.twoZ || 0));
+  const shaft = v().set(0, c.twoZ ? 0 : 1, c.twoZ ? 1 : 0).applyQuaternion(base.getWorldQuaternion(q()));
   const pl = dirW(v(), c.pole, -pt.side);
   // dos pasadas: al girar la mano cambia dónde queda el centro del puño
   const n = c.passes || 2;

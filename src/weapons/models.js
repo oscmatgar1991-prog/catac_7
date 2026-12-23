@@ -604,51 +604,95 @@ function hammer(L) {
 }
 
 /* ======================================================================
-   4 · ÁMBAR — DOS DISCOS: espiral de cuchillas doradas alrededor de un aro
-   oscuro de escamas con anillos rojos de energía y núcleo rojo brillante.
+   4 · ÁMBAR — DOS DISCOS DE VIENTO (idénticos): corona de cuchillas curvas doradas con filo incandescente,
+   aro de bronce con remaches, núcleo en relieve con grabados de energía, anillos concéntricos y un cristal
+   facetado en cada cara. Alrededor, filamentos de viento y descargas. Todas sus piezas llevan userData.arma
+   (el filtro de efectos no las oculta cuando el disco va volando).
    ====================================================================== */
+// cinta de viento: arco que se afina y se desvanece hacia la cola
+function windArc(r, ancho, arco, color, k = 1.6, opacity = 0.85) {
+  const N = 40, pos = [], col = [], idx = [], c = new THREE.Color(color).multiplyScalar(k);
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, a = t * arco, w = ancho * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.04)), rr = r + 0.05 * t;
+    pos.push(Math.cos(a) * (rr - w / 2), Math.sin(a) * (rr - w / 2), 0, Math.cos(a) * (rr + w / 2), Math.sin(a) * (rr + w / 2), 0);
+    for (let j = 0; j < 2; j++) col.push(c.r * t * t, c.g * t * t, c.b * t * t);
+    if (i < N) { const n = i * 2; idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  m.userData.viento = true;
+  return m;
+}
 export function disc(D) {
-  const w = base('disco', D, 0xff3a1a, 0xffc020);
+  const w = base('disco', D, 0xffa520, 0xff6a10);
   const R = rig(['hub', 'spin'], [0, 0]);
   w.group.add(R.root); w.skeleton = R.skeleton; w.bones = R.bones;
-  const S = R.bones.spin;
-  const face = canvasTex(512, 512, (g, cw, ch) => {
-    g.fillStyle = '#1a0a08'; g.fillRect(0, 0, cw, ch);
-    g.translate(cw / 2, ch / 2);
-    for (let r = 250; r > 40; r -= 26) { for (let a = 0; a < 40; a++) { g.fillStyle = (a + r) % 2 ? '#2a1410' : '#3a1a12'; g.beginPath(); g.arc(0, 0, r, (a / 40) * 6.283, ((a + 0.8) / 40) * 6.283); g.arc(0, 0, r - 22, ((a + 0.8) / 40) * 6.283, (a / 40) * 6.283, true); g.fill(); } }
-  });
-  const faceEm = canvasTex(512, 512, (g, cw, ch) => {
+  const H = R.bones.hub, S = R.bones.spin;
+  const gold = glowStd({ color: 0xffc444, emissive: 0x8a4a00, emissiveIntensity: 0.55, metalness: 0.82, roughness: 0.26 }, 0.55);
+  const goldDeep = glowStd({ color: 0xd98a18, emissive: 0x5a2600, emissiveIntensity: 0.6, metalness: 0.85, roughness: 0.34 }, 0.6);
+  const bronze = metal(0x4a2a12, 0.38, 0.85);
+  const hot = neonSolid(0xff7a14, 2.4), warm = neonSolid(0xffd04a, 2.2);
+  const runes = canvasTex(512, 512, (g, cw, ch) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
-    g.translate(cw / 2, ch / 2);
-    g.shadowColor = '#ff2a10'; g.shadowBlur = 16;
-    for (const [r, lw] of [[210, 7], [160, 5], [110, 6], [70, 4]]) { g.strokeStyle = '#ff3a1a'; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, r, 0, 6.283); g.stroke(); }
-    g.lineWidth = 4;
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; g.beginPath(); g.moveTo(Math.cos(a) * 70, Math.sin(a) * 70); g.lineTo(Math.cos(a) * 210, Math.sin(a) * 210); g.stroke(); }
-    const rg = g.createRadialGradient(0, 0, 0, 0, 0, 60); rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.4, '#ff6a3a'); rg.addColorStop(1, 'rgba(255,40,10,0)');
-    g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 60, 0, 6.283); g.fill();
+    g.strokeStyle = '#ffb028'; g.lineCap = 'round';
+    for (const y of [70, 300]) { g.lineWidth = 6; g.beginPath(); g.moveTo(0, y); g.lineTo(cw, y); g.stroke(); }
+    g.lineWidth = 7;
+    for (let i = 0; i < 8; i++) { const x = i * 64 + 14; g.beginPath(); g.moveTo(x, 130); g.lineTo(x + 18, 100); g.lineTo(x + 36, 130); g.moveTo(x + 18, 100); g.lineTo(x + 18, 190); g.lineTo(x + 40, 220); g.moveTo(x, 240); g.lineTo(x + 30, 260); g.stroke(); }
   });
-  const core = glowStd({ color: 0xffffff, map: face, emissive: 0xffffff, emissiveMap: faceEm, emissiveIntensity: 2.2, roughness: 0.45, metalness: 0.6 }, 2.2);
-  const side = metal(0x2a1410, 0.5, 0.7);
-  mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.05, 40), [side, core, core], S, { rx: Math.PI / 2 });
-  mesh(new THREE.SphereGeometry(0.045, 16, 12), neonSolid(0xff4a2a, 3), S, { s: [1, 1, 0.7] });
-  sprite(0xff3a1a, 0.42, S, new THREE.Vector3(0, 0, 0), 0.75);
-  // cuchillas doradas en espiral (molinete)
-  const goldBlade = glowStd({ color: 0xffc030, emissive: 0xff9a10, emissiveIntensity: 0.55, metalness: 0.9, roughness: 0.22 }, 0.55);
-  const bs = new THREE.Shape();
-  bs.moveTo(0, -0.03); bs.quadraticCurveTo(0.14, -0.06, 0.27, 0.07); bs.quadraticCurveTo(0.17, 0.0, 0.06, 0.05);
-  bs.lineTo(0.09, 0.02); bs.lineTo(0.0, 0.035); bs.closePath();
-  const bg = extrude(bs, 0.018, 0.005, 1, 16);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    const m = mesh(bg, goldBlade, S, { rz: a });
-    m.position.set(Math.cos(a) * 0.2, Math.sin(a) * 0.2, (i % 2 ? 0.006 : -0.006));
-    m.rotation.z = a + 0.9;
+  const domeMat = glowStd({ color: 0x6a3a14, metalness: 0.8, roughness: 0.32, emissive: 0xffffff, emissiveMap: runes, emissiveIntensity: 1.7 }, 1.7);
+  const crystal = glowStd({ color: 0xffd27a, emissive: 0xff6a10, emissiveIntensity: 1.7, roughness: 0.08, metalness: 0.2, flatShading: true }, 1.7);
+
+  // ARO PRINCIPAL (volumen torneado) con filos dorados y anillo de energía
+  const prof = [[0.235, -0.035], [0.3, -0.042], [0.33, -0.018], [0.33, 0.018], [0.3, 0.042], [0.235, 0.035], [0.22, 0], [0.235, -0.035]].map(([x, y]) => new THREE.Vector2(x, y));
+  mesh(new THREE.LatheGeometry(prof, 48), bronze, S, { rx: Math.PI / 2 });
+  for (const z of [0.042, -0.042]) {
+    mesh(new THREE.TorusGeometry(0.3, 0.011, 8, 56), gold, S, { z });
+    mesh(new THREE.TorusGeometry(0.262, 0.006, 6, 56), hot, S, { z: z * 0.98 });
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; mesh(new THREE.SphereGeometry(0.013, 8, 6), gold, S, { x: Math.cos(a) * 0.282, y: Math.sin(a) * 0.282, z }); }
   }
-  // estelas rojas de giro (arcos de energía)
-  const arcMat = neonAdd(0xff2a10, 2.2, 0.85);
-  for (let i = 0; i < 3; i++) mesh(new THREE.TorusGeometry(0.46 - i * 0.04, 0.006, 4, 40, 1.4), arcMat, S, { rz: i * 2.1 });
-  w.spin.push({ bone: S, speed: 3.2 });
-  w.trail = { base: marker(S, 0, 0, 0), tip: marker(R.bones.hub, 0.42, 0, 0), color: 0xff3a1a, color2: 0xffc020, width: 0.6 };
+  // CUCHILLAS: seis hojas curvas largas y, entre ellas, seis colmillos cortos
+  const hoja = new THREE.Shape();
+  hoja.moveTo(0.3, -0.075);
+  hoja.bezierCurveTo(0.43, -0.085, 0.52, 0.02, 0.485, 0.2); // filo exterior hasta la punta
+  hoja.bezierCurveTo(0.45, 0.095, 0.4, 0.065, 0.335, 0.085); // lomo cóncavo
+  hoja.lineTo(0.355, 0.045); hoja.lineTo(0.305, 0.05); hoja.closePath();
+  const gHoja = extrude(hoja, 0.022, 0.009, 2, 20);
+  const filo = new THREE.CatmullRomCurve3(new THREE.CubicBezierCurve(new THREE.Vector2(0.3, -0.075), new THREE.Vector2(0.43, -0.085), new THREE.Vector2(0.52, 0.02), new THREE.Vector2(0.485, 0.2)).getPoints(14).map((q) => new THREE.Vector3(q.x, q.y, 0)));
+  const gFilo = new THREE.TubeGeometry(filo, 28, 0.007, 5);
+  const nervio = new THREE.Shape(); nervio.moveTo(0.33, -0.04); nervio.quadraticCurveTo(0.45, -0.02, 0.466, 0.11); nervio.quadraticCurveTo(0.42, 0.01, 0.33, -0.04);
+  const gNervio = extrude(nervio, 0.04, 0.003, 1, 16);
+  const colmillo = new THREE.Shape(); colmillo.moveTo(0.31, -0.03); colmillo.quadraticCurveTo(0.39, -0.02, 0.405, 0.05); colmillo.quadraticCurveTo(0.36, 0.015, 0.31, 0.03); colmillo.closePath();
+  const gColm = extrude(colmillo, 0.018, 0.006, 1, 12);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    mesh(gHoja, gold, S, { rz: a });
+    mesh(gFilo, hot, S, { rz: a });
+    mesh(gNervio, goldDeep, S, { rz: a });
+    mesh(gColm, goldDeep, S, { rz: a + Math.PI / 6 });
+  }
+  // NÚCLEO: tres radios, cúpula grabada en cada cara, anillos concéntricos a distinta profundidad y cristal
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI; mesh(new THREE.BoxGeometry(0.47, 0.034, 0.03), bronze, H, { rz: a }); mesh(new THREE.BoxGeometry(0.4, 0.008, 0.036), warm, H, { rz: a }); }
+  const cupula = [[0.001, 0.078], [0.05, 0.074], [0.075, 0.056], [0.115, 0.05], [0.13, 0.03], [0.16, 0.024], [0.168, 0]].map(([x, y]) => new THREE.Vector2(x, y));
+  const gCup = new THREE.LatheGeometry(cupula, 40);
+  mesh(gCup, domeMat, H, { rx: Math.PI / 2 });
+  mesh(gCup, domeMat, H, { rx: -Math.PI / 2 });
+  for (const s of [1, -1]) {
+    mesh(new THREE.TorusGeometry(0.17, 0.013, 8, 48), gold, H, { z: s * 0.018 });
+    mesh(new THREE.TorusGeometry(0.125, 0.006, 6, 44), warm, H, { z: s * 0.047 });
+    mesh(new THREE.TorusGeometry(0.075, 0.009, 8, 32), gold, H, { z: s * 0.066 });
+    mesh(new THREE.IcosahedronGeometry(0.052, 0), crystal, H, { z: s * 0.09, s: [1, 1, 0.8] });
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(new THREE.OctahedronGeometry(0.018), gold, H, { x: Math.cos(a) * 0.122, y: Math.sin(a) * 0.122, z: s * 0.05, rz: a, s: [1.7, 0.7, 0.7] }); }
+  }
+  sprite(0xff8a18, 0.34, H, new THREE.Vector3(0, 0, 0.11), 0.6);
+  // VIENTO: filamentos que envuelven las puntas y descargas desde el núcleo
+  for (let i = 0; i < 3; i++) { const v = windArc(0.5, 0.022, 1.3, i ? 0xff8a10 : 0xffb840, 0.9, 0.5); v.rotation.z = (i / 3) * Math.PI * 2; S.add(v); }
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; w.arcs.push(new Arc(H, new THREE.Vector3(0, 0, 0.09), new THREE.Vector3(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.05), 0xffc040, 8, 0.028)); }
+  w.spin.push({ bone: H, speed: -2.4 }, { bone: S, speed: 9 });
+  w.group.traverse((o) => { if (o.isMesh) o.userData.arma = true; });
+  w.trail = { base: marker(H, -0.46, 0, 0), tip: marker(H, 0.46, 0, 0), color: 0xffa520, color2: 0xff6a10, width: 1 };
   collect(w);
   w.group.scale.setScalar(D);
   return finish(w);
@@ -828,8 +872,8 @@ function spear(L) {
   const purple = neonSolid(0xb050ff, 2.6);
   const lines = canvasTex(64, 512, (g, cw, ch) => { g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch); g.fillStyle = '#c060ff'; g.fillRect(cw * 0.42, 0, cw * 0.16, ch); for (let y = 30; y < ch; y += 90) g.fillRect(0, y, cw, 8); }, { repeat: [3, 1] });
   const shaftMat = glowStd({ color: 0x3a2440, roughness: 0.4, metalness: 0.8, emissive: 0xffffff, emissiveMap: lines, emissiveIntensity: 1.6 }, 1.6);
-  mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.84, 12), shaftMat, R.bones.grip, { y: 0.06 });
-  for (const y of [-0.3, -0.12, 0.2, 0.4]) mesh(new THREE.TorusGeometry(0.028, 0.007, 6, 16), gold, R.bones.grip, { y, rx: Math.PI / 2 });
+  const asta = mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.84, 12), shaftMat, R.bones.grip, { y: 0.06 });
+  const cola = [-0.3, -0.12, 0.2, 0.4].map((y) => mesh(new THREE.TorusGeometry(0.028, 0.007, 6, 16), gold, R.bones.grip, { y, rx: Math.PI / 2 })).slice(0, 2);
   // cuerpo blindado con el triángulo
   const body = new THREE.Group(); body.position.y = 0.12; R.bones.grip.add(body);
   mesh(new THREE.BoxGeometry(0.075, 0.2, 0.06), dark, body);
@@ -859,15 +903,103 @@ function spear(L) {
   el.material.userData.neon = { base: 2.4, color: new THREE.Color(0xe8c0ff) };
   el.position.y = 0.15; el.rotation.y = Math.PI / 4; el.scale.set(1, 1, 0.55); tipG.add(el);
   for (const s of [-1, 1]) mesh(new THREE.ConeGeometry(0.02, 0.07, 4), crys, tipG, { x: s * 0.05, y: 0.04, rz: -s * 0.7, s: [1, 1, 0.5] });
-  sprite(0xb050ff, 0.36, R.bones.tip, new THREE.Vector3(0, 0.05, 0), 0.75);
+  const brilloPunta = sprite(0xb050ff, 0.36, R.bones.tip, new THREE.Vector3(0, 0.05, 0), 0.75);
   // pomo
-  mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.05, 10), gold, R.bones.grip, { y: -0.37 });
-  mesh(new THREE.SphereGeometry(0.022, 12, 8), purple, R.bones.grip, { y: -0.4 });
+  cola.push(mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.05, 10), gold, R.bones.grip, { y: -0.37 }),
+    mesh(new THREE.SphereGeometry(0.022, 12, 8), purple, R.bones.grip, { y: -0.4 }));
   w.arcs.push(new Arc(tipG, new THREE.Vector3(0, 0.02, 0.02), new THREE.Vector3(0, 0.27, 0.0), 0xd890ff, 8, 0.02));
   w.trail = { base: marker(R.bones.collar, 0, 0.1, 0), tip: marker(R.bones.tip, 0, 0.16, 0), color: 0xb050ff, color2: 0xe8c0ff, width: 0.8 };
+  canon(w, R.bones.grip, tipG, body, brilloPunta, { gold, dark, dark2, crys }, { asta, cola });
   collect(w);
   w.group.scale.setScalar(L);
   return finish(w);
+}
+
+// TRANSFORMACIÓN EN CAÑÓN (Cañón de Rosetta). Todas las piezas viven plegadas dentro del arma; w.morph(k, carga)
+// las despliega de forma escalonada (k: 0 lanza → 1 cañón). La punta de cristal se abate sobre la recámara y queda
+// arriba como mira. +Y = hacia dónde dispara · +Z = arriba.
+function canon(w, grip, tipG, body, brillo, M, T) {
+  const g = new THREE.Group(); g.scale.set(1.2, 1, 1.2); grip.add(g); // grueso: artillería pesada
+  const interior = new THREE.MeshStandardMaterial({ color: 0x140a22, roughness: 0.55, metalness: 0.7, side: THREE.BackSide, emissive: 0x2a0a4a, emissiveIntensity: 0.6 });
+  const chapa = glowStd({ color: 0x5a3090, roughness: 0.3, metalness: 0.85, emissive: 0x28084a, emissiveIntensity: 0.7, side: THREE.DoubleSide }, 0.7);
+  const rosa = neonSolid(0xff62d0, 2.4), viole = neonSolid(0xa050ff, 2.4), oro = M.gold;
+  const sub = (y = 0) => { const o = new THREE.Group(); o.position.y = y; g.add(o); return o; };
+  const toro = (r, t, mat, o, y = 0, seg = 40) => mesh(new THREE.TorusGeometry(r, t, 8, seg), mat, o, { y, rx: Math.PI / 2 });
+  // recámara (cuerpo central robusto)
+  const recamara = sub(0.19);
+  mesh(new THREE.CylinderGeometry(0.098, 0.082, 0.13, 8), M.dark, recamara);
+  toro(0.1, 0.012, oro, recamara, 0.062, 8); toro(0.086, 0.01, oro, recamara, -0.062, 8);
+  for (const s of [-1, 1]) { mesh(new THREE.OctahedronGeometry(0.034), viole, recamara, { x: s * 0.095, s: [0.45, 1.4, 1] }); mesh(new THREE.BoxGeometry(0.012, 0.11, 0.02), oro, recamara, { x: s * 0.096, z: 0.035 }); }
+  // tubo del ánima (con fondo y profundidad) que se alarga como un telescopio
+  const tubo = sub(0.25);
+  mesh(new THREE.CylinderGeometry(0.076, 0.07, 0.5, 28, 1, true), interior, tubo, { y: 0.25 });
+  mesh(new THREE.CylinderGeometry(0.079, 0.074, 0.5, 28, 1, true), M.dark2, tubo, { y: 0.25 });
+  // cuatro placas blindadas que se separan y avanzan
+  const placas = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4, p = sub(0.3); p.rotation.y = a;
+    const d = new THREE.Group(); p.add(d); // +Z = hacia fuera
+    mesh(new THREE.CylinderGeometry(0.106, 0.102, 0.34, 10, 1, true, -0.55, 1.1), chapa, d, { y: 0.17 });
+    mesh(new THREE.CylinderGeometry(0.116, 0.112, 0.2, 6, 1, true, -0.32, 0.64), chapa, d, { y: 0.13 });
+    for (const x of [-0.54, 0.54]) mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.34, 6), oro, d, { x: Math.sin(x) * 0.106, z: Math.cos(x) * 0.106, y: 0.17 });
+    mesh(new THREE.BoxGeometry(0.012, 0.16, 0.006), rosa, d, { z: 0.118, y: 0.13 });
+    for (const y of [0.03, 0.31]) mesh(new THREE.OctahedronGeometry(0.018), oro, d, { z: 0.11, y, s: [1, 1.6, 0.6] });
+    // pistón retráctil
+    mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 6), oro, d, { z: 0.096, y: -0.02 });
+    placas.push(d);
+  }
+  // boca: corona dorada ancha, aro de energía, labio interior y cuatro mordazas
+  const boca = sub(0.77);
+  toro(0.096, 0.024, oro, boca); toro(0.116, 0.007, rosa, boca, -0.012); toro(0.075, 0.008, viole, boca, 0.012);
+  toro(0.104, 0.012, M.dark, boca, -0.045);
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; mesh(new THREE.BoxGeometry(0.03, 0.085, 0.026), oro, boca, { x: Math.cos(a) * 0.118, z: Math.sin(a) * 0.118, y: -0.02, ry: -a }); }
+  // anillos internos giratorios, a distinta profundidad (se ven al mirar por la boca)
+  const anillos = [];
+  [[0.69, 0.064], [0.57, 0.056], [0.45, 0.048]].forEach(([y, r], i) => {
+    const o = sub(y);
+    toro(r, 0.006, i === 1 ? rosa : oro, o, 0, 28);
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; mesh(new THREE.BoxGeometry(0.02, 0.012, 0.012), i === 1 ? oro : viole, o, { x: Math.cos(a) * r * 0.86, z: Math.sin(a) * r * 0.86, ry: -a }); }
+    anillos.push(o);
+  });
+  // núcleo de cristal violeta en el fondo del ánima
+  const nucleo = sub(0.33);
+  mesh(new THREE.IcosahedronGeometry(0.052, 0), M.crys, nucleo);
+  mesh(new THREE.IcosahedronGeometry(0.026, 0), neonSolid(0xffd0ff, 3), nucleo);
+  const luz = sprite(0xc060ff, 0.3, nucleo, new THREE.Vector3(), 0.8), fogon = sprite(0xff80e0, 0.1, boca, new THREE.Vector3(0, 0.01, 0), 0);
+  for (const s of [luz, fogon, brillo]) s.userData.glow = false; // su intensidad la lleva la transformación
+  // asas inferiores (una para cada mano)
+  const asa = sub(0.2);
+  mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.15, 10), M.dark2, asa, { z: -0.155, rx: Math.PI / 2 });
+  for (const z of [-0.09, -0.23]) mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.022, 10), oro, asa, { z, rx: Math.PI / 2 });
+  g.traverse((o) => { if (o.isMesh) o.userData.arma = true; });
+
+  const cola0 = T.cola.map((o) => o.position.y), tip0 = tipG.position.clone(), paso = (k, a, b) => { const t = Math.max(0, Math.min(1, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let giro = 0;
+  w.morph = (k, carga = 0, dt = 0) => {
+    g.visible = k > 0.02;
+    const punta = paso(k, 0, 0.45), cuerpo = paso(k, 0.15, 0.5), largo = paso(k, 0.3, 0.75), abre = paso(k, 0.45, 0.85), fin = paso(k, 0.65, 1);
+    // la culata se recoge dentro del cuerpo (el extremo trasero avanza 24 cm)
+    const sube = 0.24 * paso(k, 0.1, 0.55);
+    T.asta.scale.y = 1 - sube / 0.84; T.asta.position.y = 0.06 + sube / 2;
+    T.cola.forEach((o, i) => { o.position.y = i === 1 ? Math.max(cola0[i] + sube, -0.08) : cola0[i] + sube; });
+    // la punta se retira hacia atrás y se abate sobre la recámara
+    tipG.position.set(tip0.x, tip0.y - 0.36 * punta, tip0.z + 0.128 * punta);
+    tipG.scale.setScalar(1 - 0.45 * punta);
+    brillo.material.opacity = 0.75 * (1 - punta);
+    body.scale.set(1 + 0.3 * cuerpo, 1, 1 + 0.3 * cuerpo);
+    recamara.scale.set(0.3 + 0.7 * cuerpo, 0.3 + 0.7 * cuerpo, 0.3 + 0.7 * cuerpo); recamara.visible = cuerpo > 0;
+    tubo.scale.set(0.5 + 0.5 * cuerpo, Math.max(0.01, largo), 0.5 + 0.5 * cuerpo); tubo.visible = largo > 0;
+    for (const d of placas) { d.position.z = -0.05 * (1 - abre); d.position.y = -0.05 * (1 - abre); d.scale.setScalar(Math.max(0.01, 0.35 + 0.65 * largo)); d.visible = largo > 0; }
+    boca.position.y = 0.3 + 0.47 * largo; boca.scale.setScalar(0.35 + 0.65 * abre); boca.visible = largo > 0;
+    giro += dt * (3 + carga * 14) * k;
+    anillos.forEach((o, i) => { o.visible = fin > 0; o.scale.setScalar(Math.max(0.01, fin)); o.rotation.y = giro * (i === 1 ? -1.4 : 1); });
+    nucleo.visible = fin > 0; nucleo.scale.setScalar(fin * (0.7 + 0.8 * carga) + 0.001); nucleo.rotation.y = giro * 0.6;
+    luz.material.opacity = 0.35 + 0.65 * carga;
+    fogon.material.opacity = carga * carga; fogon.scale.setScalar(0.12 + 0.35 * carga * carga);
+    asa.scale.set(1, 1, Math.max(0.01, abre)); asa.visible = abre > 0;
+  };
+  w.morph(0);
+  w.muzzle = marker(g, 0, 0.82, 0);
 }
 
 /* ======================================================================
@@ -941,7 +1073,7 @@ export const WEAPONS = {
   jago:   { id: 'katana',    name: 'Hoja de Lava y Trueno', build: () => cleaver(1.05),   hand: 'R', restDir: [-0.6, 0.6, 0.8], axisX: -1, guard: { x: -0.35, y: 0.15, f: -0.85, w: 0.25, r: 1.0 }, defense: { x: -1.1, y: 0.75, f: -1.2, w: 0.5 }, dir: [0, 0.35, 1], face: [-1, 0, 0], color: 0xff7a1a, color2: 0x4aa8ff },
   kyra:   { id: 'axe',       name: 'Hacha',         build: () => axeGLB(0.9),       hand: 'L', restDir: [0, -0.15, 1], restSide: [0, 1, 0], axisX: 1, guard: { x: -0.25, y: 0.1, f: -1.05, w: 0, r: 1.4 }, defense: { x: -1.0, y: 0.7, f: -1.3, w: 0.3 }, dir: [0, 1, 0.35], face: [0, 0, 1], color: 0x6ab0ff, color2: 0xc06aff },
   kairo:  { id: 'hammer',    name: 'Martillo',      build: () => hammerGLB(1.15),   hand: 'R', restDir: [-1, 0.15, 0.6], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.9, y: 0.7, f: -1.25, w: 0.3 }, dir: [0, 1, 0.45], face: [1, 0, 0], color: 0x3aff6a, color2: 0xffc040 },
-  ambar:  { id: 'disc',      name: 'Dos discos',    build: () => disc(0.36),     hand: 'R', dual: true, lightOnThrow: true, holdBy: 'wing', wingAt: 0.3, wingOffset: [0.025, 0, 0.04], axisX: 1, upperScale: 0.2, gripOffset: [0.1, 0, 0], guard: { x: 0.25, y: 0.3, f: 0.15, w: 0 }, defense: { x: 0.7, y: 1.1, f: 0.7, w: 0.2 }, dir: [0, 1, 0], face: [1, 0, 0], color: 0xff3a1a, color2: 0xffc020 },
+  ambar:  { id: 'disc',      name: 'Dos discos',    build: () => disc(0.46),     hand: 'R', dual: true, holdBy: 'wing', wingPos: [0.47, 0.565, -0.12], wingFace: [0.32, 0, 1], deploy: true, axisX: 1, upperScale: 0.2, gripOffset: [0.1, 0, 0], guard: { x: 0.34, y: 0.22, f: 0.12, w: 0 }, defense: { x: 0.7, y: 1.1, f: 0.7, w: 0.2 }, dir: [0, 1, 0], face: [1, 0, 0], color: 0xffa520, color2: 0xff6a10 },
   lira:   { id: 'scythe',    name: 'Dalle',       build: () => glbWeapon('guadana', GUADANA, 'guadana', 0x3a9aff, 0xbfeeff, () => scythe(1.15)),   hand: 'R', backUp: -0.16, restDir: [-1.1, 1, 0.4], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.12], face: [-1, 0, 0], color: 0x3a9aff, color2: 0xbfeeff },
   nilo:   { id: 'boomerang', name: 'Bumerán',       build: () => boomerang(0.62), hand: 'L', axisX: 1, guard: { x: -0.3, y: 0.1, f: -0.8, w: 0 }, defense: { x: -1.0, y: 0.6, f: -1.2, w: 0.3 }, dir: [0, 1, 0.5], face: [1, 0, 0], color: 0x3ad8ff, color2: 0xff3a2a },
   halley: { id: 'spear',     name: 'Cañón de Rosetta',  build: () => spear(0.88),    hand: 'R', restDir: [-0.7, 1, 0.3], axisX: 1, guard: { x: -0.2, y: 0.05, f: -1.1, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.2], face: [1, 0, 0], color: 0xb050ff, color2: 0xe8c0ff },

@@ -19,6 +19,7 @@ import { flashBurst, glintSprite } from '../skills/impactfx.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const _col = new THREE.Color(); // color de la estela (antes se usaba un Vector3 → colores NaN → pantalla negra con el bloom)
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const AUTO_HOLSTER = 20; // s sin usar el arma → se guarda sola
 const ZERO = { x: 0, y: 0, f: 0, w: 0 };
 
@@ -225,9 +226,11 @@ export class WeaponSystem {
     frame.worldToLocal(_c.copy(_a));
     const sx = Math.sign(_c.x) || (side === 'R' ? -1 : 1);
     const off = W.wingOffset || [0.06, 0, 0.05];
-    _c.x += sx * off[0] * H; _c.y += off[1] * H; _c.z += off[2] * H;
+    if (W.wingPos) _c.set(sx * W.wingPos[0] * H, W.wingPos[1] * H, W.wingPos[2] * H); // punto fijo delante del ala, visible
+    else { _c.x += sx * off[0] * H; _c.y += off[1] * H; _c.z += off[2] * H; }
     frame.localToWorld(_a.copy(_c));
-    const dir = new THREE.Vector3(0, 1, 0), fc = new THREE.Vector3(sx, 0, 0.2).normalize(); // de canto, con la cara hacia fuera
+    const f = W.wingFace || [1, 0, 0.2];
+    const dir = new THREE.Vector3(0, 1, 0), fc = new THREE.Vector3(sx * f[0], f[1], f[2]).normalize(); // hacia dónde mira la cara
     const xx = new THREE.Vector3().crossVectors(dir, fc).normalize();
     _m.makeBasis(xx, dir, fc);
     const qLocal = new THREE.Quaternion().setFromRotationMatrix(_m);
@@ -306,7 +309,7 @@ export class WeaponSystem {
     return inst;
   }
   // Guarda el arma en la espalda al instante (cambio de héroe, inicio de misión)
-  stow(inst) {
+  stow(inst) { if (inst.morph) { inst.morph = 0; inst.parts[0].w.morph(0); inst.parts[0].w.group.quaternion.identity(); inst.aiming = false; }
     inst.k = 0; inst.kb = 1;
     for (const pt of inst.parts) {
       if (!pt.home) continue;
@@ -339,14 +342,23 @@ export class WeaponSystem {
       const hb = pt.bones;
       if (pt.wing) { // ALA: x = abrir hacia fuera, y = barrer hacia delante, f = doblar el codo del ala, w = curvar la punta
         const [w1, w2, , w4] = hb.wing, sd = pt.side;
-        if (Math.abs(st.x) + Math.abs(st.y) + Math.abs(st.f) > 0.002) {
-          fx.rot(w1, 0, 1, 0, -sd * st.y);
-          fx.rot(w1, 0, 0, 1, sd * st.x);
+        // DESPLIEGUE: las alas se abren un momento (y la punta se separa) para dejar salir el disco
+        const bump = W.deploy && pt.dep > 0 && pt.dep < 1 ? Math.sin(Math.PI * pt.dep) : 0;
+        if (bump && i === 0) {
+          const B = inst.model.bones;
+          if (B.chest) fx.rot(B.chest, 1, 0, 0, -0.14 * bump);
+          if (B.head) fx.rot(B.head, 1, 0, 0, 0.1 * bump);
+          for (const [n, k2] of [['L', 1], ['R', -1]]) { if (B[`forearm_${n}`]) fx.rot(B[`forearm_${n}`], 1, 0, 0, -0.35 * bump); if (B[`upper_arm_${n}`]) fx.rot(B[`upper_arm_${n}`], 0, 0, 1, k2 * 0.12 * bump); }
+        }
+        if (Math.abs(st.x) + Math.abs(st.y) + Math.abs(st.f) + bump > 0.002) {
+          fx.rot(w1, 0, 1, 0, -sd * (st.y - 0.2 * bump));
+          fx.rot(w1, 0, 0, 1, sd * (st.x + 0.45 * bump));
           if (w2 && st.f) fx.rot(w2, 0, 1, 0, -sd * st.f);
         }
         // agarre: mientras sujeta el disco, las plumas de la punta se curvan por debajo de él
         pt.hold = (pt.hold || 0) + ((show && pt.home ? 1 : 0) - (pt.hold || 0)) * (1 - Math.exp(-12 * dt));
-        if (w4 && pt.hold > 0.01) fx.rot(w4, 0, 0, 1, sd * (0.5 + (st.w || 0)) * pt.hold);
+        // con despliegue, las plumas de la punta se abren hacia abajo y atrás (dejan libre el disco); sin él, lo sujetan
+        if (w4 && pt.hold > 0.01) fx.rot(w4, 0, 0, 1, sd * (W.deploy ? -(0.16 + 0.3 * bump) : 0.5 + (st.w || 0)) * pt.hold);
         continue;
       }
       const us = W.upperScale ?? 1; // Ámbar: sus alas van unidas al brazo → el hombro se mueve poco (sin estirar plumas)
@@ -376,6 +388,7 @@ export class WeaponSystem {
     // POSTURA CON ARMA (grip.js): solo en guardia; al atacar, defender o usar una habilidad se retira
     const pl = this.g.player;
     const ally = this.cur !== inst && inst.k > 0.99; // compañero del equipo que lleva el arma en la mano
+    inst.cannonW = inst.morph ? inst.morph * inst.morph * (3 - 2 * inst.morph) : 0;
     const busy = active && (this.armT > 0 || this.defT > 0 || this.swingT > 0 || pl.casting > 0 || pl.scripted || pl.swimming || (!pl.grounded && !STANCES[inst.heroId]?.air));
     inst.stanceOn = (show && this.out && !busy && !inst.model.boneFx) || ally;
     inst.speed = active ? Math.hypot(pl.vx, pl.vz) : 0;
@@ -564,6 +577,7 @@ export class WeaponSystem {
     if (!pt) return null;
     const g = pt.w.group.clone(true);
     g.traverse((o) => { o.userData.own = false; }); // materiales compartidos con el arma de la mano: no se liberan al desaparecer
+    g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
     g.scale.setScalar(pt.scale);
     return { group: g, color: pt.w.trail.color, color2: pt.w.trail.color2, spin: g.getObjectByName('w_spin') };
   }
@@ -596,6 +610,42 @@ export class WeaponSystem {
   }
   flashAll(k) { if (this.cur) { this.g.scene.updateMatrixWorld(); for (const pt of this.cur.parts) this.flashPart(pt, k); } }
 
+  // DESPLIEGUE DE UN DISCO (0 → 1 en 0,75 s): nace dentro del ala, sale hacia delante de canto, se gira para
+  // mostrar la cara mientras acelera y, al quedar colocado, destella
+  deployStep(pt, dt, sk) {
+    if (pt.dep == null) pt.dep = 0;
+    const antes = pt.dep;
+    pt.dep = Math.min(1, pt.dep + dt / 0.75);
+    const g = pt.w.group, k = clamp01((pt.dep - 0.08) / 0.62), e = 1 - (1 - k) ** 3, giro = clamp01((pt.dep - 0.35) / 0.45);
+    // desplazamiento en los ejes del soporte: X ≈ hacia dentro/fuera, Z = profundidad (hacia la cara)
+    g.position.set(-pt.side * 0.14 * (1 - e), -0.12 * (1 - e), -0.24 * (1 - e));
+    g.rotation.y = (pt.side > 0 ? -1 : 1) * (Math.PI / 2) * (1 - giro * giro * (3 - 2 * giro));
+    g.scale.setScalar(pt.scale * Math.max(0.001, sk) * (0.45 + 0.55 * e));
+    const rush = Math.sin(Math.PI * pt.dep);
+    if (rush > 0.01) for (const sp of pt.w.spin) sp.bone.rotation.z += dt * sp.speed * 4 * rush;
+    if (antes < 0.72 && pt.dep >= 0.72) {
+      this.boost = Math.max(this.boost, 1.6);
+      this.flashPart(pt, 1.1);
+      const c = this.partCenter(pt, _a);
+      this.g.vfx.orb(c.clone(), { r: 0.22, color: 0xffd060, opacity: 0.8, life: 0.2, grow: 2 });
+      this.g.vfx.ring(c.x, c.y, c.z, { r0: 0.15, r1: 0.75, dur: 0.35, color: 0xff8a18, opacity: 0.85 });
+    }
+    if (pt.dep >= 1) { g.position.set(0, 0, 0); g.rotation.y = 0; }
+  }
+  // CAÑÓN DE ROSETTA: la habilidad pide la forma de cañón fotograma a fotograma; si deja de pedirla, se repliega
+  cannon(carga = 0) { this.cannonT = 0.1; this.cannonLoad = carga; }
+  muzzlePos(out) { const m = this.cur && this.cur.W && this.cur.parts[0].w.muzzle; if (!m) return null; m.updateWorldMatrix(true, false); return m.getWorldPosition(out); }
+  cannonStep(dt) {
+    const inst = this.cur, w = inst && inst.parts[0].w;
+    if (!w || !w.morph) return;
+    const on = this.cannonT > 0 && this.out;
+    this.cannonT = Math.max(0, (this.cannonT || 0) - dt);
+    const antes = inst.morph || 0;
+    inst.morph = clamp01(antes + dt / (on ? 0.38 : -0.5));
+    inst.load = on ? this.cannonLoad : Math.max(0, (inst.load || 0) - dt * 2.5);
+    if (antes || inst.morph) w.morph(inst.morph, inst.load, dt);
+  }
+
   /* ---------------- fotograma ---------------- */
   update(dt) {
     this.t += dt;
@@ -621,6 +671,7 @@ export class WeaponSystem {
     if (!inst) { this.light.intensity = 0; return; }
     // al pasar por la pantalla de selección el héroe se restaura y pierde la capa del brazo: se reconecta
     if (!inst.model.armFx) inst.model.armFx = inst.armFx;
+    this.cannonStep(dt);
     if (this.out) { this.idleT += dt; if (this.idleT > AUTO_HOLSTER && this.swingT <= 0) this.holster(); }
     // TRANSICIÓN FUNDA ⇄ MANO: al sacarla, se desvanece de la espalda y se materializa en la mano (rebote);
     // al guardarla, se encoge en la mano y aparece en la funda de la espalda
@@ -658,8 +709,10 @@ export class WeaponSystem {
       }
       pt.holder.visible = show && pt.home;
       w.group.scale.setScalar(pt.scale * Math.max(0.001, sk));
+      if (!this.out) pt.dep = 0; // al guardarlos, la próxima vez vuelven a desplegarse
       if (!pt.holder.visible) { inst.trails[i].update(dt, false); continue; }
-      // armas que solo se iluminan al lanzarlas (discos de Ámbar): en la mano, apagadas
+      if (inst.W.deploy && pt.wing) this.deployStep(pt, dt, sk);
+      // armas que solo se iluminan al lanzarlas: en la mano, apagadas
       if (inst.W.lightOnThrow) { this.partLight(i, 0); inst.trails[i].update(dt, false); for (const sp of w.spin) sp.bone.rotation.z += dt * sp.speed; continue; }
       n++;
       for (const m of w.neon) { const d = m.userData.neon; m.color.copy(d.color).multiplyScalar(d.base * pulse); }
