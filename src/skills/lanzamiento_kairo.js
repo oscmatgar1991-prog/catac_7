@@ -19,12 +19,12 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 
 // direcciones de cada tramo del brazo en los dos momentos clave
 const ARMAR = { // anticipación
-  L: [V(0.72, 0.1, -0.68), V(0.35, 0.92, -0.18), V(0.1, 0.9, 0.42)],
-  R: [V(-0.6, -0.55, 0.58), V(-0.2, -0.05, 0.98), null],
+  L: [V(0.62, 0.22, -0.76), V(0.25, 0.94, -0.25), V(0.1, 0.9, 0.42)],
+  R: [V(-0.55, -0.45, 0.7), V(-0.15, 0.05, 0.99), null],
 };
-const LANZAR = { // brazo proyectado
-  L: [V(0.3, -0.3, 0.9), V(0.02, -0.44, 0.9), V(0, 0.05, 1)],
-  R: [V(-0.72, -0.62, -0.3), V(-0.5, -0.8, 0.32), null],
+const LANZAR = { // brazo proyectado, casi estirado
+  L: [V(0.16, -0.36, 0.92), V(0.01, -0.4, 0.92), V(0, -0.05, 1)],
+  R: [V(-0.68, -0.55, -0.49), V(-0.55, -0.72, -0.1), null],
 };
 
 export function lanzamientoKairo(sk) {
@@ -50,7 +50,7 @@ export function lanzamientoKairo(sk) {
     S.t += dt;
     const T = S.t;
     const entra = ease(sat(T / (d.prep * 0.75)));                       // cargar
-    const x = sat((T - d.prep * 0.86) / 0.16), golpe = 1 - (1 - x) ** 3; // liberar: explosivo, frena al final
+    const x = sat((T - d.prep * 0.86) / 0.11), golpe = 1 - (1 - x) ** 4; // liberar: explosivo, frena al final
     const latigo = Math.sin(sat((T - d.prep * 0.86) / 0.42) * Math.PI);  // se pasa un poco y vuelve
     const sale = S.fuera < 0 ? 1 : 1 - ease(sat((T - S.fuera) / Math.max(0.3, d.recover)));
     const w = (S.w = entra * sale);
@@ -62,27 +62,27 @@ export function lanzamientoKairo(sk) {
     const antes = altura(B);
 
     // cadera: rota con el lanzamiento y los muslos la compensan para que los pies no patinen
-    const cadera = mez(0.26, -0.22) * w;
+    const cadera = mez(0.34, -0.3) * w;
     fx.rot(B.root, 0, 1, 0, cadera * (1 - andando));
     // piernas: base ancha y flexionada, pie derecho adelantado; al soltar, el peso pasa delante
     fx.rot(B.thigh_L, 0, 1, 0, -cadera * (1 - andando)); fx.rot(B.thigh_R, 0, 1, 0, -cadera * (1 - andando));
-    fx.rot(B.thigh_R, 1, 0, 0, mez(-0.55, -0.95) * pie);
-    fx.rot(B.shin_R, 1, 0, 0, mez(0.8, 1.25) * pie);
+    fx.rot(B.thigh_R, 1, 0, 0, mez(-0.55, -1.05) * pie);
+    fx.rot(B.shin_R, 1, 0, 0, mez(0.85, 1.08) * pie);
     fx.rot(B.foot_R, 1, 0, 0, mez(-0.25, -0.3) * pie);
-    fx.rot(B.thigh_L, 1, 0, 0, mez(-0.3, 0.12) * pie);
-    fx.rot(B.shin_L, 1, 0, 0, mez(0.85, 0.5) * pie);
-    fx.rot(B.foot_L, 1, 0, 0, mez(-0.55, -0.62) * pie);
-    for (const [l, s] of [['L', 1], ['R', -1]]) { fx.rot(B[`thigh_${l}`], 0, 0, 1, s * 0.3 * pie); fx.rot(B[`foot_${l}`], 0, 0, 1, -s * 0.26 * pie); }
+    fx.rot(B.thigh_L, 1, 0, 0, mez(-0.4, 0.34) * pie);
+    fx.rot(B.shin_L, 1, 0, 0, mez(0.85, 0.72) * pie);
+    fx.rot(B.foot_L, 1, 0, 0, mez(-0.55, -0.85) * pie);
+    for (const [l, s] of [['L', 1], ['R', -1]]) { fx.rot(B[`thigh_${l}`], 0, 0, 1, s * 0.36 * pie); fx.rot(B[`foot_${l}`], 0, 0, 1, -s * 0.31 * pie); }
 
     // torso: se echa atrás girado y descarga hacia delante
-    fx.rot(B.spine, 0, 1, 0, mez(0.34, -0.3) * w);
-    fx.rot(B.spine, 1, 0, 0, (mez(-0.18, 0.46) + latigo * 0.14) * w + empuje + tension);
-    fx.rot(B.chest, 0, 1, 0, mez(0.36, -0.34) * w);
-    fx.rot(B.chest, 1, 0, 0, (mez(-0.14, 0.24) + latigo * 0.08) * w);
+    fx.rot(B.spine, 0, 1, 0, mez(0.46, -0.4) * w);
+    fx.rot(B.spine, 1, 0, 0, (mez(-0.3, 0.62) + latigo * 0.24) * w + empuje + tension);
+    fx.rot(B.chest, 0, 1, 0, mez(0.5, -0.46) * w);
+    fx.rot(B.chest, 1, 0, 0, (mez(-0.22, 0.34) + latigo * 0.14) * w);
     // la cabeza no aparta la vista del objetivo
-    fx.rot(B.neck, 0, 1, 0, mez(-0.4, 0.34) * w);
-    fx.rot(B.neck, 1, 0, 0, mez(0.1, -0.42) * w);
-    fx.rot(B.head, 0, 1, 0, mez(-0.3, 0.26) * w);
+    fx.rot(B.neck, 0, 1, 0, mez(-0.55, 0.46) * w);
+    fx.rot(B.neck, 1, 0, 0, mez(0.14, -0.55) * w);
+    fx.rot(B.head, 0, 1, 0, mez(-0.4, 0.34) * w);
     fx.rot(B.head, 1, 0, 0, (mez(0.05, -0.2) + latigo * 0.14) * w);
 
     // brazos
