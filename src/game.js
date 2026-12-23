@@ -1,3 +1,4 @@
+import { golpeEscudo } from './skills/escudos_vfx.js';
 import { espejismo } from './mirage.js';
 import { propModel } from './props.js';
 import { VIDA_JEFE } from './skills/bossbalance.js';
@@ -1645,11 +1646,7 @@ export class Game {
     // ÓRBITA DE SATURNO de Voya: los anillos destellan y apartan al atacante
     const og = this.player.orbitGuard;
     if (og && og.absorb(from)) { this.floatAt(p, H + 0.4, '🪐 ¡ÓRBITA!', 'block'); ui.hpBlock(); return; }
-    let x = p.x, z = p.z;
-    if (from) { const dx = from.x - p.x, dz = from.z - p.z, l = Math.hypot(dx, dz) || 1; x += (dx / l) * 0.8; z += (dz / l) * 0.8; }
-    this.vfx.ring(p.x, null, p.z, { r0: 0.6, r1: 2.4, dur: 0.4, color: 0x8ad8ff });
-    this.vfx.sparks(x, p.y + H * 0.55, z, 0xbfeaff, 16, 3.2);
-    this.vfx2.shell(new THREE.Vector3(p.x, p.y + H * 0.5, p.z), { r: Math.max(1.2, H * 0.85), color: 0x8ad8ff, rim: 0xffffff, opacity: 0.55, life: 0.35 }); // la cúpula del escudo destella al recibir el golpe
+    golpeEscudo(this, this.hero && this.hero.id, from); // cada héroe responde con su materia, desde el lado del golpe
     this.floatAt(p, H + 0.4, '🛡️ BLOQUEADO', 'block');
     ui.hpBlock();
     audio.sfx('chime');
@@ -2358,7 +2355,7 @@ export class Game {
       r.material.opacity = 0.5 * k;
     } else if (this.powerRing.visible) this.powerRing.visible = false;
     // escudo (burbuja genérica; si la habilidad dibuja su propio escudo, no se superpone)
-    if (player.shieldT > 0 && !(player.shieldOwnT > 0) && !(player.shieldFx > 0)) {
+    if (player.shieldT > 0 && !(player.shieldOwnT > 0) && !(player.shieldFx > 0) && !player.escudoPropio) {
       this.shieldMesh.visible = true;
       this.shieldMesh.position.set(p.x, p.y + 1.0, p.z);
       const s = 1 + Math.sin(performance.now() / 120) * 0.04 + (player.shieldT < 1.5 ? Math.sin(performance.now() / 50) * 0.05 : 0);

@@ -538,26 +538,6 @@ export class Vfx2 {
     const funnel = new THREE.Mesh(geo, mat);
     funnel.renderOrder = 3;
     g.add(funnel);
-    // paredes de agua en espiral que suben girando alrededor del núcleo
-    const wallMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-      uniforms: { uT: mat.uniforms.uT, uA: mat.uniforms.uA },
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: NOISE + `uniform float uT; uniform float uA; varying vec2 vUv;
-        void main(){ float sp = sin(vUv.x * 6.2832 * 4.0 + vUv.y * 7.0 - uT * 9.0);
-          float n = fbm(vec2(vUv.x * 12.0 - uT * 2.0, vUv.y * 4.0));
-          vec3 c = mix(vec3(0.03, 0.3, 0.55), vec3(0.85, 0.97, 1.0), smoothstep(0.4, 1.0, sp * 0.5 + 0.5) * (0.6 + 0.6 * n));
-          float a = pow(1.0 - vUv.y, 1.3) * (0.35 + 0.35 * smoothstep(0.0, 1.0, sp * 0.5 + 0.5)) * uA;
-          gl_FragColor = vec4(c, a); }`,
-    });
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, 1.1, 2.6, 64, 8, true), wallMat);
-    wall.position.y = 1.3;
-    wall.renderOrder = 4;
-    g.add(wall);
-    const wall2 = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, 0.7, 3.6, 48, 8, true), wallMat);
-    wall2.position.y = 1.8;
-    wall2.renderOrder = 4;
-    g.add(wall2);
     // núcleo: agujero negro con borde de luz azul
     const coreMat = glowMat({ color: 0x000000, rim: 0x3ab0ff, opacity: 1, power: 3, core: 0.9, additive: false });
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 18), coreMat);
@@ -574,7 +554,6 @@ export class Vfx2 {
       g.scale.set(0.3 + 0.7 * ease(Math.min(1, k / 0.15)) * (k > 0.85 ? a : 1) + 0.0001, 1, 0.3 + 0.7 * ease(Math.min(1, k / 0.15)) * (k > 0.85 ? a : 1) + 0.0001);
       core.scale.setScalar(0.6 + 0.4 * a + 0.08 * Math.sin(it.t * 12));
       g.rotation.y -= 0.05;
-      wall2.rotation.y -= 0.04;
     });
     h.kill = () => this.vfx.kill(h.it);
     return h;

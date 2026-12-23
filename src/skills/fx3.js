@@ -355,6 +355,17 @@ function blossomTexture() {
   blossomTex.colorSpace = THREE.SRGBColorSpace;
   return blossomTex;
 }
+function copa(geo, mat, n, colores, rx, ry, y, tam) {
+  const m = new THREE.InstancedMesh(geo, mat, n), o = new THREE.Object3D(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996, v = 1 - (2 * (i + 0.5)) / n, q = Math.sqrt(1 - v * v), r = 0.55 + 0.45 * Math.random();
+    o.position.set(Math.cos(a) * q * rx * r, y + v * ry * r, Math.sin(a) * q * rx * r);
+    o.rotation.set(Math.random() * 3, Math.random() * 6, Math.random() * 3);
+    o.scale.setScalar(tam * (0.7 + 0.7 * Math.random()));
+    o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.setHex(colores[(i + (Math.random() * 2 | 0)) % colores.length]));
+  }
+  return m;
+}
 export class SpringWard {
   constructor(radius) {
     this.r = radius;
@@ -390,29 +401,32 @@ export class SpringWard {
     this.group.add(this.dome);
     // vegetación: anillo de árboles en flor, arbustos y flores (crecen de dentro afuera)
     const trunkM = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.9 });
-    const blossomM = [0xffa8d8, 0xff8cc8, 0xffc8e4].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, flatShading: true, emissive: 0x3a0820, emissiveIntensity: 0.4 }));
     const leafM = [0x4cb84a, 0x6ad050].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, flatShading: true }));
     const petalM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, emissive: 0xff6ab0, emissiveIntensity: 0.25 });
     const coreM = new THREE.MeshStandardMaterial({ color: 0xffe36a, roughness: 0.5 });
-    this.mats.push(trunkM, ...blossomM, ...leafM, petalM, coreM);
+    this.mats.push(trunkM, ...leafM, petalM, coreM);
     const sph = new THREE.IcosahedronGeometry(1, 1), cone = new THREE.ConeGeometry(1, 1, 6), cyl = new THREE.CylinderGeometry(0.06, 0.13, 1, 7);
     cyl.translate(0, 0.5, 0); cone.translate(0, 0.5, 0);
     this.geos.push(sph, cone, cyl);
+    // una hoja/pétalo con punta y pliegue, compartida por todas las copas
+    const forma = new THREE.Shape(); forma.moveTo(0, -0.5); forma.quadraticCurveTo(0.42, -0.1, 0, 0.5); forma.quadraticCurveTo(-0.42, -0.1, 0, -0.5);
+    const hoja = new THREE.ShapeGeometry(forma, 5);
+    const copaM = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.65, emissive: 0x4a1428, emissiveIntensity: 0.6 });
+    this.geos.push(hoja); this.mats.push(copaM);
     this.plants = [];
     const nTrees = 7;
     for (let i = 0; i < nTrees; i++) { // árboles en flor formando la muralla
       const a = (i / nTrees) * TAU + 0.2, g = new THREE.Group(), h = 1.7 + Math.random() * 0.7;
       const trunk = new THREE.Mesh(cyl, trunkM); trunk.scale.set(1, h, 1); g.add(trunk);
-      for (let j = 0; j < 4; j++) { const b = new THREE.Mesh(sph, blossomM[(i + j) % 3]); b.scale.setScalar(0.42 + Math.random() * 0.22); b.position.set((Math.random() - 0.5) * 0.6, h + (Math.random() - 0.2) * 0.4, (Math.random() - 0.5) * 0.6); g.add(b); }
+      g.add(copa(hoja, copaM, 320, [0xff8cc8, 0xff6ab4, 0xffb0da, 0xffe0f0], 0.66, 0.5, h + 0.1, 0.16)); // copa hecha de flores sueltas, con aire entre ellas
       g.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
       g.rotation.y = -a + Math.PI / 2; g.rotation.z = -0.12; // se inclinan un poco hacia dentro, como protegiéndola
       this.group.add(g);
       this.plants.push({ g, delay: 0.1 + i * 0.06, kind: 'tree', a });
     }
     for (let i = 0; i < 10; i++) { // arbustos entre los árboles
-      const a = ((i + 0.5) / 10) * TAU, m = new THREE.Mesh(sph, leafM[i % 2]);
-      const g = new THREE.Group(); g.add(m);
-      m.scale.set(0.55, 0.45, 0.55); m.position.y = 0.3;
+      const a = ((i + 0.5) / 10) * TAU;
+      const g = new THREE.Group(); g.add(copa(hoja, copaM, 80, [0x4cb84a, 0x6ad050, 0x8ae068, 0x3a9a40], 0.55, 0.4, 0.3, 0.13));
       g.position.set(Math.cos(a) * radius * 0.92, 0, Math.sin(a) * radius * 0.92);
       this.group.add(g);
       this.plants.push({ g, delay: 0.25 + i * 0.03, kind: 'bush' });
