@@ -16,16 +16,16 @@ export const STANCES = {
   // Kairo: guardián. Martillo a una mano al costado (sus brazos cortos no llegan a dos sin forzarlos),
   // muñeca recta (neutral), puño cerrado sobre el mango (wrap) y el otro puño preparado; vale también en el aire
   kairo:  { hand: [0.42, -0.66, 0.4], dir: [0.62, 0.76, 0.18], pole: [0.75, -0.25, -0.6], lean: 0.06, twist: -0.1, breath: 1.5, neutral: true, wrap: 0.28, fist: 0.75, air: true },
-  // Kyra: hacha baja, suelta y ligera
-  kyra:   { hand: [0.55, -0.72, 0.28], dir: [0.6, 0.3, 0.74], side: [0, 1, -0.4], pole: [0.7, -0.3, -0.7], lean: 0.03, twist: -0.14, breath: 2.4 },
+  // Kyra: hacha a una mano, baja y suelta, lista para girar
+  kyra:   { hand: [0.46, -0.66, 0.42], dir: [0.55, 0.55, 0.62], pole: [0.72, -0.25, -0.65], lean: 0.03, twist: -0.14, breath: 2.4, neutral: true, wrap: 0.3, fist: 0.5, air: true },
   // Bada: cañón a dos manos, apuntando al frente
   halley: { hand: [0.14, -0.68, 0.3], dir: [-0.28, 0.28, 0.92], side: [1, 0, 0.3], pole: [0.8, -0.4, -0.5], lean: 0.02, twist: 0.2, breath: 2.0, two: 0.36 },
   // Dona: dalle cruzado ante el cuerpo, a dos manos
-  lira:   { hand: [-0.35, -0.46, 0.32], dir: [0.82, 0.55, 0.14], side: [0.3, 0.2, 1], pole: [0.8, -0.5, -0.4], lean: 0.04, twist: 0.1, breath: 2.2, two: -0.24 },
+  lira:   { hand: [-0.42, -0.68, 0.42], dir: [0.9, 0.35, 0.25], turn: 3.14, pole: [0.8, -0.45, -0.4], lean: 0.04, twist: 0.1, breath: 2.2, neutral: true, wrap: 0.28, two: -0.24, passes: 4, air: true },
   // Nilo: bumerán junto a la cadera, relajado y listo para lanzar
   nilo:   { hand: [0.45, -0.76, 0.2], dir: [0.45, 0.62, 0.64], side: [0, 0, 1], pole: [0.6, -0.2, -0.8], lean: -0.02, twist: -0.18, breath: 2.6 },
-  // Voya: cetro erguido, porte solemne
-  voya:   { hand: [0.42, -0.55, 0.36], dir: [0.06, 1, 0.1], side: [1, 0, 0], pole: [0.6, -0.7, -0.4], lean: -0.03, twist: 0.06, breath: 1.4 },
+  // Voya: cetro erguido al costado, porte solemne
+  voya:   { hand: [0.42, -0.65, 0.36], dir: [0.42, 1, 0.15], pole: [0.65, -0.55, -0.5], lean: -0.03, twist: 0.06, breath: 1.4, neutral: true, wrap: 0.3, fist: 0.55, air: true },
   // Ámbar: los discos los sujetan sus alas; solo porte del cuerpo
   ambar:  { body: true, lean: -0.02, twist: 0, breath: 1.8 },
 };
@@ -100,6 +100,8 @@ export function applyStance(inst, dt, fx) {
   const goal = inst.stanceOn ? 1 : 0;
   inst.sw = (inst.sw || 0) + (goal - (inst.sw || 0)) * (1 - Math.exp(-(goal ? 7 : 22) * dt));
   const w = inst.sw;
+  // turn: giro del arma sobre su propio mango (dentro del puño) para lucir el filo; solo en la postura
+  if (c.turn) inst.parts[0].w.group.rotation.y = c.turn * (w < 0.01 ? 0 : w);
   if (w < 0.01) return;
   inst.st = (inst.st || 0) + dt;
   const t = inst.st, mv = clamp((inst.speed || 0) / 4, 0, 1), still = w * (1 - mv);
@@ -154,6 +156,7 @@ function neutral(inst, pt, c, w) {
   turn(model, hb.fore, q().setFromAxisAngle(f, ang * w));
   const other = pt.S === 'R' ? 'L' : 'R';
   if (c.fist && model.handPose) model.handPose[`grip${other}`] = c.fist * w;
+  if (c.two) two(inst, pt, c, w); // segunda mano sobre el asta
 }
 
 function two(inst, pt, c, w) {
@@ -166,14 +169,16 @@ function two(inst, pt, c, w) {
   const shaft = v().set(0, 1, 0).applyQuaternion(pt.holder.getWorldQuaternion(q()));
   const pl = dirW(v(), c.pole, -pt.side);
   // dos pasadas: al girar la mano cambia dónde queda el centro del puño
-  for (let i = 0; i < 2; i++) {
+  const n = c.passes || 2;
+  for (let i = 0; i < n; i++) {
     hb.hand.getWorldPosition(H);
     const grip = an.metacarpo.localToWorld(an.gripLocal.clone());
     reach(model, hb, point.clone().sub(grip.sub(H)), pl, i ? 1 : w);
+    if (i === n - 1) break;
     hb.hand.getWorldQuaternion(qh);
     const wid = an.axis.w.clone().applyQuaternion(an.metacarpo.getWorldQuaternion(q())).normalize();
     const to = wid.dot(shaft) < 0 ? shaft.clone().negate() : shaft;
-    if (!i) orient(model, hb, q().setFromUnitVectors(wid, to).multiply(qh), w);
+    orient(model, hb, q().setFromUnitVectors(wid, to).multiply(qh), i ? 1 : w);
   }
   if (model.handPose) model.handPose[`grip${other}`] = w;
 }
