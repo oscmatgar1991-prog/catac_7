@@ -1,3 +1,4 @@
+import { espejismo } from './mirage.js';
 import { propModel } from './props.js';
 import { VIDA_JEFE } from './skills/bossbalance.js';
 import * as THREE from 'three';
@@ -1531,7 +1532,7 @@ export class Game {
   // Golpe al héroe. `dmg` en unidades de golpe (1 = golpe normal). En el combate de jefe resta vida al héroe en el campo.
   hitPlayer(dmg, fromPos, kind = '') {
     if (this.playerHitT > 0 || this.player.interior) return;
-    if (this.player.shieldT > 0 || this.player.evadeT > 0) { this.shieldBlock(fromPos); if (this.boss && this.boss.onBlocked) this.boss.onBlocked(this.player.pos); return; } // el escudo anula el golpe (y el jefe rebota)
+    if (this.player.shieldT > 0 || this.player.evadeT > 0) { this.player.blockT = 1; this.shieldBlock(fromPos); if (this.boss && this.boss.onBlocked) this.boss.onBlocked(this.player.pos); return; } // el escudo anula el golpe (y el jefe rebota)
     if (kind === 'caida' && this.state === 'playing' && this.prem.mitigate(dmg, { kind }) <= 0) return; // casco: lo que cae no hace daño
     if (this.team.on && this.boss) {
       if (this.team.graceT > 0 || this.bossIntroT > 0 || this.state !== 'playing') return;
@@ -1560,6 +1561,8 @@ export class Game {
   /* ---------- vida del héroe ---------- */
   // Registro de vida del héroe en el campo: en el combate de jefe, el miembro activo del equipo
   get hpRef() { return this.team.on ? this.team.current : this.life; }
+  // el golpe contra el escudo hace ondular el aire a su alrededor
+  ondaEscudo() { const p = this.player; espejismo({ pos: () => p.pos.clone().setY(p.pos.y + p.H * 0.55), r: p.H * 0.35, crece: p.H * 1.2, fuerza: 1.1, vida: 0.35, onda: true }); }
   get shielded() { return this.player.shieldT > 0 || this.player.evadeT > 0; }
 
   // Daño de los peligros del escenario (réplicas, escombros, fuego, lava...). dot = daño continuo por segundo ya multiplicado por dt.
@@ -1570,7 +1573,7 @@ export class Game {
     if (this.player.noria) return false; // dentro de la cabina no le alcanzan los peligros del suelo
     if (!dot && kind === 'caida' && !this.shielded && this.prem.mitigate(n, { kind }) <= 0) return false; // casco: lo que cae no hace daño
     if (this.dron && this.dron.active && !dot) this.dron.recall('El héroe ha recibido daño');
-    if (this.shielded) { if (!dot) this.shieldBlock(from); return false; }
+    if (this.shielded) { if (!dot) { this.player.blockT = 1; this.shieldBlock(from); this.ondaEscudo(); } return false; }
     if (!dot && this.playerHitT > 0) return false;
     if (this.prem.intercept(n, { dot, label, fire, lava })) return false; // premios: traje ignífugo, salvavidas
     if (this.team.on && this.boss) {

@@ -28,18 +28,18 @@ const BULTOS = [[V(1, 0.2, 0), 0.19], [V(-0.4, 0.6, 0.7), 0.16], [V(0, -0.2, -1)
 // radio y cuánto de cavidad hay en la dirección n (con el borde quebrado)
 function relieve(n) {
   let r = 0.97, cav = 0, borde = 0;
-  for (const b of BULTOS) r += b.h * Math.pow(Math.max(0, n.dot(b.d)), 5);
+  for (const b of BULTOS) r += b.h * 0.22 * Math.pow(Math.max(0, n.dot(b.d)), 5); // apenas se nota: la geoda es redonda
   const n1 = ruido(n.x * 2.4 + 3, n.y * 2.4, n.z * 2.4), n2 = ruido(n.x * 5.5, n.y * 5.5 + 9, n.z * 5.5);
-  r += n1 * 0.085 + Math.max(0, n2) * 0.07;
+  r += n1 * 0.022 + Math.max(0, n2) * 0.016;
   const capa = (n.y * 0.8 + n.x * 0.3 + n1 * 0.18) * 5.5; // estratos: escalones geológicos
-  r += (suave(0.35, 0.65, capa - Math.floor(capa)) - 0.5) * 0.045;
-  r += (1 - Math.abs(ruido(n.x * 4, n.y * 4, n.z * 4 + 5))) ** 6 * -0.05; // fracturas
+  r += (suave(0.35, 0.65, capa - Math.floor(capa)) - 0.5) * 0.018;
+  r += (1 - Math.abs(ruido(n.x * 4, n.y * 4, n.z * 4 + 5))) ** 6 * -0.022; // fracturas
   for (const h of HUECOS) {
     const ang = Math.acos(THREE.MathUtils.clamp(n.dot(h.d), -1, 1)) * (1 + 0.32 * ruido(n.x * 9, n.y * 9, n.z * 9));
     const dentro = 1 - suave(h.a * 0.55, h.a, ang);
     if (dentro > 0) { r -= h.p * dentro; cav = Math.max(cav, dentro); }
     const labio = Math.exp(-(((ang - h.a * 1.05) / (h.a * 0.18)) ** 2));
-    r += 0.05 * labio; borde = Math.max(borde, labio);
+    r += 0.022 * labio; borde = Math.max(borde, labio);
   }
   return { r, cav, borde };
 }
@@ -56,7 +56,7 @@ function corteza(src) {
   for (let i = 0; i < n; i++) {
     v.fromArray(pos, i * 3).sub(c).divideScalar(media);
     const rel = v.length(), dir = v.clone().divideScalar(rel || 1), R = relieve(dir);
-    dir.multiplyScalar(R.r * (1 + (rel - 1) * (1 - 0.6 * R.cav))).toArray(pos, i * 3); // conserva el grano del original
+    dir.multiplyScalar(R.r * (1 + (rel - 1) * 0.25 * (1 - 0.6 * R.cav))).toArray(pos, i * 3); // conserva el grano del original
     cav[i * 2] = R.cav; cav[i * 2 + 1] = R.borde;
     uv[i * 2] = g0.attributes.uv.getX(i); uv[i * 2 + 1] = g0.attributes.uv.getY(i);
   }

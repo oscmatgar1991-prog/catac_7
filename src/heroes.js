@@ -1486,6 +1486,7 @@ class GLBHero {
     model.traverse((o) => { if (o.isBone) { this.bones[o.name] = o; o.userData.q0 = o.quaternion.clone(); o.userData.s0 = o.scale.clone(); o.userData.p0 = o.position.clone(); } });
     this.boneFx = null; // (bones, dt, t, fx) => void · lo fija una habilidad y lo quita al terminar
     this.armFx = null;  // capa del arma (guardia, golpes, combos): se aplica después de boneFx
+    this.poseFx = null; // coreografía de poderes y escudos (poses.js): se suma a todo lo anterior
     this.tailFx = null; // capa de la cola que usa un poder (se levanta, apunta y da el latigazo al lanzarlo)
     // Mejoras propias de un personaje (Lira H3.1: ojos 3D, accesorios, brillo, animaciones nuevas y movimiento secundario)
     this.upgrade = null;
@@ -1566,10 +1567,10 @@ class GLBHero {
       else if (air && (C.jump || C.fall)) name = (s.vy < -1.5 && C.fall) || !C.jump ? 'fall' : 'jump';
       else if (this.landT > 0 && C.land) name = 'land';
       else if (s.dashing && C.dodge) name = 'dodge';
-      else if (s.role === 'escudo' && C.shield) name = 'shield';
+      else if (s.role === 'escudo' && C.shield && !this.poseFx) name = 'shield';
       else if (s.role === 'especial' && C.special) name = 'special';
       else if (s.role === 'arma' && C.attack) name = 'attack';
-      else if (s.power > 0.2 && C.power) name = 'power';
+      else if (s.power > 0.2 && C.power && !this.poseFx) name = 'power';
       else if (run > 0.15) { name = run > 0.8 ? (s.sprint && C.sprint ? 'sprint' : 'run') : 'walk'; sp = clamp(run * 1.1, 0.5, 1.6); }
       // patinaje (velocidad de la Zorra Ártica): zancadas más largas y lentas, se desliza entre impulso e impulso
       if (this.skate > 0 && (name === 'run' || name === 'walk' || name === 'sprint')) sp *= 1 - 0.8 * this.skate;
@@ -1580,12 +1581,16 @@ class GLBHero {
       // los huesos que movió una habilidad vuelven a su reposo antes de animar (así no se acumulan giros)
       for (const bn of this._touched) { bn.quaternion.copy(bn.userData.q0); bn.scale.copy(bn.userData.s0); }
       this._touched.clear();
+      if (this.bones.root) this.bones.root.position.copy(this.bones.root.userData.p0);
       this.mixer.update(dt);
+      // brazos tal como los deja la animación: la coreografía de poses.js parte de aquí (no se suma a otros gestos de brazos)
+      if (this.poseFx) for (const [n, bn] of Object.entries(this.bones)) if (/^(clavicle|upper_arm|forearm)_/.test(n)) (bn.userData.qa || (bn.userData.qa = bn.quaternion.clone())).copy(bn.quaternion);
     }
     if (this.kyraTails && this.mixer) { this.root.updateMatrixWorld(true); this.kyraTails.update(dt, s, run, this.boneTools, this.t); } // colas vivas (Kyra)
     if (this.boneFx) { this.root.updateMatrixWorld(true); this.boneFx(this.bones, dt, this.t, this.boneTools); }
     if (this.tailFx) { this.root.updateMatrixWorld(true); this.tailFx(this.bones, dt, this.t, this.boneTools); } // cola que lanza el poder (Kira)
     if (this.armFx) { this.root.updateMatrixWorld(true); this.armFx(this.bones, dt, this.t, this.boneTools); }
+    if (this.poseFx) { this.root.updateMatrixWorld(true); this.poseFx(this.bones, dt, this.t, this.boneTools); }
     if (this.anatomy) poseAnatomy(this.anatomy, { ...this.handPose, walk: this.phase, speed: run, grounded: !air && !swim });
     if (this.upgrade) this.upgrade.update(dt, { ...s, grounded: !air, swimming: swim }, run);
     // movimiento procedural adicional (inclinación y rebote) que se suma a las animaciones del GLB

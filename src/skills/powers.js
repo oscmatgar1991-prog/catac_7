@@ -1665,8 +1665,7 @@ export class RockSkill extends Skill {
     // cae con todo su peso: aplastamiento, polvo y una sacudida corta
     this.impact(0.55, 0.16);
     this.choque(p.pos.x, p.pos.y, p.pos.z, 1);
-    this.restos = [];
-    this.sueltaT = 0; this.dirPrev = null; this.giroT = 0;
+    this.dirPrev = null; this.giroT = 0;
     this.wasGround = true; this.airVy = 0;
   }
   // impacto: el muelle de aplastamiento recibe un empujón (k = fuerza 0..1)
@@ -1710,7 +1709,7 @@ export class RockSkill extends Skill {
       if (dsl > 0.18 && sp > 2) {
         this.impact(Math.min(0.3, dsl * 0.5));
         if (Math.random() < 0.6) this.g.fx.dustPuff(p.pos.x, p.pos.y + 0.06, p.pos.z, 0.5);
-        if (Math.random() < 0.25) this.g.fx.rock(p.pos.x, p.pos.y + 0.12, p.pos.z);
+        
       }
       this.slPrev = sl;
     }
@@ -1731,12 +1730,11 @@ export class RockSkill extends Skill {
         const d = Math.atan2(mx, mz);
         if (this.dirPrev !== null && this.giroT <= 0 && Math.abs(Math.atan2(Math.sin(d - this.dirPrev), Math.cos(d - this.dirPrev))) > 0.3 && p.grounded) {
           this.giroT = 0.35; this.impact(0.25, 0.06); this.sfx('roll');
-          for (let i = 0; i < 5; i++) { this.g.fx.dustPuff(p.pos.x + rnd(-R, R), p.pos.y + 0.1, p.pos.z + rnd(-R, R), 1); this.g.fx.rock(p.pos.x + rnd(-R, R) * 0.6, p.pos.y + 0.2, p.pos.z + rnd(-R, R) * 0.6); }
+          for (let i = 0; i < 5; i++) this.g.fx.dustPuff(p.pos.x + rnd(-R, R), p.pos.y + 0.1, p.pos.z + rnd(-R, R), 1);
         }
         this.dirPrev = d;
       }
-      // FRAGMENTOS que se desprenden al rodar y destellos minerales en las cavidades
-      if ((this.sueltaT -= dt) <= 0 && sp > 2) { this.sueltaT = rnd(0.12, 0.28); this.fragmento(p.pos.x + rnd(-R, R) * 0.7, p.pos.y + rnd(0.1, R), p.pos.z + rnd(-R, R) * 0.7, rnd(0.05, 0.11), -mx / (dist || 1) * 1.5, rnd(1, 2.5), -mz / (dist || 1) * 1.5); }
+      // destellos minerales en las cavidades (la geoda es maciza: no se le desprende nada)
       if (Math.random() < 0.22) {
         const h = this.geoda.huecos[Math.floor(Math.random() * this.geoda.huecos.length)];
         _ev.copy(h.d).applyQuaternion(this.rock.quaternion).multiply(this.grp.scale).applyEuler(this.grp.rotation);
@@ -1759,7 +1757,7 @@ export class RockSkill extends Skill {
       // polvo que levanta detrás (menos en línea recta, más al girar o frenar en seco)
       const lat = Math.min(1, Math.hypot(ax2, az2) / 40);
       if (Math.random() < 0.3 + 0.5 * lat) this.g.fx.dustPuff(p.pos.x - ux * R, p.pos.y + 0.08, p.pos.z - uz * R, 0.8 + 0.6 * lat);
-      if (Math.random() < 0.08 + 0.2 * lat) this.g.fx.rock(p.pos.x - ux * R * 0.8, p.pos.y + 0.15, p.pos.z - uz * R * 0.8);
+      
       this.rollSnd -= dt;
       if (this.rollSnd <= 0) { this.rollSnd = 0.45; this.sfx('roll'); this.shake(d.shake * 0.5); }
     }
@@ -1777,33 +1775,17 @@ export class RockSkill extends Skill {
   exitRoll() {
     this.p.moveMul = 1;
   }
-  // trozo de corteza que salta, cae, rebota una vez y se consume
-  fragmento(x, y, z, s, vx, vy, vz) {
-    if (!this.geoda || (this.restos || []).length > 22) return;
-    const c = new THREE.Mesh(this.geoda.astilla, this.geoda.matAstilla), p = this.p, suelo = p.floorY ? p.floorY(x, z, y + 0.5) : terrainH(x, z);
-    c.position.set(x, y, z); c.scale.setScalar(s); c.castShadow = true;
-    const v = V(vx, vy, vz), eje = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), w = rnd(5, 12);
-    this.restos = this.restos || [];
-    this.restos.push(c);
-    this.vfx.add(c, 1.1, (it, dt) => {
-      v.y -= 14 * dt; c.position.addScaledVector(v, dt); c.rotateOnAxis(eje, w * dt);
-      if (c.position.y < suelo + s * 0.5) { c.position.y = suelo + s * 0.5; v.set(v.x * 0.5, Math.abs(v.y) * 0.3, v.z * 0.5); }
-      c.scale.setScalar(s * Math.min(1, (1.1 - it.t) * 4));
-      if (it.t >= 1.05) { const i = this.restos.indexOf(c); if (i >= 0) this.restos.splice(i, 1); }
-    });
-  }
-  // golpe contra el suelo o un enemigo: polvo en corona y corteza que salta
+  // golpe contra el suelo o un enemigo: solo polvo en corona (la geoda no pierde trozos)
   choque(x, y, z, f) {
     const R = this.ballR();
     for (let i = 0; i < 6 + Math.round(8 * f); i++) { const a = rnd(0, TAU), r = R * rnd(0.6, 1.5); this.g.fx.dustPuff(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, 0.7 + f); }
-    for (let i = 0; i < 3 + Math.round(8 * f); i++) { const a = rnd(0, TAU), v = rnd(2, 4) + 2 * f; this.fragmento(x + Math.cos(a) * R * 0.7, y + 0.2, z + Math.sin(a) * R * 0.7, rnd(0.07, 0.15), Math.cos(a) * v, rnd(2, 4) + 2 * f, Math.sin(a) * v); this.g.fx.rock(x + Math.cos(a) * R * 0.5, y + 0.2, z + Math.sin(a) * R * 0.5); }
   }
   // RECUPERAR SU FORMA: la roca se abre en fragmentos y Jaglion se despliega con un pequeño rebote (seguimiento)
   enterRecover() {
     const p = this.p, R = this.ballR();
     this.sfx('crack');
     this.shake(0.14);
-    for (let i = 0; i < 12; i++) this.g.fx.rock(p.pos.x + rnd(-R, R) * 0.5, p.pos.y + R, p.pos.z + rnd(-R, R) * 0.5);
+    
     for (let i = 0; i < 5; i++) this.g.fx.dustPuff(p.pos.x + rnd(-R, R), p.pos.y + 0.1, p.pos.z + rnd(-R, R), 0.9);
     this.choque(p.pos.x, p.pos.y, p.pos.z, 0.8);
   }
