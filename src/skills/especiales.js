@@ -1,7 +1,7 @@
 // VARIANTES DE DOBLE CLIC de las habilidades especiales. No sustituyen nada: el clic simple sigue lanzando la
 // habilidad original y estas clases la EXTIENDEN. Se registran desde hero.js (especiales(SKILLS, ...)).
 import { corrientesNilo, prisionAgua } from './aguagfx.js';
-import { anticipoFuego, anticipoAgua } from './anticipo.js';
+import { anticipoAgua } from './anticipo.js';
 import * as THREE from 'three';
 import { OjoDesierto, estallar, polvo } from './ojodesierto.js';
 import { Cinta } from './dona_vfx.js';
@@ -78,44 +78,45 @@ export function salpicadura(skill, x, y, z, { h = 2.2, w = 1.8, dur = 0.9, delay
 /* ---------- NILO: BLINK + ONDA HIDRÁULICA ---------- */
 function blinkOnda(BlinkSkill) {
   return class BlinkOndaSkill extends BlinkSkill {
+    // no se teletransporta (eso es del Blink de un clic): no necesita buscar un destino libre
+    begin() { this.start(); return true; }
     build() {
       const d = this.def, pose = this.pose;
-      const stages = super.build();
-      stages.pop(); // la recuperación va después de la onda
-      // el agua empieza a concentrarse en las manos mientras su cuerpo se reconstruye (no alarga el ataque)
-      const aparecer = stages.find((s) => s.name === 'aparecer'), enter = aparecer.enter;
-      aparecer.enter = function () { enter.call(this); anticipoAgua(this, d.appearT + d.chargeT); };
-      return [...stages,
+      return [
         { name: 'cargar', dur: d.chargeT, enter: this.enterCargar, tick: (dt, k) => {
-          // concentra el agua: baja su centro con suavidad mientras los brazos la recogen en círculo
-          pose.sy = 1 - 0.05 * ease(k); pose.rx = 0.07 * ease(k);
+          // concentra el agua: baja su centro con suavidad y, al final, se alza para soltarla
+          const baja = ease(Math.min(1, k / 0.7)), sube = ease(clamp((k - 0.78) / 0.22, 0, 1));
+          pose.sy = lerp(1 - 0.07 * baja, 0.95, sube); pose.rx = lerp(-0.05 * baja, 0.07, sube);
         } },
         { name: 'onda', dur: d.waveT, enter: this.enterOnda, tick: this.tickOnda },
-        { name: 'recuperacion', dur: d.recover, tick: (dt, k) => { pose.sy = lerp(1.03, 1, k); pose.rx = 0; } },
+        { name: 'recuperacion', dur: d.recover, enter: () => this.lock(false), tick: (dt, k) => { pose.sy = lerp(1.03, 1, k); pose.rx = 0; } },
       ];
     }
     enterCargar() {
-      const d = this.def, c = this.p.pos.clone(), pose = this.pose;
-      pose.hidden = false; pose.sc = 1; audio.whoosh();
+      const d = this.def, c = this.p.pos.clone();
+      this.lock(true); audio.whoosh();
       // la corriente sale de Nilo hacia cada enemigo y llega JUSTO cuando la onda lo alcanza (momento de la captura)
       const blancos = this.combat.inCircle(c.x, c.z, d.waveR).filter((t) => !t.prop && !t.dead).map((t) => {
         const falta = clamp((Math.hypot(t.pos.x - c.x, t.pos.z - c.z) - t.radius - 0.6) / (d.waveR - 0.6), 0, 1);
         return { t, llega: d.chargeT + (1 - Math.sqrt(1 - falta)) * d.waveT };
       });
       corrientesNilo(this, c, blancos, d.chargeT + d.waveT + 0.35);
-      // brazos: recogen el agua delante del pecho y la empujan hacia donde la dirige
+      anticipoAgua(this, d.chargeT);
+      // brazos: se elevan, hacen girar el agua en círculos frente al pecho, se recogen y la empujan hacia delante
       let t = 0;
       this.setBones((B, dt, tt, fx) => {
         t += dt;
-        const junta = ease(clamp(t / d.chargeT, 0, 1)), dirige = ease(clamp((t - d.chargeT) / 0.28, 0, 1)), suelta = 1 - ease(clamp((t - d.chargeT - d.waveT) / d.recover, 0, 1));
-        const ondea = Math.sin(t * 7) * 0.12 * dirige;
+        const u = clamp(t / d.chargeT, 0, 1);
+        const junta = ease(clamp(u / 0.35, 0, 1)), dirige = ease(clamp((u - 0.78) / 0.22, 0, 1)), suelta = 1 - ease(clamp((t - d.chargeT - d.waveT) / d.recover, 0, 1));
+        const gira = junta * (1 - dirige), a = t * 11;
         for (const [S, k] of [['L', 1], ['R', -1]]) {
-          fx.rot(B[`upper_arm_${S}`], 1, 0, 0, (-0.55 * junta - 0.75 * dirige + ondea * k) * suelta);
-          fx.rot(B[`upper_arm_${S}`], 0, 0, 1, k * (0.75 * junta - 0.45 * dirige) * suelta);
-          fx.rot(B[`forearm_${S}`], 1, 0, 0, (-1.25 * junta + 0.95 * dirige) * suelta);
+          fx.rot(B[`upper_arm_${S}`], 1, 0, 0, (-0.75 * junta - 0.65 * dirige + 0.22 * Math.sin(a) * k * gira) * suelta);
+          fx.rot(B[`upper_arm_${S}`], 0, 0, 1, k * (0.6 * junta - 0.35 * dirige + 0.16 * Math.cos(a) * gira) * suelta);
+          fx.rot(B[`forearm_${S}`], 1, 0, 0, (-1.15 * junta + 0.95 * dirige) * suelta);
         }
-        fx.rot(B.chest || B.spine, 1, 0, 0, (-0.12 * junta + 0.22 * dirige) * suelta);
-        fx.rot(B.head, 1, 0, 0, -0.1 * dirige * suelta);
+        fx.rot(B.chest || B.spine, 1, 0, 0, (-0.14 * junta + 0.34 * dirige) * suelta);
+        fx.rot(B.chest || B.spine, 0, 1, 0, 0.1 * Math.sin(a * 0.5) * gira);
+        fx.rot(B.head, 1, 0, 0, (0.12 * junta - 0.2 * dirige) * suelta);
       });
     }
     enterOnda() {
@@ -531,7 +532,7 @@ function atrapaCola(Skill) {
       const d = this.def;
       return [
         { name: 'preparar', dur: d.prep, enter: this.enterPrep, tick: this.tickPrep },
-        { name: 'lanzar', dur: d.throwT, enter: () => { audio.whoosh(); this.sfx('flap'); }, tick: (dt, k) => { this.reach = ease(k); this.wrap = 0; this.dibujar(); } },
+        { name: 'lanzar', dur: d.throwT, enter: () => { audio.whoosh(); this.sfx('flap'); }, tick: (dt, k) => { this.reach = ease(k); this.wrap = 0; this.pose.dy = -0.09 * (1 - ease(k)); this.dibujar(); } },
         { name: 'atrapar', dur: d.wrapT, enter: this.enterCatch, tick: (dt, k) => { this.reach = 1; this.wrap = ease(k); this.dibujar(); } },
         { name: 'levantar', dur: d.liftT, enter: () => { this.sfx('flap'); }, tick: (dt, k) => { this.alza = ease(k); this.acercar(ease(k)); this.dibujar(); this.pose.rx = -0.3 * ease(k); } },
         // SUSPENSIÓN: el enemigo queda en el aire, visible y retenido, antes del golpe final
@@ -557,15 +558,34 @@ function atrapaCola(Skill) {
       this.tubo = { tube, kill() { if (!this.dead) { this.dead = true; tube.kill(); scene.remove(puas); puas.geometry.dispose(); puas.material.dispose(); } } };
       this.track(this.tubo);
       tube.show(false);
-      this.fuego = anticipoFuego(this); // carga de magma en la cola antes del coletazo
       const cadena = this.chain('tail_');
-      // la cola del modelo se prepara y apunta: barrido lateral creciente y punta en alto
-      this.setBones((bones, dt, time, fx) => cadena.forEach((b, i) => {
-        const w = (i + 1) / cadena.length, s = this.stageName;
-        const lado = s === 'preparar' ? Math.sin(this.stageK * Math.PI * 1.5) * 0.3 : s === 'torsion' ? 0.3 * Math.sin(this.stageK * Math.PI) : 0;
-        const alto = s === 'preparar' ? 0.16 * this.stageK : /lanzar|atrapar|levantar|suspension|torsion/.test(s) ? 0.2 : s === 'azotar' ? 0.2 - 0.34 * this.stageK : 0.05;
-        fx.rot(b, 0, 1, 0, lado * w); fx.rot(b, 1, 0, 0, alto * w);
-      }));
+      // PREPARACIÓN CON SU CUERPO: se agazapa, gira el torso mirando al enemigo por encima del hombro, echa los brazos
+      // atrás y levanta su propia cola detrás; al lanzar, se descarga todo y la cola se extiende hacia delante
+      this.setBones((B, dt, time, fx) => {
+        const s = this.stageName, k = this.stageK;
+        const carga = s === 'preparar' ? ease(Math.min(1, k / 0.75)) : s === 'lanzar' ? 1 - ease(k) : 0;
+        const golpe = s === 'lanzar' ? Math.sin(Math.PI * k) : 0;
+        fx.rot(B.chest || B.spine, 1, 0, 0, 0.3 * carga - 0.18 * golpe);
+        fx.rot(B.chest || B.spine, 0, 1, 0, 0.38 * carga - 0.3 * golpe);
+        fx.rot(B.head, 1, 0, 0, -0.2 * carga);
+        fx.rot(B.head, 0, 1, 0, -0.55 * carga);
+        for (const [S, lado] of [['L', 1], ['R', -1]]) {
+          fx.rot(B[`upper_arm_${S}`], 1, 0, 0, 0.6 * carga - 0.5 * golpe);
+          fx.rot(B[`upper_arm_${S}`], 0, 0, 1, lado * 0.55 * carga);
+          fx.rot(B[`forearm_${S}`], 1, 0, 0, -0.95 * carga);
+          fx.rot(B[`thigh_${S}`], 1, 0, 0, -0.5 * carga);
+          fx.rot(B[`thigh_${S}`], 0, 0, 1, lado * 0.18 * carga);
+          fx.rot(B[`shin_${S}`], 1, 0, 0, 0.85 * carga);
+        }
+        cadena.forEach((b, i) => {
+          const w = (i + 1) / cadena.length;
+          const lado = s === 'preparar' ? Math.sin(k * Math.PI * 2) * 0.22 : s === 'torsion' ? 0.3 * Math.sin(k * Math.PI) : 0;
+          const alto = s === 'preparar' ? 0 : s === 'lanzar' ? lerp(0, 0.2, ease(k)) : /atrapar|levantar|suspension|torsion/.test(s) ? 0.2 : s === 'azotar' ? 0.2 - 0.34 * k : 0.05;
+          // en la preparación la base sube y el resto se curva al revés: la cola queda alzada detrás de él
+          const alza = s === 'preparar' ? ease(Math.min(1, k / 0.75)) : s === 'lanzar' ? 1 - ease(k) : 0;
+          fx.rot(b, 0, 1, 0, lado * w); fx.rot(b, 1, 0, 0, alto * w + alza * (i === 0 ? 1.3 : -0.55 * w));
+        });
+      });
     }
     tickPrep(dt, k) {
       const t = this.target;
@@ -573,6 +593,7 @@ function atrapaCola(Skill) {
       this.face(t.pos.x, t.pos.z);
       this.pose.spin = Math.PI * ease(k); // se gira: la cola queda hacia el enemigo
       this.pose.sy = 1 - 0.08 * Math.sin(k * Math.PI);
+      this.pose.dy = -0.09 * ease(Math.min(1, k / 0.75)); // carga el peso antes de soltar la cola
     }
     abortar() { this.soltar(); this.i = this.stages.length - 2; this.next(); }
     // origen: la punta de la cola real del modelo
@@ -672,7 +693,7 @@ function atrapaCola(Skill) {
       if (!t.dead && !t.heavy) { const { dx, dz } = this.awayFrom(t, this.p.pos.x, this.p.pos.z); this.combat.push(t, dx, dz, 6); this.combat.root(t, 0.6); }
     }
     soltar() { if (this.presa) { this.presa.life = 0; this.presa.end(); this.presa = null; } }
-    cleanup() { this.soltar(); if (this.tubo) this.tubo.kill(); if (this.fuego) this.fuego.corta(); }
+    cleanup() { this.soltar(); if (this.tubo) this.tubo.kill(); }
   };
 }
 

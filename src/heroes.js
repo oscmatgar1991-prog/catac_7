@@ -1400,10 +1400,11 @@ export class HeroModel {
 /*  transformaciones, visibilidad y materiales. Aquí se guarda una foto del modelo recién construido y resetToRest()   */
 /*  la devuelve de golpe: así ninguna deformación temporal de la partida puede quedarse en el menú.                   */
 /* ------------------------------------------------------------------ */
-const MAT_KEYS = ['opacity', 'transparent', 'visible', 'depthWrite', 'emissiveIntensity'];
+const MAT_KEYS = ['opacity', 'transparent', 'visible', 'depthWrite', 'emissiveIntensity', 'roughness', 'metalness', 'envMapIntensity'];
 function captureRest(root) {
-  const nodes = [], mats = new Map();
+  const nodes = [], mats = new Map(), pieles = [];
   root.traverse((o) => {
+    if (o.isMesh) pieles.push([o, Array.isArray(o.material) ? o.material.slice() : o.material, o.castShadow]); // qué material lleva cada malla
     nodes.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone(), o.visible]);
     if (o.isMesh || o.isSkinnedMesh) for (const m of [].concat(o.material || [])) {
       if (!m || mats.has(m)) continue;
@@ -1413,11 +1414,13 @@ function captureRest(root) {
       mats.set(m, st);
     }
   });
-  return { nodes, mats };
+  return { nodes, mats, pieles };
 }
 function restoreRest(model) {
   const R = model._rest; if (!R) return false;
   for (const [o, p, q, sc, v] of R.nodes) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); if (o !== model.root) o.visible = v; o.updateMatrix(); } // la visibilidad de la raíz la gestiona cada pantalla (setVisible)
+  // si una habilidad cambió el material de una malla (arena dorada, éter, piedra…), vuelve el original
+  for (const [o, mat, sombra] of R.pieles) { o.material = Array.isArray(mat) ? mat.slice() : mat; o.castShadow = sombra; }
   for (const [m, st] of R.mats) {
     for (const k in st) { if (k === 'color' || k === 'emissive') m[k].copy(st[k]); else m[k] = st[k]; }
     m.needsUpdate = false;

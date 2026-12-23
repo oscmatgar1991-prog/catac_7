@@ -178,7 +178,15 @@ function showHero(i, burst = true) {
 }
 
 /* ---------- modos ---------- */
+// limpieza central al dejar una partida: el menú nunca hereda efectos del mundo (vale para cualquier héroe y poder)
+function salirDelMundo() {
+  if (game && player) game.limpiarPartida();
+  resetAllHeroes(); // materiales, escala, huesos y visibilidad originales de los ocho
+  ui.clearEdges();
+}
+
 function enterTitle() {
+  salirDelMundo();
   mode = 'title';
   hideAllTankHuds();
   audio.setTrack('menu');
@@ -246,6 +254,7 @@ if (INTRO_PREVISTA) intro.showGate();
 iniciarPerfiles({ introPrevista: INTRO_PREVISTA }); // la pantalla de jugador sale al terminar la intro
 window.__ws = worldSel; // acceso para pruebas
 function enterMissions() {
+  salirDelMundo();
   mode = 'worlds';
   hideAllTankHuds();
   audio.setTrack('menu');
@@ -297,7 +306,7 @@ async function startNextLevel() {
 }
 function enterSelect() {
   mode = 'select';
-  resetAllHeroes();
+  salirDelMundo();
   input.enabled = false;
   ui.hud(false);
   if (player && player.model) player.model.setVisible(false);
@@ -317,6 +326,7 @@ let teamIds = [];
 let teamBusy = false;
 function enterTeam() {
   mode = 'team';
+  resetAllHeroes(); // la formación también muestra a los héroes limpios
   input.enabled = false;
   input.releaseLock();
   ui.hud(false);

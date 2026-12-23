@@ -252,6 +252,19 @@ export class Game {
   }
 
   /* ---------- víctimas ---------- */
+  // AL SALIR DE UN MUNDO: se detiene todo lo que la partida dejó encendido sobre los héroes o en la escena. Las
+  // habilidades devuelven ellas mismas sus materiales, piezas y luces; resetAllHeroes() remata después.
+  limpiarPartida() {
+    this.skills.reset();      // poderes, auras, estelas, materiales temporales y posturas
+    this.combat.reset();      // efectos que sobreviven al ataque, proyectiles y piel de piedra
+    this.combat.clearProps();
+    this.vfx.clear();
+    this.cores.clear();
+    this.team.clear();
+    this.player.petrifyT = 0;
+    for (const inst of this.weapons.inst.values()) this.weapons.stow(inst); // el arma, guardada (no en la mano ni transformada)
+  }
+
   clearVictims() {
     if (this.arena) this.arena.exit();
     if (this.blobDrops) this.blobDrops.clear();
