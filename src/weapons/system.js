@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyStance } from './grip.js';
 import { WEAPONS } from './models.js';
 import { ui } from '../ui.js';
 import { flashBurst, glintSprite } from '../skills/impactfx.js';
@@ -372,6 +373,14 @@ export class WeaponSystem {
       }
     }
     void s;
+    // POSTURA CON ARMA (grip.js): solo en guardia; al atacar, defender o usar una habilidad se retira
+    const pl = this.g.player;
+    const ally = this.cur !== inst && inst.k > 0.99; // compañero del equipo que lleva el arma en la mano
+    const busy = active && (this.armT > 0 || this.defT > 0 || this.swingT > 0 || pl.casting > 0 || pl.scripted || pl.swimming || !pl.grounded);
+    inst.stanceOn = (show && this.out && !busy && !inst.model.boneFx) || ally;
+    inst.speed = active ? Math.hypot(pl.vx, pl.vz) : 0;
+    inst.phase = inst.model.phase;
+    applyStance(inst, dt, fx);
   }
   // combos: devuelve el movimiento que toca (0, 1, 2) y lo deja apuntado
   nextStep(id) {

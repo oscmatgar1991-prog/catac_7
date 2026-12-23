@@ -1,0 +1,158 @@
+/* ======================================================================
+   AGARRE Y POSTURA CON ARMA — sistema común, con ficha propia por héroe
+   El arma ya cuelga de la palma (metacarpo), así que no puede resbalar.
+   Aquí se coloca el brazo por cinemática inversa (dónde va la mano y hacia
+   dónde apunta el arma) y, en las armas pesadas, la segunda mano se apoya
+   en el asta. Solo actúa en reposo / movimiento: al atacar, defender o
+   usar una habilidad se retira y mandan las animaciones de siempre.
+   Medidas en espacio del personaje: [hacia fuera, arriba, delante];
+   la mano, en longitudes de brazo desde el hombro.
+   ====================================================================== */
+import * as THREE from 'three';
+
+export const STANCES = {
+  // Jaglion: líder espadachín, hoja por delante y algo cruzada, peso adelantado
+  jago:   { hand: [0.22, -0.72, 0.48], dir: [-0.42, 0.38, 0.82], side: [1, 0.2, 0.3], pole: [0.7, -0.5, -0.6], lean: 0.05, twist: 0.12, breath: 2.1 },
+  // Kairo: martillo pesado a dos manos, bajo y firme, cabeza del martillo arriba y a un lado
+  kairo:  { hand: [-0.35, -0.33, 0.32], dir: [0.9, 0.35, 0.25], side: [0, 0, 1], pole: [0.8, -0.4, -0.4], lean: 0.08, twist: -0.08, breath: 1.5, two: -0.24 },
+  // Kyra: hacha baja, suelta y ligera
+  kyra:   { hand: [0.55, -0.72, 0.28], dir: [0.6, 0.3, 0.74], side: [0, 1, -0.4], pole: [0.7, -0.3, -0.7], lean: 0.03, twist: -0.14, breath: 2.4 },
+  // Bada: cañón a dos manos, apuntando al frente
+  halley: { hand: [0.14, -0.68, 0.3], dir: [-0.28, 0.28, 0.92], side: [1, 0, 0.3], pole: [0.8, -0.4, -0.5], lean: 0.02, twist: 0.2, breath: 2.0, two: 0.36 },
+  // Dona: dalle cruzado ante el cuerpo, a dos manos
+  lira:   { hand: [-0.35, -0.46, 0.32], dir: [0.82, 0.55, 0.14], side: [0.3, 0.2, 1], pole: [0.8, -0.5, -0.4], lean: 0.04, twist: 0.1, breath: 2.2, two: -0.24 },
+  // Nilo: bumerán junto a la cadera, relajado y listo para lanzar
+  nilo:   { hand: [0.45, -0.76, 0.2], dir: [0.45, 0.62, 0.64], side: [0, 0, 1], pole: [0.6, -0.2, -0.8], lean: -0.02, twist: -0.18, breath: 2.6 },
+  // Voya: cetro erguido, porte solemne
+  voya:   { hand: [0.42, -0.55, 0.36], dir: [0.06, 1, 0.1], side: [1, 0, 0], pole: [0.6, -0.7, -0.4], lean: -0.03, twist: 0.06, breath: 1.4 },
+  // Ámbar: los discos los sujetan sus alas; solo porte del cuerpo
+  ambar:  { body: true, lean: -0.02, twist: 0, breath: 1.8 },
+};
+
+const v = () => new THREE.Vector3(), q = () => new THREE.Quaternion();
+const S = v(), E = v(), H = v(), T = v(), d = v(), perp = v(), pole = v(), t1 = v(), t2 = v(), axis = v();
+const qa = q(), qp = q(), qh = q(), qw = q(), qd = q(), qt = q(), body = q(), ID = q();
+const m4 = new THREE.Matrix4();
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// gira un hueso en el espacio del mundo (y lo apunta para que vuelva a su reposo en el siguiente fotograma)
+function turn(model, b, qWorld) {
+  b.parent.getWorldQuaternion(qp);
+  b.quaternion.premultiply(qp).premultiply(qWorld).premultiply(qp.invert());
+  b.updateWorldMatrix(false, true);
+  model._touched.add(b);
+}
+function aim(model, b, child, target) {
+  b.getWorldPosition(t1); child.getWorldPosition(t2);
+  t2.sub(t1).normalize();
+  const to = v().subVectors(target, t1).normalize();
+  turn(model, b, qa.setFromUnitVectors(t2, to));
+}
+function limit(quat, max) {
+  if (quat.w < 0) quat.set(-quat.x, -quat.y, -quat.z, -quat.w);
+  const ang = 2 * Math.acos(Math.min(1, quat.w));
+  return ang > max ? quat.slerp(ID, 1 - max / ang) : quat;
+}
+
+// hombro y codo: lleva la mano a `target` con el codo hacia `poleW`
+function reach(model, hb, target, poleW, w) {
+  hb.upper.getWorldPosition(S); hb.fore.getWorldPosition(E); hb.hand.getWorldPosition(H);
+  const a = S.distanceTo(E), c = E.distanceTo(H);
+  T.copy(H).lerp(target, w);
+  d.subVectors(T, S);
+  const len = clamp(d.length(), Math.abs(a - c) + 0.01, (a + c) * 0.98);
+  d.normalize();
+  // codo: se mezcla el que ya tenía con el de la postura
+  pole.subVectors(E, S).normalize().lerp(poleW, w);
+  perp.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+  const cos = clamp((a * a + len * len - c * c) / (2 * a * len), -1, 1);
+  const elbow = v().copy(S).addScaledVector(d, a * cos).addScaledVector(perp, a * Math.sqrt(1 - cos * cos));
+  const wrist = v().copy(S).addScaledVector(d, len);
+  aim(model, hb.upper, hb.fore, elbow);
+  aim(model, hb.fore, hb.hand, wrist);
+}
+
+// muñeca: gira la mano hacia `wanted` repartiendo el giro con el antebrazo (sin doblar la muñeca de más)
+function orient(model, hb, wanted, w) {
+  hb.hand.getWorldQuaternion(qh);
+  qd.copy(wanted).multiply(qw.copy(qh).invert()); // giro que falta (mundo)
+  if (qd.w < 0) qd.set(-qd.x, -qd.y, -qd.z, -qd.w);
+  hb.hand.getWorldPosition(H); hb.fore.getWorldPosition(E);
+  axis.subVectors(H, E).normalize();
+  const p = qd.x * axis.x + qd.y * axis.y + qd.z * axis.z;
+  qt.set(axis.x * p, axis.y * p, axis.z * p, qd.w).normalize();
+  limit(qt, 1.7); qt.slerp(ID, 1 - w);
+  turn(model, hb.fore, qt); // giro del antebrazo sobre su eje
+  hb.hand.getWorldQuaternion(qh);
+  qd.copy(wanted).multiply(qw.copy(qh).invert());
+  limit(qd, 1.15).slerp(ID, 1 - w);
+  turn(model, hb.hand, qd);
+}
+
+const dirW = (out, a, sx) => out.set(a[0] * sx, a[1], a[2]).normalize().applyQuaternion(body);
+
+export function applyStance(inst, dt, fx) {
+  const c = STANCES[inst.heroId], model = inst.model, B = model.bones;
+  if (!c || !B) return;
+  // peso de la postura: entra suave y se retira deprisa (ataque, defensa, habilidad)
+  const goal = inst.stanceOn ? 1 : 0;
+  inst.sw = (inst.sw || 0) + (goal - (inst.sw || 0)) * (1 - Math.exp(-(goal ? 7 : 22) * dt));
+  const w = inst.sw;
+  if (w < 0.01) return;
+  inst.st = (inst.st || 0) + dt;
+  const t = inst.st, mv = clamp((inst.speed || 0) / 4, 0, 1), still = w * (1 - mv);
+  const br = Math.sin(t * c.breath), sway = Math.sin(t * c.breath * 0.47);
+
+  // porte del cuerpo: cada uno el suyo; al moverse manda la animación de andar
+  if (B.spine) { fx.rot(B.spine, 1, 0, 0, (c.lean + br * 0.012) * still); fx.rot(B.spine, 0, 0, 1, sway * 0.018 * still); }
+  if (B.chest) { fx.rot(B.chest, 0, 1, 0, c.twist * still); fx.rot(B.chest, 1, 0, 0, br * 0.022 * still); }
+  if (B.head) { fx.rot(B.head, 0, 1, 0, -c.twist * still + sway * 0.06 * still); fx.rot(B.head, 1, 0, 0, -c.lean * still); }
+  model.root.updateMatrixWorld(true);
+  if (c.body) return;
+
+  (model.body || model.root).getWorldQuaternion(body);
+  const pt = inst.parts[0], hb = pt.bones;
+  if (!pt.home || !pt.holder.visible || !hb.upper || !hb.fore) return;
+  const sx = pt.side;
+  hb.upper.getWorldPosition(S); hb.fore.getWorldPosition(E); hb.hand.getWorldPosition(H);
+  const L = S.distanceTo(E) + E.distanceTo(H);
+  const step = Math.sin((inst.phase || 0)) * mv;
+  const off = v().set(c.hand[0] * sx, c.hand[1] + br * 0.015 + Math.abs(step) * 0.03, c.hand[2] + step * 0.07)
+    .multiplyScalar(L).applyQuaternion(body);
+  const target = v().copy(S).add(off);
+  reach(model, hb, target, dirW(v(), c.pole, sx), w);
+
+  // orientación: eje del mango (Y del arma) y cara de la hoja (X)
+  const Y = dirW(v(), c.dir, sx), X = dirW(v(), c.side, sx);
+  X.addScaledVector(Y, -X.dot(Y)).normalize();
+  const Z = v().crossVectors(X, Y);
+  qw.setFromRotationMatrix(m4.makeBasis(X, Y, Z));
+  hb.hand.getWorldQuaternion(qh);
+  const rel = qh.invert().multiply(pt.holder.getWorldQuaternion(q())); // mano → empuñadura (fijo)
+  orient(model, hb, qw.clone().multiply(rel.invert()), w);
+
+  // segunda mano sobre el asta
+  if (c.two) two(inst, pt, c, w);
+}
+
+function two(inst, pt, c, w) {
+  const model = inst.model, B = model.bones, other = pt.S === 'R' ? 'L' : 'R';
+  const hb = { upper: B[`upper_arm_${other}`], fore: B[`forearm_${other}`], hand: B[`hand_${other}`] };
+  const an = model.anatomy && model.anatomy.hands[other];
+  if (!hb.upper || !hb.fore || !hb.hand || !an) return;
+  pt.holder.updateWorldMatrix(true, false);
+  const point = pt.holder.localToWorld(v().set(0, c.two, 0));
+  const shaft = v().set(0, 1, 0).applyQuaternion(pt.holder.getWorldQuaternion(q()));
+  const pl = dirW(v(), c.pole, -pt.side);
+  // dos pasadas: al girar la mano cambia dónde queda el centro del puño
+  for (let i = 0; i < 2; i++) {
+    hb.hand.getWorldPosition(H);
+    const grip = an.metacarpo.localToWorld(an.gripLocal.clone());
+    reach(model, hb, point.clone().sub(grip.sub(H)), pl, i ? 1 : w);
+    hb.hand.getWorldQuaternion(qh);
+    const wid = an.axis.w.clone().applyQuaternion(an.metacarpo.getWorldQuaternion(q())).normalize();
+    const to = wid.dot(shaft) < 0 ? shaft.clone().negate() : shaft;
+    if (!i) orient(model, hb, q().setFromUnitVectors(wid, to).multiply(qh), w);
+  }
+  if (model.handPose) model.handPose[`grip${other}`] = w;
+}
