@@ -1,4 +1,5 @@
 import { Poses } from '../poses.js';
+import { TormentaAzul } from './haboob_azul.js';
 import { Escudos } from './escudos_vfx.js';
 import { TrenzasSkill, Trenza } from './trenzas.js';
 import { dialogo } from '../voces/director.js';
@@ -372,6 +373,7 @@ class HaboobSkill extends Skill {
         this.flap(this.t, 0.6 * k);
         this.gather(dt, k);
         this.storm.update(dt, { grow: 0.45 * k, fade: 1, yaw: this.yaw });
+        this.azul(dt, 0.45 + 0.15 * k, 1);
         this.storm.updateLink(dt, this.earPos(), V(this.pos.x, this.pos.y + 2.4, this.pos.z), k);
       } },
       { name: 'tormenta', dur: d.exec, enter: this.enterStorm, tick: this.tickStorm, exit: this.exitStorm },
@@ -381,7 +383,8 @@ class HaboobSkill extends Skill {
         this.advance(dt * (1 - k));
         this.storm.update(dt, { grow: 1, fade: this.fadeAt * (1 - k), yaw: this.yaw });
         this.storm.updateLink(dt, this.earPos(), V(this.pos.x, this.pos.y + 2.4, this.pos.z), 0);
-      } },
+        this.azul(dt, 1, this.fadeAt * (1 - 0.5 * k));
+      }, exit: () => { if (this.tAzul) this.tAzul.soltar(this.vfx); } },
     ];
   }
   earPos() { const h = boneWorld(this, 'head_end') || this.center(0.95); return h; }
@@ -420,6 +423,7 @@ class HaboobSkill extends Skill {
     pose.sy = 1 - 0.14 * k; pose.rx = 0.3 * k; pose.rz = 0.04 * Math.sin(this.t * 34) * k;
     this.flap(this.t, 0.4 + 0.5 * k);
     this.shake(0.02 + 0.06 * k);
+    this.azul(dt, 0.45 * k, 1, this.p.pos);
   }
   exitCharge() {
     const b = this.ball; if (!b) return;
@@ -427,6 +431,22 @@ class HaboobSkill extends Skill {
     this.vfx.ring(this.p.pos.x, null, this.p.pos.z, { r0: 0.4, r1: 5, dur: 0.45, color: 0x8ad8ff, opacity: 0.9 });
     this.vfx.orb(b.position.clone(), { r: 0.5, color: 0xaae6ff, opacity: 0.95, life: 0.3, grow: 5 });
     audio.sfx && audio.sfx('boom');
+  }
+  /* VFX AZUL DEL CLON (haboob_azul.js): solo en el Haboob combinado de Fata Morgana. Lo lleva la tormenta del clon
+     hasta que se funde; desde ahí, la de Bada. El Haboob normal no lo usa. */
+  azul(dt, crece, fade, en) {
+    if (!(this.blueStorm || (this.leader && this.fused))) return;
+    const pos = en || this.pos;
+    if (!pos) return;
+    if (!this.tAzul) {
+      this.tAzul = new TormentaAzul(this.g, (x, y, z, o) => this.vfx.ring(x, y, z, o));
+      this.track({ kill: () => { if (this.tAzul && !this.tAzul.fin) this.tAzul.dispose(); } });
+    }
+    if (this.tAzul.fin) return;
+    if (this.storm && !this.storm.detail.conAzul) { this.storm.detail.conAzul = true; if (this.blueStorm) this.storm.detail.azular(); }
+    const fundida = this.leader && this.fused, big = this.big || 1;
+    this.tAzul.update(dt, pos, { radio: this.def.width * 0.42 * (fundida ? big : 1), alto: 5.2 * (fundida ? 1.25 * big : 1), k: fundida ? Math.min(crece, this.storm.fusion) : crece, f: fade });
+    if (this.merging !== undefined && this.merging >= 0.6) this.tAzul.soltar(this.vfx); // la del clon entra en la de Bada
   }
   // la tormenta SUCCIONA: aros que se cierran hacia el centro y arena arrancada del suelo alrededor
   suction(dt, r) {
@@ -563,6 +583,7 @@ class HaboobSkill extends Skill {
     const grow = 0.45 + 0.55 * Math.min(1, this.t / 0.45);
     this.fadeAt = k > 0.7 ? 1 - ((k - 0.7) / 0.3) * 0.55 : 1;
     this.storm.update(dt, { grow, fade: this.merging !== undefined ? this.fadeAt * (1 - this.merging) : this.fadeAt, yaw: this.yaw });
+    this.azul(dt, grow, this.fadeAt);
     if (this.bigTarget) { this.big += (this.bigTarget - this.big) * Math.min(1, dt * 3); this.storm.group.scale.setScalar(this.big); }
     if (this.merging !== undefined) { this.storm.group.scale.setScalar(Math.max(0.05, 1 - this.merging * 0.8)); return; } // ya forma parte de la tormenta de Bada
     if (this.fused && this.leader && !this.impacted && this.goal && Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) < 2) this.finalImpact();
@@ -576,7 +597,7 @@ class HaboobSkill extends Skill {
       const { dx, dz } = this.awayFrom(t, this.pos.x, this.pos.z);
       this.shove(t, this.dir.x * 2 + dx * 0.2, this.dir.z * 2 + dz * 0.2, d.push, dt);
       this.combat.blind(t, d.blindT);
-      if (this.dmgMul !== 0) { this.dot(t, d.damage * (this.dmgMul ?? 1), dt); this.atrapar(t); }
+      if (this.dmgMul !== 0) { this.dot(t, d.damage * (this.dmgMul ?? 1), dt); this.atrapar(t); if (this.tAzul) this.tAzul.golpe(t); }
     }
     this.sofocar(dt);
     this.combat.deflect(this.pos.x, this.pos.z, d.deflectRadius); // desvía proyectiles ligeros

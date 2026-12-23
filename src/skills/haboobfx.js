@@ -109,6 +109,15 @@ export class StormDetail {
     this.geos.push(rg); this.mats.push(rm); this.group.add(this.rocks);
     this._o = new THREE.Object3D();
   }
+  // tormenta del CLON: su polvo, sus vetas, sus granos, su remolino de suelo y su grava, en azul
+  azular() {
+    const P = this.puffs.mat.uniforms; P.c0.value.setHex(0x12358f); P.c1.value.setHex(0x3a86f0); P.c2.value.setHex(0xa8d8ff);
+    for (const m of this.sand) { m.material.uniforms.uD.value.setHex(0x0e2c80); m.material.uniforms.uL.value.setHex(0x8accff); }
+    this.suck.mat.color.setHex(0x2a5cc8);
+    this.rocks.material.color.setHex(0x33548c);
+    this.floorMat.fragmentShader = this.floorMat.fragmentShader.replace('vec3(0.42, 0.25, 0.08), vec3(0.95, 0.72, 0.36)', 'vec3(0.04, 0.12, 0.45), vec3(0.3, 0.62, 0.98)');
+    this.floorMat.needsUpdate = true;
+  }
   // g: formación 0→1 · f: disipación 1→0 · fusion: 0 normal, 1 azul y dorado
   update(dt, g, f, fusion) {
     this.t += dt;
@@ -124,10 +133,10 @@ export class StormDetail {
       m.position.y = spread * 1.4;
     });
     stream(this.sand, 0.42, 4.2); // vetas de viento dentro de la arena, no cintas sólidas
-    stream(this.energy, fusion, -5.6);
+    stream(this.energy, fusion * (this.conAzul ? 0.55 : 1), -5.6); // con el VFX azul del clon, las bandas lisas pasan a segundo plano
     this.floorMat.uniforms.uT.value = t; this.floorMat.uniforms.uOp.value = g * f; this.floorMat.uniforms.uF.value = fusion;
     this.coreMat.opacity = 0.38 * fusion * g * f * (0.85 + 0.15 * Math.sin(t * 19));
-    this.core.visible = this.coreMat.opacity > 0.01; this.core.rotation.y += dt * 7; this.core.scale.set(1 + spread, g, 1 + spread);
+    this.core.visible = !this.conAzul && this.coreMat.opacity > 0.01; // en el ataque combinado, sin columna recta this.core.rotation.y += dt * 7; this.core.scale.set(1 + spread, g, 1 + spread);
     const pts = (C, step) => { const P = C.p.geometry.attributes.position; C.s.forEach((s, i) => step(s, i, P)); P.needsUpdate = true; };
     pts(this.suck, (s, i, P) => { // nacen lejos, caen en espiral hacia el centro y suben
       s.u += dt * 0.55 * s.v; if (s.u > 1) { s.u -= 1; s.a = rnd(0, TAU); }

@@ -4,6 +4,7 @@ import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
 import { HERO_SKILLS, BUTTON_TIMES } from './config.js';
 import { CLONE_COST } from '../energy.js';
+import { ArenaViva } from './arena_vfx.js';
 
 /* ======================================================================
    FATA MORGANA — CLONES ESPECIALIZADOS DE BADA
@@ -456,6 +457,8 @@ function quicksand(sk, m, spot) {
   sk.vfx.sand(m.x, m.y + 0.3, m.z, 5);
   const fxDisc = sk.v2 ? sk.v2.quicksand(at.x, at.z, { r: R, hf: gy }) : null;
   const caught = new Map(); // objetivo → { ringT, puffT }
+  const viva = new ArenaViva(g, { origen: new THREE.Vector3(m.x, m.y, m.z), centro: new THREE.Vector3(at.x, y0, at.z), R, suelo: gy }); // solo dibujo
+  viva.ring = (x, y, z, o) => sk.vfx.ring(x, y, z, o);
   let t = 0, waveT = 0, released = false;
   const freeing = []; // pies de arena que se están deshaciendo al soltar
   const isFoe = (e) => !e.dead && !e.prop && !e.member && !e.ally;
@@ -487,10 +490,11 @@ function quicksand(sk, m, spot) {
           if (!isFoe(e) || caught.has(e)) continue;
           caught.set(e, { ringT: 0, puffT: Math.random() * 0.4, feet: sandFeet(e, g.scene), lvl: 0 });
           sk.vfx.sand(e.pos.x, e.pos.y + 0.2, e.pos.z, 4);
+          viva.atrapar(e);
           if (!released && caught.size === 1) { audio.sfx && audio.sfx('slurp'); }
         }
         for (const [e, s] of caught) {
-          if (e.dead) { if (s.feet) s.feet.dispose(); caught.delete(e); continue; }
+          if (e.dead) { if (s.feet) s.feet.dispose(); caught.delete(e); viva.soltar(e); continue; }
           holdOn(e);
           s.lvl = Math.min(1, s.lvl + dt / 1.3);           // se hunde poco a poco (1,3 s) hasta el cuello y ahí se queda
           if (s.feet) s.feet.update(dt, s.lvl);
@@ -504,13 +508,15 @@ function quicksand(sk, m, spot) {
         // 5 s cumplidos: se sueltan todos a la vez (el estado `root` se agota solo en 0,2 s como mucho) y la arena se dispersa
         released = true;
         for (const e of caught.keys()) if (!e.dead) sk.vfx.sand(e.pos.x, e.pos.y + 0.3, e.pos.z, 3);
+        for (const e of caught.keys()) viva.soltar(e);
         // los pies de arena se deshacen en 0,5 s (se ve cómo se liberan) y vuelven a su material
         for (const [e, s] of caught) if (s.feet) freeing.push({ e, s });
         caught.clear();
         sk.vfx.dust && sk.vfx.dust(at.x, y0 + 0.2, at.z, 10, 1.4);
       }
+      viva.update(dt, (e) => caught.get(e));
     },
-    end() { for (const s of caught.values()) if (s.feet) s.feet.dispose(); for (const f of freeing) f.s.feet.dispose(); caught.clear(); freeing.length = 0; if (fxDisc) fxDisc.kill(); },
+    end() { for (const s of caught.values()) if (s.feet) s.feet.dispose(); for (const f of freeing) f.s.feet.dispose(); caught.clear(); freeing.length = 0; viva.dispose(); if (fxDisc) fxDisc.kill(); },
   });
   audio.sfx && audio.sfx('vortex');
   ui.banner('good', '🟡 ¡Arena movediza!', `Los enemigos atrapados no se mueven durante ${H} s`);
