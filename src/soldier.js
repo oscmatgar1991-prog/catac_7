@@ -142,9 +142,10 @@ export class Soldier {
       const reach = 1.05 + (tg.R || 0.4);
       let gx = tg.pos.x + Math.sin(this.slot) * reach, gz = tg.pos.z + Math.cos(this.slot) * reach;
       if (this.st.blind > 0) { gx = this.pos.x + Math.sin(this.t * 2.3) * 3; gz = this.pos.z + Math.cos(this.t * 1.9) * 3; } // cegado: deambula
+      const meta = this.acotar(gx, gz); gx = meta.x; gz = meta.z;
       const dx = gx - this.pos.x, dz = gz - this.pos.z, l = Math.hypot(dx, dz);
       const sp = Math.min(l * 3, this.cat.speed * 1.25) * slow;
-      if (l > 0.05) { this.pos.x += (dx / l) * sp * dt; this.pos.z += (dz / l) * sp * dt; }
+      if (l > 0.05) this.andar(dx / l, dz / l, sp * dt, l, dt);
       const dt0 = Math.hypot(tg.pos.x - this.pos.x, tg.pos.z - this.pos.z);
       if (dt0 < reach + 0.35 && this.atkCd <= 0 && this.st.blind <= 0) { this.setState('windup'); this.atkTarget = tg; }
       this.slot += dt * 0.25; // rodea poco a poco
@@ -206,6 +207,44 @@ export class Soldier {
     this.ring.material.opacity = 0.45 + 0.3 * Math.sin(this.t * 5);
   }
   setState(s) { this.state = s; this.stateT = 0; }
+  // meta a la que camina (los guardianes la recortan para no salir de su zona)
+  acotar(x, z) { return { x, z }; }
+  // un tramo corto a pie desde (x0, z0) a la altura `piso`: devuelve la altura al llegar, o null si no se puede
+  // pasar (paredes de roca y laderas casi verticales)
+  tramo(x0, z0, x, z, piso) {
+    const cw = this.combat.game.world, h = terrainH(x, z);
+    if (cw && cw.climbLimit && h > terrainH(x0, z0) + 0.1 + 0.9 * Math.hypot(x - x0, z - z0)) return null;
+    if (cw && cw.muro && cw.muro(x, z, terrainH(x0, z0), x - x0, z - z0)) return null;
+    return h;
+  }
+  pisoActual() { return this.pos.y; }
+  // PASO CON RODEO: si algo corta el camino recto, prueba a los lados y mantiene el mismo lado un momento
+  // para bordear el obstáculo en vez de quedarse caminando contra él
+  andar(ux, uz, paso, dist, dt) {
+    this.desvioT = Math.max(0, (this.desvioT || 0) - dt);
+    const mira = Math.min(0.9, Math.max(paso, dist)), a = Math.atan2(ux, uz);
+    // recorre el camino a trozos, siguiendo el suelo (una cuesta se sube poco a poco; un salto, no)
+    const libre = (ang) => {
+      const sx = Math.sin(ang), sz = Math.cos(ang);
+      let x = this.pos.x, z = this.pos.z, piso = this.pisoActual(), d = 0;
+      while (d < mira - 1e-3) {
+        const sig = Math.min(mira, d + (d ? 0.3 : Math.max(paso, 0.05))), nx = this.pos.x + sx * sig, nz = this.pos.z + sz * sig;
+        piso = this.tramo(x, z, nx, nz, piso);
+        if (piso === null) return false;
+        x = nx; z = nz; d = sig;
+      }
+      return true;
+    };
+    let ang = libre(a) ? a : null;
+    if (ang === null) {
+      if (!this.desvioT) this.lado = this.lado || (Math.random() < 0.5 ? 1 : -1);
+      busca: for (const lado of [this.lado || 1, -(this.lado || 1)]) {
+        for (const g of [0.6, 1.1, 1.6, 2.2]) if (libre(a + lado * g)) { ang = a + lado * g; this.lado = lado; this.desvioT = 1.2; break busca; }
+      }
+    }
+    if (ang === null) return;
+    this.pos.x += Math.sin(ang) * paso; this.pos.z += Math.cos(ang) * paso;
+  }
   // EMPUJÓN LIMITADO POR LA ZONA (solo en la arena del jefe): todo lo que empuja a un soldado pasa por `vel`
   knockInZone(dt) {
     let sp = Math.hypot(this.vel.x, this.vel.z);

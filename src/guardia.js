@@ -38,17 +38,61 @@ export class Guardian extends Orc {
     this.guard = true;
     this.pos.y = spot.y; this.group.position.copy(this.pos);
     this.last = this.pos.clone();
+    const w = combat.game.world;
+    this.seco = !w.hasWater || spot.y > w.waterY; // los puestos en seco salen a la orilla si el agua los cubre
+    this.orilla = null;
+  }
+  // no sale de su zona: al llegar al límite se planta (no se queda dando pasos)
+  acotar(x, z) {
+    if (this.orilla) return { x, z };
+    const dx = x - this.home.x, dz = z - this.home.z, d = Math.hypot(dx, dz), max = LEASH - 0.3;
+    return d > max ? { x: this.home.x + (dx / d) * max, z: this.home.z + (dz / d) * max } : { x, z };
+  }
+  // además de las paredes: desniveles y objetos que no puede subir, y muros del castillo
+  tramo(x0, z0, x, z, piso) {
+    const base = super.tramo(x0, z0, x, z, piso);
+    if (base === null || this.orilla) return base;
+    const g = this.combat.game, y = g.player.floorY(x, z, piso + 1.2);
+    if (Math.abs(y - piso) > 1.3 || Math.abs(y - this.home.y) > DY + 1) return null;
+    return g.world.sc.castillo && this.pared(x, z, y) ? null : y;
+  }
+  pisoActual() { return this.last.y; }
+  pared(x, z, y) {
+    return this.combat.game.world.solidsNear(x - 0.3, x + 0.3, z - 0.3, z + 0.3, []).some((s) => s.tag !== 'tree' && s.y0 < y + 1.5 && s.y1 > y + 0.8 && x > s.x0 - 0.3 && x < s.x1 + 0.3 && z > s.z0 - 0.3 && z < s.z1 + 0.3);
+  }
+  // punto seco más cercano
+  buscarOrilla() {
+    const g = this.combat.game, nivel = g.world.waterY;
+    for (let r = 2; r <= 60; r += 2) for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, x = this.pos.x + Math.sin(a) * r, z = this.pos.z + Math.cos(a) * r;
+      const y = g.player.floorY(x, z, this.pos.y + 3);
+      if (y > nivel + 0.3) return new THREE.Vector3(x, y, z);
+    }
+    return null;
+  }
+  target() {
+    return this.orilla ? { pos: this.orilla, R: 0, patrol: true } : super.target();
   }
   update(dt) {
     if (this.dead) return;
-    const p = this.combat.game.player, floorY = this.last.y;
+    const p = this.combat.game.player, w = this.combat.game.world, floorY = this.last.y;
+    if (this.seco && w.hasWater) {
+      if (!this.orilla && floorY < w.waterY - 0.45) this.orilla = this.buscarOrilla();
+      if (this.orilla) {
+        this.atkCd = Math.max(this.atkCd, 0.4);
+        if (this.orilla.y < w.waterY + 0.1) this.orilla = this.buscarOrilla(); // el agua siguió subiendo
+        else if (Math.hypot(this.pos.x - this.orilla.x, this.pos.z - this.orilla.z) < 1.6) { this.home = this.orilla.clone(); this.orilla = null; } // nuevo puesto, en seco
+      }
+    }
     super.update(dt);
     if (this.dead) return;
     // pisa el suelo real (cima, plataforma, fondo de la laguna...) y no se aleja ni cae de la zona del huevo
     let y = p.floorY(this.pos.x, this.pos.z, floorY + 1.2);
     // dentro del castillo las paredes son sólidos: no se atraviesan
-    const pared = this.combat.game.world.sc.castillo && this.combat.game.world.solidsNear(this.pos.x - 0.3, this.pos.x + 0.3, this.pos.z - 0.3, this.pos.z + 0.3, []).some((s) => s.tag !== 'tree' && s.y0 < y + 1.5 && s.y1 > y + 0.8 && this.pos.x > s.x0 - 0.3 && this.pos.x < s.x1 + 0.3 && this.pos.z > s.z0 - 0.3 && this.pos.z < s.z1 + 0.3);
-    if (pared || Math.abs(y - floorY) > 1.3 || Math.abs(y - this.home.y) > DY + 1 || Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z) > LEASH) {
+    // (red de seguridad para empujones y atracciones; al caminar ya lo evita `tramo`)
+    const pared = this.combat.game.world.sc.castillo && this.pared(this.pos.x, this.pos.z, y);
+    const fuera = Math.abs(y - floorY) > 1.3 || Math.abs(y - this.home.y) > DY + 1 || Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z) > LEASH;
+    if (pared || (!this.orilla && fuera)) {
       this.pos.x = this.last.x; this.pos.z = this.last.z; y = floorY; this.vel.set(0, 0, 0);
       this.group.position.x = this.pos.x; this.group.position.z = this.pos.z;
     }
@@ -111,6 +155,7 @@ export class EggGuard {
   }
   make(d) {
     const g = new Guardian(this.game.combat, d.spot, d.home, d.jefe, d.glb);
+    if (d.seco == null) d.seco = g.seco; else g.seco = d.seco; // si reaparece bajo el agua, también sale
     g.sep = d.sep || 0; if (d.slot != null) g.slot = d.slot; // cada uno rodea por su lado
     g.facing = Math.atan2(d.spot.x - d.home.x, d.spot.z - d.home.z); // miran hacia fuera, de espaldas al huevo
     this.game.combat.orcs.push(g);

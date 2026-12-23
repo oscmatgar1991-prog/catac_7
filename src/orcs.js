@@ -68,7 +68,7 @@ export class Orc extends Soldier {
       } else if (this.aggro && (dh > LEASH + 6 || d > LEASH)) { this.aggro = false; this.hp = Math.min(this.hpMax, this.hp + this.hpMax * 0.3); }
     } else this.aggro = false;
     // patrulla tranquila alrededor del campamento
-    if (!this.aggro) {
+    if (!this.aggro && !this.orilla) { // (saliendo del agua no patrulla ni va despacio)
       this.patrolT -= dt;
       if (this.patrolT <= 0) { this.patrolT = rnd(3, 6); const a = rnd(0, Math.PI * 2), r = rnd(1, 5); this.patrol.set(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r); }
       this.atkCd = Math.max(this.atkCd, 0.4); // patrullando no ataca
