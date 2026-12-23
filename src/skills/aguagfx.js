@@ -60,7 +60,7 @@ export function chorro(scene, n = 40, lados = 6) {
 }
 
 // GOTAS y burbujitas: esferas pequeñas y brillantes; `coloca(i, obj)` fija posición y tamaño de cada una
-function gotas(scene, n, color = 0x9ff0ff, opacidad = 0.7) {
+export function gotas(scene, n, color = 0x9ff0ff, opacidad = 0.7) {
   const geo = new THREE.IcosahedronGeometry(1, 1);
   const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.05, metalness: 0.1, emissive: 0x0a7fa8, emissiveIntensity: 0.55, transparent: true, opacity: opacidad, depthWrite: false });
   const m = new THREE.InstancedMesh(geo, mat, n), o = new THREE.Object3D();
@@ -131,8 +131,8 @@ export function corrientesNilo(skill, c, blancos, dur) {
 }
 
 /* ---------- la superficie de la esfera: agua transparente con ondas, cáusticas, reflejos y el destello del sellado ---------- */
-const ESFERA = new THREE.SphereGeometry(1, 48, 32);
-function pielAgua() {
+export const ESFERA = new THREE.SphereGeometry(1, 48, 32);
+export function pielAgua() {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { uT: { value: 0 }, uA: { value: 1 }, uSello: { value: 0 }, uRompe: { value: 0 }, uOla: { value: 1 } },

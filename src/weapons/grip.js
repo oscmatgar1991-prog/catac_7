@@ -19,7 +19,7 @@ export const STANCES = {
   // Kyra: hacha a una mano, baja y suelta, lista para girar
   kyra:   { hand: [0.46, -0.66, 0.42], dir: [0.55, 0.55, 0.62], pole: [0.72, -0.25, -0.65], lean: 0.03, twist: -0.14, breath: 2.4, neutral: true, wrap: 0.3, fist: 0.5, air: true },
   // Bada: cañón a dos manos, apuntando al frente
-  halley: { hand: [0.14, -0.68, 0.3], dir: [-0.28, 0.28, 0.92], side: [1, 0, 0.3], pole: [0.8, -0.4, -0.5], lean: 0.02, twist: 0.2, breath: 2.0, two: 0.36 },
+  halley: { hand: [0.14, -0.68, 0.45], dir: [0.15, 0.28, 0.92], side: [1, 0, 0.3], pole: [0.8, -0.4, -0.5], lean: 0.02, twist: 0.2, breath: 2.0, two: 0.36 },
   // Bada con el cañón desplegado: artillería pesada, arma a la cadera apuntando recto al frente, la otra mano en el
   // asa delantera, cuerpo echado sobre el arma y piernas abiertas para aguantar el peso
   halleyCannon: { aim: true, hand: [0, -0.45, 0.3], pole: [1, -0.3, -0.45], lean: 0.12, twist: -0.65, breath: 3.2, two: 0.2, twoZ: -0.19, brace: 0.3 },

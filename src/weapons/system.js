@@ -262,7 +262,7 @@ export class WeaponSystem {
       const p = _c.clone();
       p.z -= H * (W.backOut ?? 0.12);                  // detrás de la espalda
       p.y += H * (W.backUp ?? 0.0);
-      p.x += multi ? sx * H * 0.09 : 0;
+      p.x += multi ? sx * H * 0.09 : H * (W.backX ?? 0); // arma única: desplazada hacia un lado si la ficha lo pide
       frame.localToWorld(_a.copy(p));
       const dir = multi ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0.55, 1, 0).normalize(); // larga: en diagonal
       const fc = new THREE.Vector3(0, 0, -1);

@@ -1,6 +1,7 @@
 // VARIANTES DE DOBLE CLIC de las habilidades especiales. No sustituyen nada: el clic simple sigue lanzando la
 // habilidad original y estas clases la EXTIENDEN. Se registran desde hero.js (especiales(SKILLS, ...)).
 import { corrientesNilo, prisionAgua } from './aguagfx.js';
+import { anticipoFuego, anticipoAgua } from './anticipo.js';
 import * as THREE from 'three';
 import { OjoDesierto, estallar, polvo } from './ojodesierto.js';
 import { Cinta } from './dona_vfx.js';
@@ -81,6 +82,9 @@ function blinkOnda(BlinkSkill) {
       const d = this.def, pose = this.pose;
       const stages = super.build();
       stages.pop(); // la recuperación va después de la onda
+      // el agua empieza a concentrarse en las manos mientras su cuerpo se reconstruye (no alarga el ataque)
+      const aparecer = stages.find((s) => s.name === 'aparecer'), enter = aparecer.enter;
+      aparecer.enter = function () { enter.call(this); anticipoAgua(this, d.appearT + d.chargeT); };
       return [...stages,
         { name: 'cargar', dur: d.chargeT, enter: this.enterCargar, tick: (dt, k) => {
           // concentra el agua: baja su centro con suavidad mientras los brazos la recogen en círculo
@@ -553,6 +557,7 @@ function atrapaCola(Skill) {
       this.tubo = { tube, kill() { if (!this.dead) { this.dead = true; tube.kill(); scene.remove(puas); puas.geometry.dispose(); puas.material.dispose(); } } };
       this.track(this.tubo);
       tube.show(false);
+      this.fuego = anticipoFuego(this); // carga de magma en la cola antes del coletazo
       const cadena = this.chain('tail_');
       // la cola del modelo se prepara y apunta: barrido lateral creciente y punta en alto
       this.setBones((bones, dt, time, fx) => cadena.forEach((b, i) => {
@@ -667,7 +672,7 @@ function atrapaCola(Skill) {
       if (!t.dead && !t.heavy) { const { dx, dz } = this.awayFrom(t, this.p.pos.x, this.p.pos.z); this.combat.push(t, dx, dz, 6); this.combat.root(t, 0.6); }
     }
     soltar() { if (this.presa) { this.presa.life = 0; this.presa.end(); this.presa = null; } }
-    cleanup() { this.soltar(); if (this.tubo) this.tubo.kill(); }
+    cleanup() { this.soltar(); if (this.tubo) this.tubo.kill(); if (this.fuego) this.fuego.corta(); }
   };
 }
 
