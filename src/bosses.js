@@ -8,6 +8,7 @@ import { bossScale, ALLY_SCALE, modelUrl } from './scale.js';
 import { newStatus, tickStatus } from './combat.js';
 import { BOSS_ATTACKS } from './skills/config.js';
 import { SIGS } from './skills/bossatk.js';
+import { EfectosJefe } from './jefes/director.js';
 import { ELEMENTS } from './heroes.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
@@ -483,6 +484,8 @@ export class BossBase {
     ctx.scene.add(this.arrowMesh);
     this.arrowMesh.visible = false;
 
+    this.efectos = new EfectosJefe(this); // efectos visuales propios (src/jefes): solo dibujo
+
     ctx.ui.alert(`${this.icon} ¡${this.name} aparece!`, 4000);
     ctx.ui.banner('find', `${this.icon} Usa tu poder (Q) cerca de él para golpearlo`, `Esquiva su ${this.chargeName.toLowerCase()} y su ${this.slamName.toLowerCase()}`);
   }
@@ -721,6 +724,7 @@ export class BossBase {
     const v = dtRaw > 0 ? Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z) / dtRaw : 0;
     this.moving = damp(this.moving, v, 8, dtRaw);
     this.updateAnim(dtRaw * (this.st.slow > 0 ? this.st.slowF : 1));
+    this.efectos.update(dtRaw);
   }
 
   updateLogic(dtRaw) {
@@ -994,6 +998,7 @@ export class BossBase {
 
   dispose() {
     this.cancelSig();
+    this.efectos.dispose();
     this.ctx.scene.remove(this.model.root);
     this.ctx.scene.remove(this.ringMesh);
     this.ctx.scene.remove(this.arrowMesh);

@@ -6,50 +6,106 @@ import * as THREE from 'three';
 const TAU = Math.PI * 2;
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0.02, flatShading: true, ...o });
 
+// piedra irregular: caja subdividida con los vértices movidos y vetas de tono
+function roca(w, h, d, color) {
+  const g = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w * 1.4)), 4, 2).toNonIndexed();
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  const ruido = (x, y, z) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return v - Math.floor(v) - 0.5; };
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    p.setXYZ(i, x + ruido(x, y, z) * 0.22, y + ruido(y, z, x) * (y > h * 0.45 ? 0.5 : 0.2), z + ruido(z, x, y) * 0.26);
+  }
+  for (let i = 0; i < p.count; i += 3) {
+    c.set(color).multiplyScalar(0.78 + Math.random() * 0.4);
+    for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 export function makeWall(len, thick, h, color = 0x8a7a62) {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(len, h, thick), std(color));
+  const body = new THREE.Mesh(roca(len, h, thick, color), std(0xffffff, { vertexColors: true }));
   body.position.y = h / 2;
   body.castShadow = body.receiveShadow = true;
   g.add(body);
-  for (let i = 0; i < Math.max(2, Math.round(len / 3)); i++) { // piedras salientes en lo alto
-    const r = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 + Math.random() * 0.35, 0), std(0x6f6250));
-    r.position.set((Math.random() - 0.5) * len * 0.9, h + 0.1, (Math.random() - 0.5) * thick * 0.6);
+  const piedra = std(0x6f6250);
+  for (let i = 0; i < Math.max(3, Math.round(len / 1.6)); i++) { // piedras salientes en lo alto y al pie
+    const alto = i % 3 ? h + 0.1 : 0.15;
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + Math.random() * 0.34, 0), piedra);
+    r.position.set((Math.random() - 0.5) * len * 0.92, alto, (i % 3 ? (Math.random() - 0.5) * 0.6 : (Math.random() < 0.5 ? -0.55 : 0.55)) * thick);
+    r.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     r.castShadow = true;
     g.add(r);
   }
   return { group: g, body };
 }
 
-export function makeTentacle(color = 0x4a2a7a) {
+export function makeTentacle(color = 0x3a1e6e) {
   const g = new THREE.Group();
-  const mat = std(color, { roughness: 0.5, flatShading: false, emissive: 0x1a0a30, emissiveIntensity: 0.5 });
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.75, 1, 12, 1), mat);
-  shaft.position.y = 0.5;
+  const mat = std(color, { roughness: 0.28, metalness: 0.15, flatShading: false, emissive: 0x1c0a48, emissiveIntensity: 0.8 });
+  const ALTO = 18, LADO = 12;
+  const geo = new THREE.CylinderGeometry(1, 1, 1, LADO, ALTO, true);
+  const base = geo.attributes.position.array.slice();
+  const shaft = new THREE.Mesh(geo, mat);
   shaft.castShadow = true;
+  shaft.frustumCulled = false;
   g.add(shaft);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mat);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mat);
   g.add(tip);
-  const cupMat = std(0xc8a0ff, { roughness: 0.4, flatShading: false });
-  const cups = [];
-  for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), cupMat); g.add(c); cups.push(c); }
-  // altura h: estira el fuste y recoloca la punta y las ventosas
+  const cupMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x70f0ff).multiplyScalar(1.6) }); // ventosas bioluminiscentes
+  const cupGeo = new THREE.SphereGeometry(0.11, 8, 6);
+  const cups = Array.from({ length: 12 }, () => { const c = new THREE.Mesh(cupGeo, cupMat); g.add(c); return c; });
+  const fase = Math.random() * TAU;
+  // eje curvo y vivo: se arquea y la punta se enrosca; las ventosas van por la cara interior
+  const eje = (t, h, ahora) => [Math.sin(t * 2.6 + ahora * 3.1 + fase) * 0.35 * t + t * t * 0.9, h * (t - 0.16 * Math.pow(t, 4)), Math.cos(t * 3.4 + ahora * 2.4 + fase) * 0.28 * t];
   const setHeight = (h) => {
-    shaft.scale.set(1, Math.max(0.05, h), 1);
-    shaft.position.y = h / 2;
-    tip.position.y = h;
-    cups.forEach((c, i) => { const t = (i + 1) / 8; c.position.set(Math.sin(i * 2.4) * (0.7 - 0.45 * t) , h * t, Math.cos(i * 2.4) * (0.7 - 0.45 * t)); });
+    const ahora = performance.now() / 1000, p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2], t = y + 0.5;
+      const [ex, ey, ez] = eje(t, h, ahora), r = 0.74 * Math.pow(1 - t, 0.8) + 0.12;
+      p.setXYZ(i, ex + x * r, ey, ez + z * r);
+    }
+    p.needsUpdate = true;
+    geo.computeVertexNormals();
+    tip.position.set(...eje(1, h, ahora));
+    cups.forEach((c, i) => { const t = (i + 0.6) / 13, [ex, ey, ez] = eje(t, h, ahora), r = 0.74 * Math.pow(1 - t, 0.8) + 0.12;
+      c.position.set(ex + r * 0.92, ey, ez + (i % 2 ? 0.14 : -0.14)); c.scale.setScalar(1.2 - t * 0.8); c.visible = h > 0.2; });
   };
   setHeight(0.05);
   return { group: g, setHeight };
 }
 
+let nubeTex = null;
+function texturaNube() {
+  if (nubeTex) return nubeTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 70; i++) {
+    const a = Math.random() * TAU, d = Math.random() * 34, r = 14 + Math.random() * 20, px = 64 + Math.cos(a) * d, py = 64 + Math.sin(a) * d * 0.62;
+    const tono = 235 - Math.round((py - 30) * 1.4);
+    const gr = x.createRadialGradient(px, py, 0, px, py, r);
+    gr.addColorStop(0, `rgba(${tono},${tono},${tono + 14},0.34)`);
+    gr.addColorStop(1, `rgba(${tono},${tono},${tono + 14},0)`);
+    x.fillStyle = gr;
+    x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
+  }
+  nubeTex = new THREE.CanvasTexture(c);
+  nubeTex.colorSpace = THREE.SRGBColorSpace;
+  return nubeTex;
+}
 export function makeCloud(r = 2.6) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x59606e, roughness: 1, emissive: 0x000000, transparent: true, opacity: 0.92, flatShading: true });
-  for (let i = 0; i < 6; i++) {
-    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r * (0.5 + Math.random() * 0.45), 1), mat);
-    s.position.set((Math.random() - 0.5) * r * 1.8, (Math.random() - 0.3) * r * 0.5, (Math.random() - 0.5) * r * 1.8);
+  const mat = new THREE.SpriteMaterial({ map: texturaNube(), color: 0x6a7286, transparent: true, opacity: 0.9, depthWrite: false });
+  // el ataque enciende la nube con emissive (relámpago): se traduce al color del sprite
+  mat.emissive = { setRGB: (a, b, c) => mat.color.setRGB(0.145 + a, 0.17 + b, 0.24 + c) };
+  for (let i = 0; i < 7; i++) {
+    const s = new THREE.Sprite(mat);
+    s.position.set((Math.random() - 0.5) * r * 1.6, (Math.random() - 0.4) * r * 0.5, (Math.random() - 0.5) * r * 1.6);
+    s.scale.set(r * (1.5 + Math.random()), r * (1 + Math.random() * 0.6), 1);
+    s.renderOrder = 8;
     g.add(s);
   }
   return { group: g, mat };
