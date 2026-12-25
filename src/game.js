@@ -369,6 +369,7 @@ export class Game {
   }
   // Cada poder tiene su propio botón: tecla 1-9 o botón de la barra = seleccionar y usar
   triggerAbility(i) {
+    if (this.player.preludio) return false;
     if (i < 0 || i >= this.abilities.length) return false;
     if (this.abIndex !== i) { this.abIndex = i; ui.selectAbilityUI(i); }
     return this.useAbility();
@@ -401,6 +402,7 @@ export class Game {
     this.selectAbility((this.abIndex + dir + this.abilities.length) % this.abilities.length);
   }
   useAbility() {
+    if (this.player.preludio) return false; // preparación felina de Penumbra: no se cancela ni se duplica
     if (this.state !== 'playing' || this.player.locked) return false;
     const a = this._forced || this.abilities[this.abIndex]; // _forced: la 2.ª habilidad de un botón agrupado
     if (!a) return false;
@@ -466,6 +468,16 @@ export class Game {
     }
     // BOTÓN CON DOS HABILIDADES: 1 clic = la 1.ª (sale ya) · 2 clics = la 2.ª. Si la 2.ª está cargada y espera
     // otra pulsación (Solsticio), esa pulsación es para ella.
+    // BOTÓN CON DOS HABILIDADES Y ESPERA (Dona · ESPECIAL): la 1.ª pulsación no lanza nada todavía; con una 2.ª
+    // dentro de la ventana sale solo la de dos clics, y si no llega, tickTap lanza solo la de un clic.
+    if (a.alt && !this._tapBypass && ((HERO_SKILLS[this.hero.id] || {})[a.key] || {}).esperaDoble) {
+      if (this.skills.canRecast(a.alt.key)) return this.lanzarComo(a.alt);
+      const P = this.tapPending;
+      if (P && P.a === a && performance.now() - P.t <= P.win * 1000) { this.tapPending = null; return this.lanzarComo(a.alt); }
+      this.tapPending = { a, t: performance.now(), win: PAIR_WINDOW, espera: true };
+      ui.tapWait(this.abIndex);
+      return true;
+    }
     if (a.alt && !this._tapBypass) {
       if (this.skills.canRecast(a.alt.key)) return this.lanzarComo(a.alt);
       if (!this.skills.canRecast(a.key)) return this.dosToques(a, PAIR_WINDOW, { forced: a.alt });
@@ -486,6 +498,7 @@ export class Game {
       if (a.role === 'arma') this.weaponStrikeObstacles();
       const hd = (HERO_SKILLS[this.hero.id] || {})[a.key] || {};
       if (hd.holdCd) { const p = this.player, t = BUTTON_TIMES.escudo.act; p.shieldT = Math.max(p.shieldT, t); p.shieldOwnT = Math.max(p.shieldOwnT, t); } // recarga al terminar (la pone la propia habilidad)
+      else if (hd.preludio) this.toolCd[a.id] = (BUTTON_TIMES.escudo.act + recharge(this.hero.id, a.key, a.cd) + hd.preludio) * this.player.cdMul; // bloqueado ya; se ajusta al nacer el escudo
       else if (!this.armButton(a.key)) { const full = recharge(this.hero.id, a.key, a.cd) * this.player.cdMul; this.toolCd[a.id] = full * res.cdFactor; this.cdTot[this.hero.id + a.id] = full; }
       if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${a.name}`, 'hero');
       return true;
@@ -562,7 +575,7 @@ export class Game {
     // los dos primeros fotogramas tras el lanzamiento no cuentan: si compilar un efecto congela la imagen,
     // el jugador no pierde su segunda pulsación
     if (P && (P.f = (P.f || 0) + 1) <= 2) { P.t = performance.now(); return; }
-    if (P && performance.now() - P.t > P.win * 1000) this.tapPending = null;
+    if (P && performance.now() - P.t > P.win * 1000) { this.tapPending = null; if (P.espera) this.lanzarComo(P.a); }
   }
   // segunda pulsación a tiempo → poder de doble pulsación (con su propia recarga: duración + `rec`)
   fireDouble(key) {
@@ -590,7 +603,8 @@ export class Game {
     this.toolCd[a.id] = (T.act + recharge(this.hero.id, key, T.rec)) * p.cdMul;
     this.actT[a.id] = T.act; this.actMax[a.id] = T.act;
     if (a.role === 'poder') p.powerBuffT = Math.max(p.powerBuffT, T.act);
-    if (a.role === 'escudo') { p.shieldT = Math.max(p.shieldT, T.act); if (def && def.ownShield) p.shieldOwnT = Math.max(p.shieldOwnT, T.act); }
+    const prot = def && def.protege ? BUTTON_TIMES.escudo.act : a.role === 'escudo' ? T.act : 0;
+    if (prot) { p.shieldT = Math.max(p.shieldT, prot); if (def && def.ownShield) p.shieldOwnT = Math.max(p.shieldOwnT, prot); }
     return true;
   }
   // ¿Está activo el botón i? → fracción de tiempo activo que queda (0 = no)
@@ -613,6 +627,7 @@ export class Game {
   // si el enemigo más cercano está a pocos metros, el héroe se lanza hacia él antes de golpear.
   // Fuera del combate de jefe hace lo de siempre (el poder seleccionado).
   primaryAttack() {
+    if (this.player.preludio) return false;
     // panel de clones abierto: atacar solo confirma si el jugador ya marcó uno (Tab / LB); nunca elige por él
     const mg = this.player.mirageGuard;
     if (mg && mg.selecting && mg.confirm()) return false; // ataque / X: confirma solo lo que el jugador ya señaló

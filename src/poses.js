@@ -77,10 +77,13 @@ const G = {
   },
 
   // DONA · PENUMBRA: erguida y elegante; los brazos suben en arco y sostienen la luna, una mano arriba y otra delante
-  'lira:penumbra': (et, k, t) => {
+  'lira:penumbra': (et, k, t, sk) => {
     const abre = P({ ...piernas(0.3, 0.45, 0.14, -0.15, 0.1), incl: 0.12, cab: 0.3, ...brazos(0.35, 0.75, 0, 0.2) });
     const sostiene = P({ ...piernas(-0.05, 0.08, 0.1, 0.3, 0.4), incl: -0.14, giro: -0.22, lado: -0.07, cab: -0.3, cabY: 0.2, ...R(0.55, 2.3, 0, 0.3), ...L(0.6, 0.95, 0, 0.3) });
-    if (et === 'invocar') return k < 0.35 ? mezcla({}, abre, suave(k / 0.35)) : mezcla(abre, sostiene, suave((k - 0.35) / 0.6));
+    // tras la carrera felina: las dos patas delanteras suben en arco, como recibiendo la luna, con la cabeza alzada
+    const arco = P({ ...piernas(0.08, 0.16, 0.14, 0.14, 0.24), incl: -0.16, cab: -0.55, ...brazos(1.75, 0.8, 0, 0.6, 0.35) });
+    if (et === 'luna') return mezcla({}, arco, suave(k / 0.75));
+    if (et === 'invocar') return sk.fel ? mezcla(arco, sostiene, suave(k)) : k < 0.35 ? mezcla({}, abre, suave(k / 0.35)) : mezcla(abre, sostiene, suave((k - 0.35) / 0.6));
     if (et === 'esfera-lunar') { const o = Math.sin(t * 1.7); return { ...sostiene, giro: -0.22 + 0.24 * o, lado: -0.07 + 0.09 * o, oR: 2.3 + 0.22 * o, oL: 0.95 - 0.22 * o }; }
     if (et === 'disolver') return mezcla(sostiene, P({ incl: 0.05, ...brazos(0.3, 1.0, 0, 0.1) }), suave(k * 1.5));
     return null;
@@ -236,6 +239,8 @@ export class Poses {
     let meta = null;
     for (let i = lista.length - 1; i >= 0 && !meta; i--) {
       const sk = lista[i], g = G[`${hero}:${sk.key}`];
+      if (m.felina && !sk.fel) continue; // carrera felina: ninguna otra habilidad en marcha le cambia la postura
+      if (m.felina) break;
       if (g) meta = g(sk.stageName, sk.stageK, sk.t, sk);
     }
     // peso: entra deprisa, sale suave (recuperación); en el aire o nadando la postura se retira

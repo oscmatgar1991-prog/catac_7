@@ -1347,6 +1347,7 @@ export class DiscSkill extends WeaponSkill {
     const fast = this.step === 2 ? 1.25 : 1; // el remate sale más rápido
     // salida: destello y chispas en el ala (sensación de potencia)
     vfxOut(this, startP);
+    this.vfx.ring(startP.x, startP.y, startP.z, { r0: 0.15, r1: 1.3, dur: 0.28, color: 0xff1c10, opacity: 0.85 });
     // al salir los dos juntos, en los golpes 1 y 2 cada uno hace la mitad: el daño por pulsación no cambia (el remate, como antes)
     const combat = this.combat, vfx = this.vfx, sfx = (n) => this.sfx(n), fx = this.g.fx, dmg = d.damage * this.mul * (this.step !== 2 && this.which.length > 1 ? 0.5 : 1);
     const hit = new Set();
@@ -1360,8 +1361,9 @@ export class DiscSkill extends WeaponSkill {
     W.partLight(idx, 1);
     const LIFE = 8; // margen de sobra: el disco siempre vuelve antes (antes, a los 5 s desaparecía en el aire)
     const it0 = vfx.add(g, LIFE, (it, dt) => {
-      if (spin) spin.rotation.z += dt * (back ? 22 : 46); // gira mucho más rápido al ir lanzado
       const cerca = back && part ? Math.min(1, g.position.distanceTo(W.partCenter(part, V())) / 3) : 1;
+      // cada parte gira por su cuenta; al volver frena poco a poco hasta posarse
+      const anima = W.cur && W.cur.W.anima; if (anima) anima(g, it.t + idx * 0.37, dt, cerca); else if (spin) spin.rotation.z += dt * (back ? 22 : 46);
       g.scale.setScalar(s0 * (1 + 0.4 * cerca * Math.min(1, it.t * 8)));
       if (!back) g.quaternion.slerp(qFly, Math.min(1, dt * 14)); // se aplana al salir (sin giro brusco)
       W.partLight(idx, 1);
@@ -1394,6 +1396,8 @@ export class DiscSkill extends WeaponSkill {
           vfx.ring(target.pos.x, null, target.pos.z, { r0: 0.2, r1: 1.2, dur: 0.35, color: 0xffc020, opacity: 0.6 });
           if (vfx.orb) vfx.orb(to.clone(), { r: 0.45, color: 0xffd080, opacity: 0.8, life: 0.18, grow: 1.2 });
           vfx.sparks(to.x, to.y, to.z, 0xffb040, 10, 3);
+          if (vfx.orb) vfx.orb(to.clone(), { r: 0.3, color: 0xff1c10, opacity: 0.9, life: 0.22, grow: 2.2 });
+          vfx.sparks(to.x, to.y, to.z, 0xfff0c0, 8, 6); // chispas metálicas
           this.shake(0.06);
           W.impact(to.x, to.y, to.z, 1);
           sfx('stick');

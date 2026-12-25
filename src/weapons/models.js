@@ -1,3 +1,4 @@
+import { montarDisco, animaDisco } from './disco.js';
 import * as THREE from 'three';
 import { propModel } from '../props.js';
 
@@ -604,95 +605,13 @@ function hammer(L) {
 }
 
 /* ======================================================================
-   4 · ÁMBAR — DOS DISCOS DE VIENTO (idénticos): corona de cuchillas curvas doradas con filo incandescente,
-   aro de bronce con remaches, núcleo en relieve con grabados de energía, anillos concéntricos y un cristal
-   facetado en cada cara. Alrededor, filamentos de viento y descargas. Todas sus piezas llevan userData.arma
-   (el filtro de efectos no las oculta cuando el disco va volando).
+   4 · ÁMBAR — DOS DISCOS DE COMBATE (idénticos): el modelo y su animación están en weapons/disco.js
    ====================================================================== */
-// cinta de viento: arco que se afina y se desvanece hacia la cola
-function windArc(r, ancho, arco, color, k = 1.6, opacity = 0.85) {
-  const N = 40, pos = [], col = [], idx = [], c = new THREE.Color(color).multiplyScalar(k);
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, a = t * arco, w = ancho * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.04)), rr = r + 0.05 * t;
-    pos.push(Math.cos(a) * (rr - w / 2), Math.sin(a) * (rr - w / 2), 0, Math.cos(a) * (rr + w / 2), Math.sin(a) * (rr + w / 2), 0);
-    for (let j = 0; j < 2; j++) col.push(c.r * t * t, c.g * t * t, c.b * t * t);
-    if (i < N) { const n = i * 2; idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  m.userData.viento = true;
-  return m;
-}
 export function disc(D) {
-  const w = base('disco', D, 0xffa520, 0xff6a10);
-  const R = rig(['hub', 'spin'], [0, 0]);
-  w.group.add(R.root); w.skeleton = R.skeleton; w.bones = R.bones;
-  const H = R.bones.hub, S = R.bones.spin;
-  const gold = glowStd({ color: 0xffc444, emissive: 0x8a4a00, emissiveIntensity: 0.55, metalness: 0.82, roughness: 0.26 }, 0.55);
-  const goldDeep = glowStd({ color: 0xd98a18, emissive: 0x5a2600, emissiveIntensity: 0.6, metalness: 0.85, roughness: 0.34 }, 0.6);
-  const bronze = metal(0x4a2a12, 0.38, 0.85);
-  const hot = neonSolid(0xff7a14, 2.4), warm = neonSolid(0xffd04a, 2.2);
-  const runes = canvasTex(512, 512, (g, cw, ch) => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
-    g.strokeStyle = '#ffb028'; g.lineCap = 'round';
-    for (const y of [70, 300]) { g.lineWidth = 6; g.beginPath(); g.moveTo(0, y); g.lineTo(cw, y); g.stroke(); }
-    g.lineWidth = 7;
-    for (let i = 0; i < 8; i++) { const x = i * 64 + 14; g.beginPath(); g.moveTo(x, 130); g.lineTo(x + 18, 100); g.lineTo(x + 36, 130); g.moveTo(x + 18, 100); g.lineTo(x + 18, 190); g.lineTo(x + 40, 220); g.moveTo(x, 240); g.lineTo(x + 30, 260); g.stroke(); }
-  });
-  const domeMat = glowStd({ color: 0x6a3a14, metalness: 0.8, roughness: 0.32, emissive: 0xffffff, emissiveMap: runes, emissiveIntensity: 1.7 }, 1.7);
-  const crystal = glowStd({ color: 0xffd27a, emissive: 0xff6a10, emissiveIntensity: 1.7, roughness: 0.08, metalness: 0.2, flatShading: true }, 1.7);
-
-  // ARO PRINCIPAL (volumen torneado) con filos dorados y anillo de energía
-  const prof = [[0.235, -0.035], [0.3, -0.042], [0.33, -0.018], [0.33, 0.018], [0.3, 0.042], [0.235, 0.035], [0.22, 0], [0.235, -0.035]].map(([x, y]) => new THREE.Vector2(x, y));
-  mesh(new THREE.LatheGeometry(prof, 48), bronze, S, { rx: Math.PI / 2 });
-  for (const z of [0.042, -0.042]) {
-    mesh(new THREE.TorusGeometry(0.3, 0.011, 8, 56), gold, S, { z });
-    mesh(new THREE.TorusGeometry(0.262, 0.006, 6, 56), hot, S, { z: z * 0.98 });
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; mesh(new THREE.SphereGeometry(0.013, 8, 6), gold, S, { x: Math.cos(a) * 0.282, y: Math.sin(a) * 0.282, z }); }
-  }
-  // CUCHILLAS: seis hojas curvas largas y, entre ellas, seis colmillos cortos
-  const hoja = new THREE.Shape();
-  hoja.moveTo(0.3, -0.075);
-  hoja.bezierCurveTo(0.43, -0.085, 0.52, 0.02, 0.485, 0.2); // filo exterior hasta la punta
-  hoja.bezierCurveTo(0.45, 0.095, 0.4, 0.065, 0.335, 0.085); // lomo cóncavo
-  hoja.lineTo(0.355, 0.045); hoja.lineTo(0.305, 0.05); hoja.closePath();
-  const gHoja = extrude(hoja, 0.022, 0.009, 2, 20);
-  const filo = new THREE.CatmullRomCurve3(new THREE.CubicBezierCurve(new THREE.Vector2(0.3, -0.075), new THREE.Vector2(0.43, -0.085), new THREE.Vector2(0.52, 0.02), new THREE.Vector2(0.485, 0.2)).getPoints(14).map((q) => new THREE.Vector3(q.x, q.y, 0)));
-  const gFilo = new THREE.TubeGeometry(filo, 28, 0.007, 5);
-  const nervio = new THREE.Shape(); nervio.moveTo(0.33, -0.04); nervio.quadraticCurveTo(0.45, -0.02, 0.466, 0.11); nervio.quadraticCurveTo(0.42, 0.01, 0.33, -0.04);
-  const gNervio = extrude(nervio, 0.04, 0.003, 1, 16);
-  const colmillo = new THREE.Shape(); colmillo.moveTo(0.31, -0.03); colmillo.quadraticCurveTo(0.39, -0.02, 0.405, 0.05); colmillo.quadraticCurveTo(0.36, 0.015, 0.31, 0.03); colmillo.closePath();
-  const gColm = extrude(colmillo, 0.018, 0.006, 1, 12);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    mesh(gHoja, gold, S, { rz: a });
-    mesh(gFilo, hot, S, { rz: a });
-    mesh(gNervio, goldDeep, S, { rz: a });
-    mesh(gColm, goldDeep, S, { rz: a + Math.PI / 6 });
-  }
-  // NÚCLEO: tres radios, cúpula grabada en cada cara, anillos concéntricos a distinta profundidad y cristal
-  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI; mesh(new THREE.BoxGeometry(0.47, 0.034, 0.03), bronze, H, { rz: a }); mesh(new THREE.BoxGeometry(0.4, 0.008, 0.036), warm, H, { rz: a }); }
-  const cupula = [[0.001, 0.078], [0.05, 0.074], [0.075, 0.056], [0.115, 0.05], [0.13, 0.03], [0.16, 0.024], [0.168, 0]].map(([x, y]) => new THREE.Vector2(x, y));
-  const gCup = new THREE.LatheGeometry(cupula, 40);
-  mesh(gCup, domeMat, H, { rx: Math.PI / 2 });
-  mesh(gCup, domeMat, H, { rx: -Math.PI / 2 });
-  for (const s of [1, -1]) {
-    mesh(new THREE.TorusGeometry(0.17, 0.013, 8, 48), gold, H, { z: s * 0.018 });
-    mesh(new THREE.TorusGeometry(0.125, 0.006, 6, 44), warm, H, { z: s * 0.047 });
-    mesh(new THREE.TorusGeometry(0.075, 0.009, 8, 32), gold, H, { z: s * 0.066 });
-    mesh(new THREE.IcosahedronGeometry(0.052, 0), crystal, H, { z: s * 0.09, s: [1, 1, 0.8] });
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(new THREE.OctahedronGeometry(0.018), gold, H, { x: Math.cos(a) * 0.122, y: Math.sin(a) * 0.122, z: s * 0.05, rz: a, s: [1.7, 0.7, 0.7] }); }
-  }
-  sprite(0xff8a18, 0.34, H, new THREE.Vector3(0, 0, 0.11), 0.6);
-  // VIENTO: filamentos que envuelven las puntas y descargas desde el núcleo
-  for (let i = 0; i < 3; i++) { const v = windArc(0.5, 0.022, 1.3, i ? 0xff8a10 : 0xffb840, 0.9, 0.5); v.rotation.z = (i / 3) * Math.PI * 2; S.add(v); }
-  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; w.arcs.push(new Arc(H, new THREE.Vector3(0, 0, 0.09), new THREE.Vector3(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.05), 0xffc040, 8, 0.028)); }
-  w.spin.push({ bone: H, speed: -2.4 }, { bone: S, speed: 9 });
-  w.group.traverse((o) => { if (o.isMesh) o.userData.arma = true; });
-  w.trail = { base: marker(H, -0.46, 0, 0), tip: marker(H, 0.46, 0, 0), color: 0xffa520, color2: 0xff6a10, width: 1 };
+  const w = base('disco', D, 0xff2a14, 0xffc030);
+  const halo = () => new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: C(0xff1a0a, 1.3), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  montarDisco(w.group, halo);
+  w.trail = { base: marker(w.group, -0.46, 0, 0), tip: marker(w.group, 0.46, 0, 0), color: 0xff2a14, color2: 0xffc030, width: 1 };
   collect(w);
   w.group.scale.setScalar(D);
   return finish(w);
@@ -1076,7 +995,7 @@ export const WEAPONS = {
   jago:   { id: 'katana',    name: 'Hoja de Lava y Trueno', build: () => cleaver(1.05),   hand: 'R', restDir: [-0.6, 0.6, 0.8], axisX: -1, guard: { x: -0.35, y: 0.15, f: -0.85, w: 0.25, r: 1.0 }, defense: { x: -1.1, y: 0.75, f: -1.2, w: 0.5 }, dir: [0, 0.35, 1], face: [-1, 0, 0], color: 0xff7a1a, color2: 0x4aa8ff },
   kyra:   { id: 'axe',       name: 'Hacha',         build: () => axeGLB(0.9),       hand: 'L', restDir: [0, -0.15, 1], restSide: [0, 1, 0], axisX: 1, guard: { x: -0.25, y: 0.1, f: -1.05, w: 0, r: 1.4 }, defense: { x: -1.0, y: 0.7, f: -1.3, w: 0.3 }, dir: [0, 1, 0.35], face: [0, 0, 1], color: 0x6ab0ff, color2: 0xc06aff },
   kairo:  { id: 'hammer',    name: 'Martillo',      build: () => hammerGLB(1.15),   hand: 'R', restDir: [-1, 0.15, 0.6], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.9, y: 0.7, f: -1.25, w: 0.3 }, dir: [0, 1, 0.45], face: [1, 0, 0], color: 0x3aff6a, color2: 0xffc040 },
-  ambar:  { id: 'disc',      name: 'Dos discos',    build: () => disc(0.46),     hand: 'R', dual: true, holdBy: 'wing', wingPos: [0.47, 0.565, -0.12], wingFace: [0.32, 0, 1], deploy: true, axisX: 1, upperScale: 0.2, gripOffset: [0.1, 0, 0], guard: { x: 0.34, y: 0.22, f: 0.12, w: 0 }, defense: { x: 0.7, y: 1.1, f: 0.7, w: 0.2 }, dir: [0, 1, 0], face: [1, 0, 0], color: 0xffa520, color2: 0xff6a10 },
+  ambar:  { id: 'disc',      name: 'Dos discos',    build: () => disc(0.46),     hand: 'R', dual: true, holdBy: 'wing', wingPos: [0.47, 0.565, -0.12], wingFace: [0.32, 0, 1], deploy: true, axisX: 1, upperScale: 0.2, gripOffset: [0.1, 0, 0], guard: { x: 0.34, y: 0.22, f: 0.12, w: 0 }, defense: { x: 0.7, y: 1.1, f: 0.7, w: 0.2 }, dir: [0, 1, 0], face: [1, 0, 0], color: 0xffa520, color2: 0xff6a10, anima: animaDisco },
   lira:   { id: 'scythe',    name: 'Dalle',       build: () => glbWeapon('guadana', GUADANA, 'guadana', 0x3a9aff, 0xbfeeff, () => scythe(1.15)),   hand: 'R', backUp: -0.16, restDir: [-1.1, 1, 0.4], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.12], face: [-1, 0, 0], color: 0x3a9aff, color2: 0xbfeeff },
   nilo:   { id: 'boomerang', name: 'Bumerán',       build: () => boomerang(0.62), hand: 'L', axisX: 1, guard: { x: -0.3, y: 0.1, f: -0.8, w: 0 }, defense: { x: -1.0, y: 0.6, f: -1.2, w: 0.3 }, dir: [0, 1, 0.5], face: [1, 0, 0], color: 0x3ad8ff, color2: 0xff3a2a },
   halley: { id: 'spear',     name: 'Cañón de Rosetta',  build: () => spear(0.88),    hand: 'R', backOut: 0.14, backUp: 0.03, backX: 0.12, backDir: [1, 1, 0], /* cañón apoyado en la espalda, en diagonal a 45° */ restDir: [-0.7, 1, 0.3], axisX: 1, guard: { x: -0.2, y: 0.05, f: -1.1, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.2], face: [1, 0, 0], color: 0xb050ff, color2: 0xe8c0ff },

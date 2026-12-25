@@ -713,6 +713,7 @@ export class WeaponSystem {
       if (!pt.holder.visible) { inst.trails[i].update(dt, false); continue; }
       if (inst.W.deploy && pt.wing) this.deployStep(pt, dt, sk);
       // armas que solo se iluminan al lanzarlas: en la mano, apagadas
+      if (inst.W.anima) inst.W.anima(w.group, this.t + i * 0.37, dt, Math.min(1, this.boost * 0.5)); // piezas móviles (discos)
       if (inst.W.lightOnThrow) { this.partLight(i, 0); inst.trails[i].update(dt, false); for (const sp of w.spin) sp.bone.rotation.z += dt * sp.speed; continue; }
       n++;
       for (const m of w.neon) { const d = m.userData.neon; m.color.copy(d.color).multiplyScalar(d.base * pulse); }

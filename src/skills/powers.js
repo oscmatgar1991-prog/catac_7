@@ -1,3 +1,4 @@
+import { Felina, puedeFelina } from './dona_felina.js';
 import * as THREE from 'three';
 import { EscudoEspejismo } from './escudo_espejismo.js';
 import { astro, corona, sombras, halos, sangre } from './dona_vfx.js';
@@ -404,24 +405,53 @@ export class PenumbraSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose;
-    return conRemolino(this, [
-      { name: 'invocar', dur: d.prep, enter: this.enterCall, tick: (dt, k) => {
-        pose.rx = -0.3 * k; pose.sy = 1 + 0.05 * k;
-        this.sphere.mesh.scale.setScalar(0.2 + d.radius * back(k));
-        this.sphere.mesh.position.copy(this.center(0.45));
+    // PREPARACIÓN FELINA (solo con los pies en el suelo): carrera a cuatro patas, freno, incorporación e invocación
+    // de la luna. Es previa al escudo: sus 4 s y la recarga empiezan al nacer la cúpula. Mientras dura, es intocable.
+    const felina = puedeFelina(this.p);
+    this.durCarrera = 0.7;
+    const libre = () => { this.p.evadeT = Math.max(this.p.evadeT, 0.15); };
+    const previas = !felina ? [] : [
+      { name: 'carrera', dur: this.durCarrera, enter: () => { this.fel = new Felina(this); this.sfx('moon'); }, tick: (dt, k) => { libre(); this.fel.carrera(dt, k); } },
+      { name: 'incorporar', dur: 0.65, tick: (dt, k) => { libre(); this.fel.incorporar(dt, k); }, exit: () => this.fel.fin() },
+    ];
+    const llamada = !felina ? [] : [
+      { name: 'luna', dur: 0.5, enter: this.enterCall, tick: (dt, k) => { libre(); this.p.preludio = true; pose.rx = -0.3 * k; pose.sy = 1 + 0.05 * k; this.moonShade(k * 0.15); this.haz(k); } },
+    ];
+    return [...previas, ...conRemolino(this, [
+      ...llamada,
+      { name: 'invocar', dur: d.prep, enter: () => { if (!felina) this.enterCall(); this.enterShield(); }, tick: (dt, k) => {
+        pose.rx = -0.3 * (felina ? 1 : k); pose.sy = 1 + 0.05 * (felina ? 1 : k);
+        const r = 0.2 + d.radius * back(k); // la cúpula nace del suelo y sube hasta cerrarse a su alrededor
+        this.sphere.mesh.scale.set(r, r * Math.max(0.05, ease(k)), r);
+        this.sphere.mesh.position.copy(this.center(0.45 * ease(k)));
         this.moonShade(k * 0.4);
+        this.haz(1 - k * 0.5);
       } },
-      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
+      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; this.haz(0); }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
       { name: 'disolver', dur: d.recover, enter: () => { if (this.shield) this.shield.end(); this.halo.fin(); }, tick: (dt, k) => {
         pose.rx = lerp(-0.1, 0, k);
         this.sphere.mesh.position.copy(this.center(0.45));
         this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.3 * k));
         this.sphere.mat.uniforms.uOp.value = 0.6 * (1 - k);
       }, exit: () => this.amb.end() },
-    ], { r: d.radius * 1.15, colors: [0x180c3a, 0x7a4ad8, 0xe8e0ff], flow: 1, spin: 1, arms: 5, n: 80, rise: 0.5, grow: (s, i, k) => (i === 0 ? 0.3 + 0.7 * ease(k) : 1), alpha: (s, i, k) => (i === 0 ? k : 0.9) });
+    ], { r: d.radius * 1.15, colors: [0x180c3a, 0x7a4ad8, 0xe8e0ff], flow: 1, spin: 1, arms: 5, n: 80, rise: 0.5, grow: (s, i, k) => (i === 0 ? 0.3 + 0.7 * ease(k) : 1), alpha: (s, i, k) => (i === 0 ? k : 0.9) })];
+  }
+  // HAZ DE LUZ LUNAR que baja hasta ella durante la invocación
+  haz(a) {
+    if (!this.rayo) {
+      if (a <= 0) return;
+      const geo = new THREE.CylinderGeometry(0.06, 0.42, 14, 24, 1, true);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xcfc4ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
+      this.rayo = new THREE.Mesh(geo, mat);
+      this.prop(this.rayo);
+      this.track({ kill: () => { geo.dispose(); mat.dispose(); } });
+    }
+    this.rayo.position.set(this.p.pos.x, this.p.pos.y + 7, this.p.pos.z);
+    this.rayo.material.opacity = 0.11 * a;
+    this.rayo.visible = a > 0;
   }
   enterCall() {
-    const d = this.def, total = d.prep + d.exec + d.recover + 0.4;
+    const d = this.def, total = d.prep + d.exec + d.recover + 0.9;
     this.amb = this.v2.ambience({ color: '#3a4a78', alpha: 0.35, blend: 'multiply', exposure: 0.85, dur: total, fin: 0.6, fout: 0.6 });
     this.moon = this.v2.skyBody('moon', { size: 8.5, life: total, glow: 0xb49aff, side: -0.45 });
     astro(this.moon, 'moon', 8.5);
@@ -429,13 +459,24 @@ export class PenumbraSkill extends Skill {
     // sombra de la Tierra sobre la luna: tono gris-cobrizo que avanza (eclipse lunar, no tapa: tiñe)
     this.shade = this.v2.shadowDisc(this.moon, 8.8);
     this.shade.material.color.set(0x2a1650);
-    this.sphere = this.track(this.v2.shell(this.center(0.45), { r: 0.2, color: 0x3a2070, rim: 0xd8c8ff, opacity: 0.45, power: 3.2, core: 0.03, life: total }));
+  }
+  // nace la cúpula: aquí empiezan los 4 s de protección y la cuenta de la recarga
+  enterShield() {
+    const d = this.def, total = d.prep + d.exec + d.recover + 0.4;
+    this.p.preludio = false;
+    if (this.g.armButton) this.g.armButton(this.key);
+    this.sphere = this.track(this.v2.shell(this.center(0.05), { r: 0.2, color: 0x3a2070, rim: 0xd8c8ff, opacity: 0.45, power: 3.2, core: 0.03, life: total }));
     this.sfx('moon');
     // ESCUDO LUNAR: plata y azul de la luna, ajustado a su cuerpo y siguiéndola en todo momento
     this.shield = followShield(this, { color: 0x1c0e42, rim: 0xe6dcff, op: 0.34, aros: false });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
-  cleanup() { quitaRemolino(this); if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
+  cleanup() {
+    quitaRemolino(this);
+    if (this.fel) { this.fel.fin(); this.fel = null; }
+    this.p.preludio = false; this.p.speedBuff = 1;
+    if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); }
+  }
   moonShade(k) {
     this.shade.position.x = lerp(-8, 0, ease(k));
     this.shade.material.opacity = 0.55 * Math.min(1, k * 2);

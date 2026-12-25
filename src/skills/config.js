@@ -349,14 +349,14 @@ export const HERO_SKILLS = {
     // UMBRA — ECLIPSE SOLAR: el mundo se oscurece, la luna tapa el sol y libera energía oscura (ciega y marca)
     umbra: {
       id: 'umbra', name: 'Umbra · Eclipse Solar', icon: '🌘', cd: 15,
-      ownShield: true,
+      ownShield: true, protege: true, // sus 4 s de escudo solar van con ella, esté en el botón que esté
       prep: 0.8, exec: 3.2, recover: 0.4, // 4 s de escudo solar
       radius: 9, pulses: 3, damage: 6, blindT: 3, markT: 6, // pulsos de oscuridad: daño, cegar y marcar (+50 % daño recibido)
     },
     // PENUMBRA — ECLIPSE LUNAR: esfera de luz lunar que protege y frena a los enemigos
     penumbra: {
       id: 'penumbra', name: 'Penumbra · Eclipse Lunar', icon: '🌑', cd: 16,
-      ownShield: true,
+      ownShield: true, preludio: 1.85, // s de preparación felina antes del escudo (la recarga la arma al nacer la cúpula)
       prep: 0.5, exec: 3.5, recover: 0.4, // 4 s de escudo lunar
       radius: 5.5, wave: 0.9,       // radio de la esfera y cada cuánto sale una onda plateada
       slowF: 0.4, damage: 2, force: 6, speedMul: 1.2, // dentro: el héroe es intocable y más rápido; los enemigos se frenan
@@ -371,7 +371,8 @@ export const HERO_SKILLS = {
     scythe: { id: 'scythe', name: 'Dalle', icon: '⚡', cd: 1.4, prep: 0.22, swing: 0.24, recover: 0.25, reach: 3.4, arcDeg: 170, range: 16, speed: 26, damage: 8, waveDamage: 5, force: 5 },
     // VISIÓN ESPECIAL: ve enemigos, trampas, personas ocultas y puntos débiles a través de las paredes
     // + DETENCIÓN DEL TIEMPO: el entorno y el cronómetro de la misión se paran timeStop s (fijo, no se alarga ni se acumula)
-    vision: { id: 'vision', name: 'Tapetum Lucidum', icon: '👁️', cd: 16, prep: 0.25, exec: 4.5, recover: 0.15, range: 130, weakMul: 1.5, timeStop: 5 }, // 5 s EXACTOS: se detiene el entorno y el CRONÓMETRO REAL de la misión
+    vision: { id: 'vision', name: 'Tapetum Lucidum', icon: '👁️', esperaDoble: true, // 1 clic sale al cerrarse la ventana: un doble clic nunca lanza los dos
+      cd: 16, prep: 0.25, exec: 4.5, recover: 0.15, range: 130, weakMul: 1.5, timeStop: 5 }, // 5 s EXACTOS: se detiene el entorno y el CRONÓMETRO REAL de la misión
   },
 };
 
@@ -449,7 +450,7 @@ export const RECHARGE = {
   kairo: { power: 5, lava: 10, geyser: 15, skill: 1, atrapacola: 3 },
   kyra: { power: 5, fusion: 12, leafward: 12, aurora: 20, slide: 5, solstice: 10, skill: 12 },
   halley: { power: 5, skill: 5, mirage: 12, ears: 10, vueloarena: 20 },
-  lira: { power: 5, blood: 10, umbra: 10, vision: 30, spring: 10, penumbra: 10 },
+  lira: { power: 5, blood: 16, umbra: 8, vision: 30, spring: 10, penumbra: 10 },
   ambar: { power: 10, storm: 12, overload: 10, fusion: 15 },
   nilo: { power: 5, tsunami: 10, maelstrom: 15, skill: 1, blinkonda: 30 },
   voya: { power: 2, rift: 10, regen: 30, saturn: 30, fists: 5, trenzas: 12 },
@@ -457,7 +458,8 @@ export const RECHARGE = {
 export const recharge = (hero, key, fallback) => RECHARGE[hero]?.[key] ?? fallback;
 // DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
 // 2 rápidas = habilidad extra. Dona: cola muelle · Voya: puños telescópicos (claves de HERO_SKILLS).
-export const SPEED_DOUBLE = { lira: { window: 0.9, double: 'spring' }, voya: { window: 0.9, double: 'fists' }, kyra: { window: 0.9, double: 'slide' } };
+// Dona: cola elástica (rebote) DESACTIVADA temporalmente; para reactivarla: lira: { window: 0.9, double: 'spring' }
+export const SPEED_DOUBLE = { voya: { window: 0.9, double: 'fists' }, kyra: { window: 0.9, double: 'slide' } };
 // HABILIDADES AGRUPADAS: dos habilidades de la misma categoría comparten botón (1 clic = la 1.ª · 2 clics = la 2.ª)
 export const PAIR_WINDOW = 0.5; // s que se espera la segunda pulsación
 
@@ -470,7 +472,7 @@ export const HERO_BUTTONS = {
   halley: [['skill', 'poder'], ['mirage', 'escudo'], ['spear', 'arma'], ['ears', 'especial']],
   nilo: [['tsunami', 'poder'], ['maelstrom', 'escudo'], ['boomerang', 'arma'], ['skill', 'especial']],
   kyra: [['fusion', 'poder'], ['solstice', 'poder'], ['leafward', 'escudo'], ['skill', 'escudo'], ['axe', 'arma'], ['aurora', 'especial']], // VELOCIDAD: patinar (1 clic) · Tobogán Arcoíris (2 clics, SPEED_DOUBLE)
-  lira: [['blood', 'poder'], ['umbra', 'escudo'], ['penumbra', 'escudo'], ['scythe', 'arma'], ['vision', 'especial']],
+  lira: [['umbra', 'poder'], ['penumbra', 'escudo'], ['scythe', 'arma'], ['vision', 'especial'], ['blood', 'especial']], // ESPECIAL: 1 clic Tapetum Lucidum · 2 clics Luna de Sangre
   ambar: [['storm', 'poder'], ['overload', 'escudo'], ['disc', 'arma'], ['fusion', 'especial']],
   voya: [['rift', 'poder'], ['regen', 'escudo'], ['staff', 'arma'], ['trenzas', 'especial']], // PODER con 2 clics = Corona de Saturno · el Anillo Astral y la Órbita de Saturno siguen definidos arriba
 };

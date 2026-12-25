@@ -1561,6 +1561,9 @@ class GLBHero {
       if (this.salidaT > 0.4) fade = 0.2; // ...pero al salir de nadar, rápida: en tierra ya no se bracea
       this._wasSwim = swim; this._wasWade = wade;
       if (s.celebrate && C.cele) name = 'cele';
+      // CARRERA FELINA: debajo solo el reposo. Si otra animación se estrenara con las patas dobladas, el mezclador
+      // memorizaría esa postura como la original y dejaría las piernas levantadas.
+      else if (this.felina) name = 'idle';
       else if (swim && C.swim) {
         // NADANDO: brazadas al desplazarse; quieto, flota en el sitio moviendo brazos y piernas
         if (run > 0.12 || !C.tread) { name = 'swim'; sp = clamp(0.55 + run * 0.75, 0.55, 1.4); } else name = 'tread';
