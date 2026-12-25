@@ -2,6 +2,7 @@ import { propModel } from './props.js';
 import * as THREE from 'three';
 import { makeCanvas, texFromCanvas, TAU } from './utils.js';
 import { CFG } from './terrain.js';
+import { crearCartel, ALTO, POSTE_X } from './cartel_refugio.js';
 
 const STYLES = {
   camp: { sign: 'REFUGIO', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
@@ -132,30 +133,9 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     const flagGeo = new THREE.PlaneGeometry(2.6, 1.5, 12, 4);
     const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: 0x2ecc71, side: THREE.DoubleSide, roughness: 0.7, emissive: 0x0a4a20, emissiveIntensity: 0.4 }));
     flag.position.set(1.4, 6.0, 6);
-    const cv = makeCanvas(512, 128);
-    const cg = cv.getContext('2d');
-    cg.fillStyle = st.signBg;
-    cg.fillRect(0, 0, 512, 128);
-    cg.fillStyle = '#fff';
-    cg.font = 'bold 64px sans-serif';
-    cg.textAlign = 'center';
-    cg.textBaseline = 'middle';
-    cg.fillText(st.sign, 256, 68);
-    const signB = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: texFromCanvas(cv), toneMapped: false }));
-    signB.position.set(0, 3.4, 8.2);
-    safe.add(signB); // cartel del refugio: se coloca más abajo a un lado del portal
-    const signP = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x223322 }));
-    signP.position.set(0, 3.4, 8.08);
-    safe.add(signP);
-    // SOPORTE DEL CARTEL: dos postes desde el suelo (hijos del panel: van con él a donde lo coloque el portal)
-    for (const sg of [-1, 1]) {
-      const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.4, 10), signP.material);
-      poste.position.set(sg * 1.75, -1.7, -0.02);
-      const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.14, 12), signP.material);
-      pie.position.set(sg * 1.75, -3.31, -0.02);
-      poste.castShadow = pie.castShadow = true;
-      signP.add(poste, pie);
-    }
+    const cartel = crearCartel(); // señal oficial CATAC 7 (cartel_refugio.js): la misma en los nueve mundos
+    cartel.grupo.position.set(0, ALTO, 8.2);
+    safe.add(cartel.grupo);
     // baliza
     const beaconMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -243,13 +223,18 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     const gx = pf.lx - qx * (lat - 0.2) * sg + fx * (fw - 0.5), gz = pf.lz - qz * (lat - 0.2) * sg + fz * (fw - 0.5);
     if (!free(sx, sz) || !free(gx, gz)) continue;
     const sy = pf.yaw - sg * 0.35; // ligeramente girado hacia el camino de llegada
-    signB.position.set(sx, 3.4, sz); signB.rotation.y = sy;
-    signP.position.set(sx - Math.sin(sy) * 0.12, 3.4, sz - Math.cos(sy) * 0.12); signP.rotation.y = sy;
+    cartel.grupo.position.set(sx, ALTO, sz); cartel.grupo.rotation.y = sy;
     pole.position.set(gx, 3.5, gz);
     flag.position.set(gx + qx * 1.4 * -sg, 6.0, gz + qz * 1.4 * -sg); flag.rotation.y = pf.yaw;
     break;
   }
-  return { group: safe, rotor, tailRotor, flag, ring, beaconMat, safeLight, beacon, portalFrame };
+  // los dos postes del cartel son sólidos (los postes y nada más: bajo el panel se puede pasar)
+  for (const sg of [-1, 1]) {
+    const c = cartel.grupo, a = c.rotation.y, lx = sg * POSTE_X, lz = -0.19;
+    const x = S0.x + c.position.x + Math.cos(a) * lx + Math.sin(a) * lz, z = S0.z + c.position.z - Math.sin(a) * lx + Math.cos(a) * lz;
+    addSolid(x - 0.14, x + 0.14, S0.y - 1, S0.y + 4, z - 0.14, z + 0.14, 'deco');
+  }
+  return { cartel, group: safe, rotor, tailRotor, flag, ring, beaconMat, safeLight, beacon, portalFrame };
 }
 
 /* ---------- emplazamiento del portal de rescate ----------

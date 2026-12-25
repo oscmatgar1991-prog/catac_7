@@ -886,6 +886,7 @@ export class Game {
     this.buildAbilities();
     // portal de rescate único del nivel, con la variante del héroe elegido
     this.portal.mount(world.sc.safeObj, def.element);
+    world.sc.safeObj.cartel?.ambientar(level.id); // el cartel del refugio, con el acabado de este clima
     if (!world.portalCleared) { world.portalCleared = true; clearPortalView(this); } // delante del portal, vista despejada (una vez por escenario)
     const pspots = this.portal.spots(this.safeSpots.length);
     if (pspots) this.safeSpots = pspots;
