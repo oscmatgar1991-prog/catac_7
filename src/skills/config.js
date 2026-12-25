@@ -348,7 +348,7 @@ export const HERO_SKILLS = {
     },
     // UMBRA — ECLIPSE SOLAR: el mundo se oscurece, la luna tapa el sol y libera energía oscura (ciega y marca)
     umbra: {
-      id: 'umbra', name: 'Umbra · Eclipse Solar', icon: '🌘', cd: 15, preludio: 1.65, // s de acecho felino antes del eclipse
+      id: 'umbra', name: 'Umbra · Eclipse Solar', icon: '🌘', cd: 15, preludio: 2.4, // s mínimos de cacería antes del eclipse (la recarga real se fija al nacer el eclipse)
       ownShield: true, protege: true, // sus 4 s de escudo solar van con ella, esté en el botón que esté
       prep: 0.8, exec: 3.2, recover: 0.4, // 4 s de escudo solar
       radius: 9, pulses: 3, damage: 6, blindT: 3, markT: 6, // pulsos de oscuridad: daño, cegar y marcar (+50 % daño recibido)

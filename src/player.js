@@ -137,7 +137,7 @@ export class Player {
     this.fly = null;
     this.moveMul = 1;
     this.boostMax = 1.5; this.boostRamp = 0.01; this.boostAge = 0;
-    this.powerBuffT = 0; this.shieldOwnT = 0; this.casting = 0; this.preludio = false;
+    this.powerBuffT = 0; this.shieldOwnT = 0; this.casting = 0; this.preludio = false; this.cazando = false;
   }
 
   // Superpone la pose de una habilidad (inclinación, aplastamiento, giro, desaparición) sobre la animación del modelo
@@ -461,7 +461,7 @@ export class Player {
     this.speedNow = hs;
 
     // salto
-    if (inp.jumpPressed && !this.preludio) this.jumpBuf = 0.14;
+    if (inp.jumpPressed && !this.preludio && !this.cazando) this.jumpBuf = 0.14;
     const canJump = !frozen && (this.grounded || this.coyote > 0 || this.swimming);
     if (this.grounded || this.swimming) this.airJumps = 0;
     else if (inp.jumpPressed && !canJump && !this.fly && !frozen && this.airJumps === 0 && this.hero.id === 'ambar') {

@@ -403,6 +403,8 @@ export class Game {
   }
   useAbility() {
     if (this.player.preludio) return false; // preparación felina de Penumbra: no se cancela ni se duplica
+    // CACERÍA de Dona: su botón ataca; los demás esperan
+    if (this.player.cazando) { const c = this._forced || this.abilities[this.abIndex]; return c && c.key === 'umbra' ? this.skills.recast('umbra') : false; }
     if (this.state !== 'playing' || this.player.locked) return false;
     const a = this._forced || this.abilities[this.abIndex]; // _forced: la 2.ª habilidad de un botón agrupado
     if (!a) return false;
@@ -628,6 +630,7 @@ export class Game {
   // Fuera del combate de jefe hace lo de siempre (el poder seleccionado).
   primaryAttack() {
     if (this.player.preludio) return false;
+    if (this.player.cazando) return this.skills.recast('umbra');
     // panel de clones abierto: atacar solo confirma si el jugador ya marcó uno (Tab / LB); nunca elige por él
     const mg = this.player.mirageGuard;
     if (mg && mg.selecting && mg.confirm()) return false; // ataque / X: confirma solo lo que el jugador ya señaló

@@ -28,6 +28,33 @@ const ZERO = { x: 0, y: 0, f: 0, w: 0 };
 const easeBack = (k) => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
 
 /* Estela luminosa: cinta entre la base y la punta del arma en los últimos fotogramas */
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// presilla de cinturón + correa con dos anillas: `asiento` es donde descansa el disco guardado
+let MAT_ENGANCHE = null;
+function engancheDisco(radio) {
+  const M = MAT_ENGANCHE || (MAT_ENGANCHE = {
+    cuero: new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.55, metalness: 0.5 }),
+    oro: new THREE.MeshStandardMaterial({ color: 0xd8a23e, roughness: 0.32, metalness: 0.9, emissive: 0x3a2405 }),
+    luz: new THREE.MeshBasicMaterial({ color: 0xffa520 }),
+  });
+  const pieza = (geo, mat, x, y, z) => { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); me.castShadow = true; return me; };
+  const presilla = new THREE.Group();
+  presilla.add(pieza(new THREE.BoxGeometry(0.05, 0.062, 0.02), M.cuero, 0, 0.012, 0));
+  presilla.add(pieza(new THREE.BoxGeometry(0.06, 0.012, 0.026), M.oro, 0, 0.038, 0));
+  presilla.add(pieza(new THREE.BoxGeometry(0.016, 0.016, 0.006), M.luz, 0, 0.012, 0.012));
+  presilla.add(pieza(new THREE.TorusGeometry(0.015, 0.0045, 8, 16), M.oro, 0, -0.016, 0.008));
+  const pendulo = new THREE.Group();
+  pendulo.position.set(0, -0.022, 0.01);
+  const fin = new THREE.Vector3(0, -0.042, 0.024), largo = fin.length();
+  const correa = pieza(new THREE.BoxGeometry(0.018, largo, 0.007), M.cuero, 0, fin.y / 2, fin.z / 2);
+  correa.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), fin.clone().normalize());
+  pendulo.add(correa);
+  pendulo.add(pieza(new THREE.TorusGeometry(0.013, 0.004, 8, 14), M.oro, 0, fin.y, fin.z));
+  const asiento = new THREE.Group();
+  asiento.position.set(0, fin.y - radio + 0.006, fin.z);
+  pendulo.add(asiento);
+  return { presilla, pendulo, asiento };
+}
 export class Trail {
   constructor(scene, color, color2, n = 22, gain = 1) {
     this.n = n; this.pts = []; this.k = 0; this.scene = scene; this.gain = gain;
@@ -253,15 +280,46 @@ export class WeaponSystem {
     parts.push({ w, holder, side: sx, S: side, bones: { hand: w3, wing: [w1, w2, w3, w4] }, scale: w.group.scale.x, home: true, wing: true });
     return true;
   }
+  // centro de las garras (vértices del extremo del antebrazo) en la pose de referencia; `dir` = eje codo → mano
+  garra(model, hb, dir) {
+    let sk = null;
+    model.root.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o; });
+    if (!sk || !hb.fore) return null;
+    const i0 = sk.skeleton.bones.indexOf(hb.fore);
+    const E = hb.fore.getWorldPosition(new THREE.Vector3());
+    hb.hand.getWorldPosition(dir).sub(E).normalize();
+    const g = sk.geometry.attributes, v = new THREE.Vector3(), list = [];
+    let max = 0;
+    for (let i = 0; i < g.position.count; i++) {
+      let peso = 0;
+      for (let k = 0; k < 4; k++) if (g.skinIndex.getComponent(i, k) === i0) peso += g.skinWeight.getComponent(i, k);
+      if (peso < 0.5) continue;
+      v.fromBufferAttribute(g.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld);
+      const t = (v.x - E.x) * dir.x + (v.y - E.y) * dir.y + (v.z - E.z) * dir.z;
+      if (t > max) max = t;
+      list.push([t, v.clone()]);
+    }
+    const c = new THREE.Vector3();
+    let n = 0;
+    for (const [t, q] of list) if (t > max - 0.035) { c.add(q); n++; }
+    return n ? c.divideScalar(n) : null;
+  }
   // DISCO EN LA MANO: agarrado por el borde, de canto, con la cara hacia fuera
   attachMano(model, W, side, frame, hb, parts) {
     const w = W.build();
-    hb.hand.getWorldPosition(_a);
-    if (hb.end) { hb.end.getWorldPosition(_b); _a.lerp(_b, 0.7); } // la palma
+    // LA GARRA REAL: en el modelo de Ámbar la malla de la mano va pegada al antebrazo y los huesos de la mano caen
+    // más allá de las uñas; por eso el punto de agarre se mide sobre los vértices, no sobre el hueso
+    const dedos = new THREE.Vector3();
+    const punta = this.garra(model, hb, dedos);
+    if (punta) _a.copy(punta);
+    else { hb.hand.getWorldPosition(_a); hb.hand.getWorldPosition(dedos); hb.fore.getWorldPosition(_b); dedos.sub(_b).normalize(); }
     frame.worldToLocal(_c.copy(_a));
     const sx = Math.sign(_c.x) || (side === 'R' ? -1 : 1);
-    const radio = 0.4 * w.group.scale.x; // el borde del cuerpo queda dentro del puño
-    _c.x += sx * 0.02; _c.z += radio * 1.12; _c.y -= radio * 0.1; // la mano queda en el borde, no tapada
+    const radio = 0.4 * w.group.scale.x;
+    // el centro va más allá de las uñas, en la dirección del antebrazo: las garras pisan el borde del disco
+    frame.getWorldQuaternion(_q);
+    dedos.applyQuaternion(_q.invert()).normalize();
+    _c.addScaledVector(dedos, radio * 0.74); _c.x += sx * 0.008;
     frame.localToWorld(_a.copy(_c));
     frame.getWorldQuaternion(_q);
     _q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sx * 0.85));
@@ -277,29 +335,57 @@ export class WeaponSystem {
     hb.hand.add(holder);
     parts.push({ w, holder, side: sx, S: side, bones: hb, scale: w.group.scale.x, home: true, brazos: true });
   }
-  // ANCLAJES DE LA CINTURA: uno a cada cadera, unidos a la pelvis (siguen cada paso, salto y vuelo sin flotar)
+  // ENGANCHES DE LA CINTURA: a cada lado del cinturón, una presilla unida a la pelvis de la que cuelga el disco
+  // como un llavero tecnológico (siguen cada paso, salto y vuelo; solo se balancean un poco)
   attachCintura(model, W, frame, parts) {
     const B = model.bones || {}, bone = B.root || B.spine;
     if (!bone || !B.thigh_L) return;
-    const H = model.height || 1.6, [cx, cy, cz] = W.cintura;
+    const H = model.height || 1.6, [cx, cy, cz] = W.cintura, ang = W.cinturaGiro ?? 0.84;
     B.thigh_L.getWorldPosition(_a); B.thigh_R.getWorldPosition(_b);
     const centro = frame.worldToLocal(_a.add(_b).multiplyScalar(0.5)).clone();
     parts.forEach((pt, i) => {
       const p = centro.clone().add(new THREE.Vector3(pt.side * cx * H, cy * H, cz * H));
       frame.localToWorld(_a.copy(p));
       frame.getWorldQuaternion(_q);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pt.side * 0.62)); // la cara se ve de frente y de lado
+      _q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pt.side * ang)); // +Z = hacia fuera de la cadera
       bone.getWorldQuaternion(_q2);
-      const back = new THREE.Group();
-      back.name = `funda_${W.id}_${i}`;
-      back.quaternion.copy(_q2.invert().multiply(_q));
-      back.position.copy(bone.worldToLocal(_a.clone()));
-      back.scale.setScalar(1 / this.boneScale(bone));
-      back.visible = false;
-      bone.add(back);
-      pt.back = back;
+      const clip = new THREE.Group(); // presilla fija en el cinturón
+      clip.name = `funda_${W.id}_${i}`;
+      clip.quaternion.copy(_q2.invert().multiply(_q));
+      clip.position.copy(bone.worldToLocal(_a.clone()));
+      clip.scale.setScalar(1 / this.boneScale(bone));
+      const { presilla, pendulo, asiento } = engancheDisco(0.4 * pt.scale);
+      clip.add(presilla, pendulo);
+      bone.add(clip);
+      pt.clip = clip;
+      pt.pend = { g: pendulo, x: 0, z: 0, vx: 0, vz: 0, pos: null, vel: new THREE.Vector3() };
+      pt.back = asiento;
       pt.mount = 'hand';
     });
+  }
+  // BALANCEO DE LO COLGADO: un péndulo muy amortiguado movido por la aceleración del personaje
+  colgar(inst, dt) {
+    const m = inst.model;
+    if (!(dt > 0)) return;
+    dt = Math.min(dt, 0.05);
+    m.root.getWorldPosition(_a);
+    m.root.getWorldQuaternion(_q).invert();
+    const pl = this.g.player, aire = pl && pl.model === m && !pl.grounded ? 0.2 : 0; // en el aire las piernas suben: el disco se abre
+    for (const pt of inst.parts) {
+      const s = pt.pend;
+      if (!s) continue;
+      if (!s.pos || s.pos.distanceTo(_a) > 1.5) { s.pos = _a.clone(); s.vel.set(0, 0, 0); s.x = s.z = s.vx = s.vz = 0; }
+      _b.subVectors(_a, s.pos).divideScalar(dt);       // velocidad
+      _c.subVectors(_b, s.vel).applyQuaternion(_q);    // cambio de velocidad, en ejes del personaje
+      s.vel.copy(_b); s.pos.copy(_a);
+      const rapidez = Math.min(1, Math.hypot(_b.x, _b.z) / 6);
+      const paso = Math.sin((m.phase || 0) + (pt.side > 0 ? 0 : Math.PI)) * 0.07 * rapidez;
+      s.vx += (-110 * (s.x - paso) - 11 * s.vx) * dt + clamp(_c.z, -2, 2) * 0.16;
+      s.vz += (-110 * (s.z - aire) - 11 * s.vz) * dt + clamp(Math.abs(_c.y) + Math.abs(_c.x), 0, 2) * 0.1;
+      s.x = clamp(s.x + s.vx * dt, -0.2, 0.2);
+      s.z = clamp(s.z + s.vz * dt, 0, 0.22);            // solo hacia fuera: nunca se mete en el cuerpo
+      s.g.rotation.set(-s.z, 0, s.x * 0.8);
+    }
   }
   // FUNDA EN LA ESPALDA: soporte unido al pecho donde descansa el arma guardada (sigue a la animación).
   // Armas largas en diagonal; armas dobles (discos, cuchillas) una a cada lado de la espalda.
@@ -438,7 +524,7 @@ export class WeaponSystem {
       }
     }
     void s;
-    if (W.brazos) this.brazos(inst, dt, fx);
+    if (W.brazos) { this.brazos(inst, dt, fx); this.colgar(inst, dt); }
     // POSTURA CON ARMA (grip.js): solo en guardia; al atacar, defender o usar una habilidad se retira
     const pl = this.g.player;
     const ally = this.cur !== inst && inst.k > 0.99; // compañero del equipo que lleva el arma en la mano
@@ -509,7 +595,7 @@ export class WeaponSystem {
   // Al cambiar de mundo: quita las armas colgadas de los héroes (sus modelos continúan; si no, se apilaba una por mundo)
   detach() {
     for (const inst of this.inst.values()) {
-      for (const pt of inst.parts) { pt.holder.removeFromParent(); if (pt.back) pt.back.removeFromParent(); }
+      for (const pt of inst.parts) { pt.holder.removeFromParent(); if (pt.back) pt.back.removeFromParent(); if (pt.clip) pt.clip.removeFromParent(); }
       inst.model.armFx = null;
     }
     this.inst.clear(); this.cur = null;

@@ -147,6 +147,15 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     const signP = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x223322 }));
     signP.position.set(0, 3.4, 8.08);
     safe.add(signP);
+    // SOPORTE DEL CARTEL: dos postes desde el suelo (hijos del panel: van con él a donde lo coloque el portal)
+    for (const sg of [-1, 1]) {
+      const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.4, 10), signP.material);
+      poste.position.set(sg * 1.75, -1.7, -0.02);
+      const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.14, 12), signP.material);
+      pie.position.set(sg * 1.75, -3.31, -0.02);
+      poste.castShadow = pie.castShadow = true;
+      signP.add(poste, pie);
+    }
     // baliza
     const beaconMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,

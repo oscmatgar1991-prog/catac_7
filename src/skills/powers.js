@@ -1,3 +1,4 @@
+import { Caceria } from './dona_caceria.js';
 import { Felina, puedeFelina } from './dona_felina.js';
 import * as THREE from 'three';
 import { EscudoEspejismo } from './escudo_espejismo.js';
@@ -328,19 +329,46 @@ export class UmbraSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose;
-    // ACECHO FELINO (con los pies en el suelo): baja a cuatro patas, avanza en silencio, se incorpora y enlaza con
-    // el eclipse de siempre. Umbra protegía desde la pulsación: durante el acecho sigue siendo intocable.
+    // MODO DE CACERÍA (con los pies en el suelo): se echa a cuatro patas, acecha y corre como un lince con el jugador
+    // al mando; al pulsar PODER otra vez (o a los 4,5 s) frena, se recoge y enlaza con el eclipse de siempre.
+    // Es intocable al transformarse y al cargar; mientras corre libre, no.
     const libre = () => { this.p.evadeT = Math.max(this.p.evadeT, 0.15); };
-    const previas = !puedeFelina(this.p) ? [] : [
-      { name: 'descenso', dur: 0.4, enter: () => { this.fel = new Felina(this, true); }, tick: (dt, k) => { libre(); this.fel.descender(dt, k); } },
-      { name: 'acecho', dur: 0.9, tick: (dt, k) => { libre(); this.fel.acechar(dt, k); } },
-      { name: 'salto-arriba', dur: 0.35, tick: (dt, k) => { libre(); this.fel.incorporar(dt, k); }, exit: () => this.fel.fin() },
+    const polvo = (n, k) => { const p = this.p; for (let j = 0; j < n; j++) this.g.fx.dustPuff(p.pos.x + rnd(-0.4, 0.4), p.pos.y + 0.05, p.pos.z + rnd(-0.4, 0.4), k); };
+    this.cazo = puedeFelina(this.p);
+    const previas = !this.cazo ? [] : [
+      { name: 'descenso', dur: 0.5, enter: () => { this.fel = new Caceria(this); }, tick: (dt, k) => { libre(); this.fel.bajar(dt, k); } },
+      { name: 'acecho', dur: 0.55, tick: (dt, k) => { libre(); this.fel.acechar(dt, k); } },
+      { name: 'caceria', dur: 4.5, enter: () => this.soltarCaza(polvo), tick: (dt) => {
+        const p = this.p;
+        this.tCaza += dt;
+        p.moveMul = lerp(1, 1.75, ease(Math.min(1, this.tCaza / 0.8))); // aceleración progresiva hasta el sprint
+        this.fel.cazar(dt);
+        if (this.boton) this.g.toolCd[this.boton] = 0;                  // el botón sigue encendido: ataca al pulsarlo
+        if (p.swimming || p.scripted || p.locked || p.fly) this.endStage();
+      }, exit: () => { const p = this.p; p.cazando = false; p.moveMul = 1; p.preludio = true; this.v0 = { x: p.vx, z: p.vz }; polvo(8, 0.7); } },
+      { name: 'frenada', dur: 0.35, tick: (dt, k) => { const p = this.p, r = (1 - k) * (1 - k); libre(); if (!p.swimming) { p.vx = this.v0.x * r; p.vz = this.v0.z * r; } this.fel.frenar(dt, k); } },
+      { name: 'carga', dur: 0.45, tick: (dt, k) => {
+        libre(); this.fel.cargar(dt, k);
+        const c = this.center(0.25), a = rnd(0, TAU); // la energía de Umbra se concentra en ella
+        this.g.fx.spark.emit(c.x + Math.cos(a) * 1.3, c.y + rnd(-0.2, 0.7), c.z + Math.sin(a) * 1.3, -Math.cos(a) * 3.6, 0, -Math.sin(a) * 3.6, 0.34, 0.16, 0.03, 0xc9a8ff, 0x4a1a90, 0.85, 0, 0, 0);
+      } },
     ];
     return [...previas, ...conRemolino(this, [
-      { name: 'oscurecer', dur: d.prep, enter: this.enterDark, tick: this.tickDark },
+      { name: 'oscurecer', dur: d.prep, enter: this.enterDark, tick: (dt, k) => { this.tickDark(dt, k); if (this.fel) { this.fel.saltar(dt, Math.min(1, k / 0.85)); if (k >= 0.85) { this.fel.fin(); this.fel = null; } } } },
       { name: 'energia-oscura', dur: d.exec, enter: this.enterBurst, tick: this.tickBurst },
       { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); this.sombra.fin(); }, tick: (dt, k) => { pose.dy = lerp(0.5, 0, k); pose.rx = lerp(-0.2, 0, k); } },
     ], { r: d.radius * 0.8, colors: [0x07040e, 0x3a1470, 0x9a4ae8], flow: -1, spin: -1, arms: 3, n: 90, grow: (s, i, k) => (i === 0 ? 0.3 + 0.5 * k : 0.8 + 0.2 * Math.sin(s.t * 3)), alpha: (s, i, k) => (i === 0 ? k : 1) })];
+  }
+  // segunda pulsación de PODER durante la cacería: atacar ya
+  get canRecast() { return this.stageName === 'caceria'; }
+  recast() { if (!this.canRecast) return false; this.endStage(); return true; }
+  soltarCaza(polvo) {
+    const p = this.p, b = this.g.abilities.find((x) => x.key === this.key);
+    this.boton = b && b.id; this.tCaza = 0;
+    p.preludio = false; p.cazando = true;
+    p.vx = Math.sin(p.facing) * 5; p.vz = Math.cos(p.facing) * 5; // impulso inicial de las patas traseras
+    polvo(10, 0.8); this.sfx('dark');
+    ui.banner('find', '🐾', '¡De cacería! Pulsa PODER otra vez para atacar');
   }
   enterDark() {
     const d = this.def, total = d.prep + d.exec + d.recover + 0.6;
@@ -358,7 +386,7 @@ export class UmbraSkill extends Skill {
     this.shield = followShield(this, { color: 0x12042a, rim: 0x9a4ae8, op: 0.3, aros: false });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
-  cleanup() { quitaRemolino(this); if (this.fel) { this.fel.fin(); this.fel = null; } this.p.preludio = false; if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
+  cleanup() { quitaRemolino(this); if (this.fel) { this.fel.fin(); this.fel = null; if (this.g.armButton) this.g.armButton(this.key); } if (this.cazo) { this.p.cazando = false; this.p.moveMul = 1; } this.p.preludio = false; if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
   tickDark(dt, k) {
     const pose = this.pose;
     pose.rx = -0.25 * k; pose.dy = 0.5 * ease(k); // se eleva un poco, mirando al cielo

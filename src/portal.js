@@ -619,7 +619,7 @@ function buildFuego(mobile) {         // 2. SANTUARIO DE LA LLAMA — Komodo
   }
   const fig = grp(root, 0, HC + W + 1.35, 0.25);
   add(fig, GEO.cyl6, basalt2, 0, -0.65, -0.1, 0, 0, 0, [0.55, 0.3, 0.5]);
-  figKomodo(fig, ash, gemO, flameB);
+  figKomodo(grp(fig, 0, -0.17, 0), ash, gemO, flameB); // baja hasta apoyar en el pedestal
   fig.scale.setScalar(1.55); fig.position.y += 0.4;
   anims.push((t) => {
     for (const q of flames) {
@@ -673,7 +673,7 @@ function buildArena(mobile) {         // 3. SANTUARIO DE LAS DUNAS — Feneco
   }
   const fig = grp(root, 0, HC + W + 1.15, 0.3);
   add(fig, GEO.cyl, sand2, 0, -0.6, -0.1, 0, 0, 0, [0.5, 0.22, 0.45]);
-  figFennec(fig, sand3, gemO, gemY);
+  figFennec(grp(fig, 0, -0.14, 0), sand3, gemO, gemY); // baja hasta apoyar en el pedestal
   fig.scale.setScalar(1.55); fig.position.y += 0.4;
   const veil = live(add(root, new THREE.TorusGeometry(3.6, 0.03, 4, 60), glowT(0xffd080, 1.8, 0.5), 0, 0.08, 0, Math.PI / 2));
   anims.push((t) => { veil.rotation.z = t * 0.4; veil.scale.setScalar(1 + Math.sin(t * 1.4) * 0.02); });
@@ -737,9 +737,9 @@ function buildHielo(mobile) {         // 4. SANTUARIO DE CRISTAL — Zorra árti
   const flakeM = new THREE.MeshBasicMaterial({ map: snowTex(), color: new THREE.Color(0xdff2ff).multiplyScalar(1.6), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   for (let i = 0; i < 7; i++) { const a = (i + 0.5) / 7 * Math.PI; add(root, GEO.plane, flakeM, Math.cos(a) * (W + 0.28), HC + Math.sin(a) * (W + 0.28), 0.37, 0, 0, a, 0.32); }
   for (const s of SIDES) for (let k = 0; k < 3; k++) add(root, GEO.plane, flakeM, s * (COL + 0.02), 0.9 + k * 1.1, 0.44, 0, 0, k, 0.3);
-  const fig = grp(root, 0, HC + W + 1.45, 0.15);
+  const fig = grp(root, 0, HC + W + 1.33, 0.15); // el pedestal asienta en el arco
   add(fig, GEO.cyl6, frost, 0, -0.65, -0.1, 0, 0, 0, [0.5, 0.25, 0.45]);
-  figFox(fig, snow, violet, glint);
+  figFox(grp(fig, 0, -0.17, 0), snow, violet, glint); // baja hasta apoyar en el pedestal
   fig.scale.setScalar(1.55); fig.position.y += 0.4;
   // aurora sobre el arco
   const aur = live(add(root, new THREE.PlaneGeometry(7, 2.2, 24, 1), new THREE.ShaderMaterial({
@@ -962,7 +962,7 @@ function buildTierra(mobile) {        // 7. SANTUARIO DE LA VIDA — Lince
   tendr.visible = false;
   const fig = grp(root, 0, HC + W + 1.45, 0.25);
   add(fig, GEO.cyl, stone2, 0, -0.7, -0.1, 0, 0, 0, [0.5, 0.22, 0.45]);
-  figLynx(fig, M(0xc8a878), moss2, gemG, M(0x3a2a1a));
+  figLynx(grp(fig, 0, -0.2, 0), M(0xc8a878), moss2, gemG, M(0x3a2a1a)); // baja hasta apoyar en el pedestal
   fig.scale.setScalar(1.55); fig.position.y += 0.4;
   anims.push((t, dt, st) => {
     for (let i = 0; i < vines.length; i++) vines[i].rotation.z = Math.sin(t * 1.3 + i) * 0.12;
