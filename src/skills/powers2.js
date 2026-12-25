@@ -1809,11 +1809,11 @@ export class VisionSkill extends Skill {
     const d = this.def, pose = this.pose;
     return [
       { name: 'activar-ojos', dur: d.prep, enter: () => { this.ojos = new Ojos(this); this.vigia = new Vigia(this); this.sfx('tapetumCarga'); }, tick: (dt, k) => {
-        this.ojos.set('uLid', Math.min(1, k / 0.6)); this.vigia.update(dt, null, 0); // concentración: cierra los ojos un instante
+        this.vigia.update(dt, null, 0); // concentración (los ojos siguen abiertos)
       } },
       { name: 'vision', dur: d.exec, enter: this.enterVision, tick: this.tickVision },
       { name: 'recuperacion', dur: d.recover, enter: () => { if (this.amb) this.amb.end(); }, tick: (dt, k) => {
-        this.ojos.set('uGlow', 0); this.ojos.set('uLid', k < 0.5 ? 0.34 + 0.66 * Math.sin(Math.PI * k) : Math.sin(Math.PI * k)); this.ojos.update(dt, this.t, 0); this.vigia.update(dt, null, 1 - k);
+        this.ojos.set('uGlow', 0.25 * (1 - k)); this.ojos.update(dt, this.t, 0); this.vigia.update(dt, null, 1 - k);
       } },
     ];
   }
@@ -1879,9 +1879,6 @@ export class VisionSkill extends Skill {
     if (this.scanT <= 0) { this.scanT = 0.5; this.scan(false); }
     // OJOS: se abren de golpe, la luz crece desde el centro y en el último segundo se apaga poco a poco
     const brillo = clamp((t - 0.16) / 0.3, 0, 1) * (resta < 1 ? 0.25 + 0.75 * Math.max(0, resta) : 1);
-    // abre despacio y se queda con el párpado relajado: mirada tranquila, nunca desorbitada
-    const abre = clamp((t - 0.14) / 0.75, 0, 1);
-    this.ojos.set('uLid', 1 - 0.66 * abre * abre * (3 - 2 * abre));
     const azul = clamp((t - 0.34) / 0.3, 0, 1);                                    // primero el verde, enseguida el azul
     this.ojos.u.uGlow.value.set(brillo, brillo * Math.min(1, azul * 1.6));
     this.ojos.u.uGrow.value.set(clamp((t - 0.16) / 0.45, 0, 1), azul);

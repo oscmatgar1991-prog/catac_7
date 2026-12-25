@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 /* ======================================================================
    VISIÓN A TRAVÉS DEL ESCENARIO (combate de jefe)
-   Lo que queda entre la cámara y el héroe, o entre la cámara y el jefe (copas de árboles, muros,
-   casas…), se vuelve semitransparente con un tramado: el combate se ve siempre.
+   Lo que queda entre la cámara y el héroe, o entre la cámara y el jefe (muros, casas…;
+   los árboles no), se vuelve semitransparente con un tramado: el combate se ve siempre.
    Se inyecta en los materiales del escenario (world.mats) una sola vez; fuera del combate de jefe
    está apagado (uSeeOn = 0) y el escenario se ve exactamente igual que antes.
    ====================================================================== */
@@ -39,7 +39,10 @@ const FRAG_BODY = `
 
 const patched = new WeakSet();
 export function enableSeeThrough(mats) {
+  // los árboles y palmeras NO se traman: sus troncos se veían «deshechos en granos» y la cámara ya esquiva las copas
+  const arboles = new Set([mats && mats.trees, mats && mats.treeInst]);
   for (const m of new Set(Object.values(mats || {}))) {
+    if (arboles.has(m)) continue;
     if (!m || patched.has(m) || !m.isMaterial || m.isShaderMaterial) continue;
     patched.add(m);
     const prev = m.onBeforeCompile;
