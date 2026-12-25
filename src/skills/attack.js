@@ -124,7 +124,7 @@ export class Attack extends Staged {
       const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n;
       const y = this.gy(x, z) + 1.0;
       for (const s of near) {
-        if (s.tag === 'tree' || s.tag === 'rail' || s.tag === 'fence' || s.tag === 'obstacle') continue;
+        if (s.tag === 'tree' || s.tag === 'rail' || s.tag === 'fence' || s.tag === 'obstacle' || s.tag === 'deco') continue;
         if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y > s.y0 && y < s.y1 && s.y1 - this.gy(x, z) > 1.2) return true;
       }
     }

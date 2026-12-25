@@ -422,6 +422,7 @@ export function build(K, { scene }) {
   K.cand('street', 69, TUN.floor, TUN.z - 0.8, { zone: 'túnel del minero', type: 'ground' });
   // arbustos que esconden la entrada oeste
   for (const dz of [-3.6, 3.6]) K.tree('shrub', TUN.x0 + 3, TUN.z + dz, 1.4);
+  (K.libre || (K.libre = [])).push({ x: TUN.x0 + 3, z: TUN.z, r: 7 }); // la entrada del túnel queda libre
 
   /* ================= LADERAS QUEMADAS (ESTE) ================= */
   for (const p of K.scatter(110, { x0: 70, x1: 108, z0: -86, z1: 22 }, { minDist: 4, accept: (x, z, h) => h < 14 && Math.abs(z - TUN.z) > 5 })) {

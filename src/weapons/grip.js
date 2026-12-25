@@ -26,7 +26,8 @@ export const STANCES = {
   // Dona: dalle cruzado ante el cuerpo, a dos manos
   lira:   { hand: [-0.42, -0.68, 0.42], dir: [0.9, 0.35, 0.25], turn: 3.14, pole: [0.8, -0.45, -0.4], lean: 0.04, twist: 0.1, breath: 2.2, neutral: true, wrap: 0.28, two: -0.24, passes: 4, air: true },
   // Nilo: bumerán junto a la cadera, relajado y listo para lanzar
-  nilo:   { hand: [0.45, -0.76, 0.2], dir: [0.45, 0.62, 0.64], side: [0, 0, 1], pole: [0.6, -0.2, -0.8], lean: -0.02, twist: -0.18, breath: 2.6 },
+  // muñeca recta (neutral) y antebrazo que gira como mucho `roll` radianes: al orientar la mano, su muñeca se veía quebrada
+  nilo:   { hand: [0.45, -0.76, 0.2], dir: [0.45, 0.62, 0.64], side: [0, 0, 1], pole: [0.6, -0.2, -0.8], lean: -0.02, twist: -0.18, breath: 2.6, neutral: true, roll: 0.5 },
   // Voya: cetro erguido al costado, porte solemne
   voya:   { hand: [0.42, -0.65, 0.36], dir: [0.42, 1, 0.15], pole: [0.65, -0.55, -0.5], lean: -0.03, twist: 0.06, breath: 1.4, neutral: true, wrap: 0.3, fist: 0.55, air: true },
   // Ámbar: los discos los sujetan sus alas; solo porte del cuerpo
@@ -176,7 +177,8 @@ function neutral(inst, pt, c, w) {
   const s = v().set(0, 1, 0).applyQuaternion(pt.holder.getWorldQuaternion(q()));
   const want = dirW(v(), c.dir, pt.side);
   s.addScaledVector(f, -s.dot(f)).normalize(); want.addScaledVector(f, -want.dot(f)).normalize();
-  const ang = clamp(Math.atan2(v().crossVectors(s, want).dot(f), s.dot(want)), -2.4, 2.4);
+  const max = c.roll ?? 2.4; // giro máximo del antebrazo sobre su eje
+  const ang = clamp(Math.atan2(v().crossVectors(s, want).dot(f), s.dot(want)), -max, max);
   turn(model, hb.fore, q().setFromAxisAngle(f, ang * w));
   const other = pt.S === 'R' ? 'L' : 'R';
   if (c.fist && model.handPose) model.handPose[`grip${other}`] = c.fist * w;

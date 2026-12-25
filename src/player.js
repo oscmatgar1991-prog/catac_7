@@ -960,7 +960,7 @@ export class ChaseCam {
     const ox = tgt.x, oy = tgt.y, oz = tgt.z;
     const ddx = desired.x - ox, ddy = desired.y - oy, ddz = desired.z - oz;
     for (const s of near) {
-      if (s.tag === 'tree' || this.libre) continue;
+      if (s.tag === 'tree' || s.tag === 'deco' || this.libre) continue; // ('deco': arbustos y rocas pequeñas no acercan la cámara)
       let tmin = 0, tmax = 1;
       const slab = (o, d, mn, mx) => {
         if (Math.abs(d) < 1e-6) return o >= mn && o <= mx;

@@ -67,6 +67,7 @@ export function modelBatch() {
             im.setMatrixAt(i, Mx);
           });
           im.instanceMatrix.needsUpdate = true;
+          im.userData.file = file; // (solidos_extra.js)
           im.castShadow = shadow; im.receiveShadow = true;
           im.computeBoundingSphere();
           group.add(im);

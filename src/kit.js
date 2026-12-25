@@ -292,7 +292,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
   const solids = [], buildings = [], cands = [], sites = [], signs = [];
   const treeList = {};
   const density = mobile ? 0.55 : 1;
-  const K = { rng, batch, solids, buildings, cands, sites, signs, density, mobile, extra: {} };
+  const K = { rng, batch, solids, buildings, cands, sites, signs, density, mobile, extra: {}, sueltos: [] };
 
   const solid = (x0, x1, y0, y1, z0, z1, tag = 'static') => {
     const s = { x0, x1, y0, y1, z0, z1, tag, dyn: false, dx: 0, dy: 0, dz: 0, _q: 0 };
@@ -327,6 +327,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
     if (K.keepOut && K.keepOut(x, z, s)) return; // claro reservado por el escenario
     batch.add(unitIco, 'flat', M4(x, y + sy * 0.3, z, sx, sy, sz, ry), color);
     if (solidBox && s > 1.1) solid(x - sx * 0.8, x + sx * 0.8, y - 1, y + sy * 1.0, z - sz * 0.8, z + sz * 0.8, 'rock');
+    else if (sy * 1.3 > 0.6) K.sueltos.push({ x, z, r: Math.min(sx, sz) * 0.8, top: y + sy * 1.3 }); // roca mediana: su sólido se añade al final (solidos_extra.js)
   };
 
   K.tree = (kind, x, z, s = 1) => {
@@ -359,6 +360,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
         col.setRGB(t.tint, t.tint, t.tint);
         mesh.setColorAt(i, col);
       });
+      mesh.userData.file = kind; // (solidos_extra.js)
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.castShadow = !mobile;

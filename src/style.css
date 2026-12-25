@@ -1723,3 +1723,51 @@ html.touch .prem-hud { top: 128px; left: 10px; transform: scale(.72); transform-
 .guia.fija::after { display: none; }
 .guia.fija .g-ok, .guia.fija .g-rep, .guia.fija .g-skip { min-height: 30px; }
 @media (max-height: 560px) and (orientation: landscape) { .guia.fija { width: min(300px, 40vw); } .guia.fija.heroe { width: min(330px, 45vw); } }
+
+/* ---------- PRESENTACIÓN DEL HÉROE: identidad tipográfica ----------
+   Misma fuente, posición y jerarquía para los ocho. El blanco es la base de CATAC 7; el elemento solo tiñe
+   la mitad inferior de las letras (--t1, --t2) y la línea del elemento (--sub). --fx: detalle dentro de la letra. */
+#reveal-title { position: fixed; left: 6%; bottom: 17%; text-align: left; pointer-events: none; z-index: 30; opacity: 0; transition: opacity .7s ease; color: #fff; font-family: inherit;
+  --t1: #f1f3f6; --t2: #cfd6de; --sub: #eef1f5; --glow: rgba(255,255,255,.2); --fx: linear-gradient(transparent, transparent); }
+#reveal-title .rv-name, #reveal-title .rv-sub { width: max-content; white-space: nowrap; text-transform: uppercase; opacity: 0; }
+#reveal-title .rv-name { position: relative; font-size: clamp(34px, 6.5vw, 84px); font-weight: 900; letter-spacing: .12em; line-height: 1;
+  padding-top: .2em; margin-top: -.2em; /* deja sitio a la tilde (ÁMBAR) dentro del relleno */
+  background-image: var(--fx), linear-gradient(180deg, #fff 0%, #fff 50%, var(--t1) 74%, var(--t2) 96%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+/* destello que cruza el nombre una sola vez al aparecer */
+#reveal-title .rv-name::after { content: attr(data-t); position: absolute; left: 0; top: 0; padding-top: .2em; opacity: 0;
+  background: linear-gradient(105deg, transparent 42%, var(--sheen, #fff) 50%, transparent 58%) no-repeat; background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+#reveal-title .rv-sub { margin-top: .5em; font-size: clamp(13px, 1.8vw, 22px); letter-spacing: .35em; color: var(--sub); text-shadow: 0 0 2px rgba(0,0,0,.9), 0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.75); }
+/* sombra oscura para el contraste sobre fondos claros + halo tenue del elemento */
+#reveal-title .rv-name { filter: drop-shadow(0 0 1px rgba(0,0,0,.6)) drop-shadow(0 2px 3px rgba(0,0,0,.7)) drop-shadow(0 4px 18px rgba(0,0,0,.5)) drop-shadow(0 0 14px var(--glow)); }
+#reveal-title::before { content: ''; position: absolute; z-index: -1; inset: -45% -28% -55% -22%; background: radial-gradient(closest-side, rgba(4,8,16,.44), rgba(4,8,16,.24) 55%, transparent); }
+#reveal-title.on .rv-name { animation: rv-name .75s cubic-bezier(.2,.7,.2,1) both; }
+#reveal-title.on .rv-name::after { animation: rv-sheen 1.1s ease-in-out .4s both; }
+#reveal-title.on .rv-sub { animation: rv-sub .7s ease .55s both; }
+@keyframes rv-name { from { opacity: 0; transform: translateY(.14em); } to { opacity: 1; transform: none; } }
+@keyframes rv-sheen { 0% { opacity: 1; background-position: 100% 0; } 99% { opacity: 1; } 100% { opacity: 0; background-position: 0 0; } }
+@keyframes rv-sub { from { opacity: 0; transform: translateX(-.6em); } to { opacity: .95; transform: none; } }
+/* JAGLION — ROCA: blanco mineral, vetas de obsidiana y un filo volcánico */
+#reveal-title[data-hero="jago"] { --t1: #ddd6ce; --t2: #ff9a4d; --sub: #f3e9dc; --glow: rgba(255,120,40,.22);
+  --fx: linear-gradient(115deg, transparent 17%, rgba(62,52,74,.55) 19%, transparent 23%, transparent 58%, rgba(62,52,74,.42) 60%, transparent 63%, transparent 81%, rgba(255,138,60,.55) 83%, transparent 86%); }
+/* KAIRO — FUEGO: blanco incandescente, naranja y rojo lava */
+#reveal-title[data-hero="kairo"] { --t1: #ffc46b; --t2: #ff5a24; --sub: #ffe3c4; --glow: rgba(255,96,24,.36); --sheen: #fff3d6; }
+/* KYRA — NIEVE: blanco glaciar y facetas de hielo */
+#reveal-title[data-hero="kyra"] { --t1: #cdefff; --t2: #7cc8f4; --sub: #dff5ff; --glow: rgba(130,210,255,.32);
+  --fx: linear-gradient(128deg, transparent 24%, rgba(150,214,255,.5) 25%, transparent 33%, transparent 66%, rgba(150,214,255,.42) 67%, transparent 72%); }
+/* DONA — TIERRA: blanco marfil y tonos minerales */
+#reveal-title[data-hero="lira"] { --t1: #ead9b8; --t2: #bd9465; --sub: #efe3cb; --glow: rgba(190,148,96,.26); --sheen: #fff6e2; }
+/* BADA — ARENA: blanco dorado con destellos de arena */
+#reveal-title[data-hero="halley"] { --t1: #ffe4a8; --t2: #eeb04c; --sub: #ffedc6; --glow: rgba(255,190,70,.3); --sheen: #fff4cf;
+  --fx: radial-gradient(circle at 14% 68%, #d99a35 0 .022em, transparent .034em), radial-gradient(circle at 33% 80%, #fff 0 .02em, transparent .032em), radial-gradient(circle at 52% 62%, #d99a35 0 .018em, transparent .03em), radial-gradient(circle at 71% 76%, #fff 0 .022em, transparent .034em), radial-gradient(circle at 89% 66%, #d99a35 0 .02em, transparent .032em); }
+/* VOYA — ÉTER: blanco luminoso, violeta y turquesa */
+#reveal-title[data-hero="voya"] { --t1: #e4dcff; --t2: #b9a4ff; --sub: #e2dcff; --glow: rgba(150,110,255,.34); --sheen: #d8fffb;
+  --fx: linear-gradient(105deg, transparent 30%, rgba(95,226,216,.42) 52%, transparent 74%); }
+/* NILO — AGUA: blanco, turquesa y azul océano */
+#reveal-title[data-hero="nilo"] { --t1: #8fe6ea; --t2: #3496e6; --sub: #d4f6fb; --glow: rgba(40,170,230,.32); --sheen: #e6ffff; }
+/* ÁMBAR — VIENTO: blanco plateado, azul claro y estelas de aire */
+#reveal-title[data-hero="ambar"] { --t1: #dfe6ee; --t2: #9fcdf2; --sub: #e4f1ff; --glow: rgba(160,205,255,.28);
+  --fx: linear-gradient(174deg, transparent 56%, rgba(150,196,240,.5) 58%, transparent 61%, transparent 70%, rgba(150,196,240,.4) 72%, transparent 75%); }
+@media (prefers-reduced-motion: reduce) { #reveal-title.on .rv-name, #reveal-title.on .rv-sub { animation-name: rv-fade; } #reveal-title.on .rv-name::after { animation: none; } }
+@keyframes rv-fade { from { opacity: 0; } to { opacity: 1; } }

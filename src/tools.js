@@ -76,7 +76,7 @@ function rope(G) {
   const near = world.solidsNear(p.pos.x - 16, p.pos.x + 16, p.pos.z - 16, p.pos.z + 16, []);
   const lista = [];
   for (const s of near) {
-    if (s.tag === 'tree' || s.tag === 'rail' || s.tag === 'fence' || s.tag === 'obstacle' || s.tag === 'dome' || s.tag === 'abyss_wall') continue;
+    if (s.tag === 'tree' || s.tag === 'rail' || s.tag === 'fence' || s.tag === 'obstacle' || s.tag === 'dome' || s.tag === 'abyss_wall' || s.tag === 'deco') continue;
     const rise = s.y1 - p.pos.y;
     if (rise < 2.6 || rise > 13) continue;
     if (s.x1 - s.x0 < 1.6 || s.z1 - s.z0 < 1.6) continue;

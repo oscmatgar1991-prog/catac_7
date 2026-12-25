@@ -16,6 +16,7 @@ import { createBackdrop } from './backdrop.js';
 import { createFoliage } from './foliage.js';
 import { crearRoca } from './rocagfx.js';
 import { propPiece } from './props.js';
+import { solidosExtra } from './solidos_extra.js';
 
 export function createWorld(scene, renderer, { quality = 'high', scenario = 'flood' } = {}) {
   const def = SCENARIOS[scenario] || SCENARIOS.flood;
@@ -27,6 +28,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   let nuevosOk = placeNuevos3D(K, sc, scenario, scene); // modelos 3D nuevos de cada mundo
   let decorOk = placeFantasyDecor(K, sc, scenario, scene); // cristales mágicos y torre de fantasía con los colores de cada mundo
   if (sc.despues) sc.despues(); // ajustes de colisión que deben esperar a que todo esté repartido (puentes de Terremoto)
+  solidosExtra(scene, K, sc); // arbustos, cactus, rocas sueltas, cristales…: lo que se veía y se atravesaba
   const look = cartoonLook(sc.look, scenario); // paleta viva común a todos los escenarios (toon.js)
   sc.look = look;
   const wcfg = sc.water || { mode: 'none' };
@@ -154,11 +156,13 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   const CELL = 8;
   const GN = 256 / CELL;
   const grid = Array.from({ length: GN * GN }, () => []);
-  for (const s of sc.solids) {
+  const alGrid = (s) => {
     const i0 = clamp(Math.floor((s.x0 + 128) / CELL), 0, GN - 1), i1 = clamp(Math.floor((s.x1 + 128) / CELL), 0, GN - 1);
     const j0 = clamp(Math.floor((s.z0 + 128) / CELL), 0, GN - 1), j1 = clamp(Math.floor((s.z1 + 128) / CELL), 0, GN - 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) grid[j * GN + i].push(s);
-  }
+  };
+  for (const s of sc.solids) alGrid(s);
+  W.addSolid = (s) => { sc.solids.push(s); alGrid(s); }; // sólidos que se añaden después (arbustos de foliage.js)
   W.dynSolids = [];
   // retira sólidos del escenario que cumplan una condición (p. ej. la vegetación delante del portal); devuelve cuántos
   W.removeSolids = (pred) => {

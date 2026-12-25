@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { makeRng } from './utils.js';
-import { terrainH } from './terrain.js';
+import { terrainH, CFG } from './terrain.js';
 import { toonMat } from './toon.js';
 
 // VEGETACIÓN REDONDEADA: arbustos y florecillas que salpican solo las zonas de césped del mapa (se detectan por el color
-// del suelo pintado), para dar el aspecto frondoso y colorido de un escenario de fantasía. Son decorativos (no estorban).
+// del suelo pintado), para dar el aspecto frondoso y colorido de un escenario de fantasía. Los arbustos tienen colisión
+// (se rodean o se saltan); las florecillas no estorban.
 
 const FLOWERS = [0xff8fb8, 0xffd84a, 0xffffff, 0xb59aff, 0xff9a5a];
 
@@ -47,6 +48,11 @@ export function createFoliage(scene, W, { bushes = 260, flowers = 420 } = {}) {
       p.set(x, y + r * 0.45, z);
       m.compose(p, q, s);
       bushMesh.setMatrixAt(i, m);
+      // cilindro algo más estrecho que las hojas (se puede rozar el borde, no meterse dentro); libre la salida y el portal
+      if (W.addSolid && Math.hypot(CFG.START.x - x, CFG.START.z - z) > 3.5 && Math.hypot(CFG.SAFE.x - x, CFG.SAFE.z - z) > 6) {
+        const k = r * 0.7;
+        W.addSolid({ x0: x - k, x1: x + k, y0: y - 1, y1: y + r * 1.15, z0: z - k, z1: z + k, tag: 'deco', round: k, noMantle: true, dyn: false, dx: 0, dy: 0, dz: 0, _q: 0 });
+      }
       bushMesh.setColorAt(i, c.setHSL(R.range(0.24, 0.36), R.range(0.5, 0.7), R.range(0.36, 0.5)));
     } else { // florecilla: bolita de color sobre el césped
       const j = i - nb, r = R.range(0.12, 0.2);

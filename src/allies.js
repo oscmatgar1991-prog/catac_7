@@ -1,3 +1,4 @@
+import { empujar } from './colision_actor.js';
 import * as THREE from 'three';
 import { HEROES, ELEMENTS, getHeroModel } from './heroes.js';
 import { TEAM } from './skills/config.js';
@@ -162,6 +163,7 @@ export class Allies {
         const dx = a.pos.x - e.pos.x, dz = a.pos.z - e.pos.z, d = Math.hypot(dx, dz);
         if (d < R && d > 1e-4) { a.pos.x = e.pos.x + (dx / d) * R; a.pos.z = e.pos.z + (dz / d) * R; }
       }
+      empujar(g.world, a.pos, a.R, 1.6); // los compañeros tampoco atraviesan árboles, rocas ni casas
       this.clampArena(a.pos);
       a.pos.y = g.player.floorY ? g.player.floorY(a.pos.x, a.pos.z, a.pos.y + 1.5) : a.pos.y;
       const v = Math.hypot(a.pos.x - prev.x, a.pos.z - prev.z) / Math.max(dt, 1e-4);

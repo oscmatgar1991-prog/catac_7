@@ -236,6 +236,7 @@ export function build(K, { scene }) {
   for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + rr(-0.1, 0.1), r = LAKE.r + rr(2.5, 4.5); const x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r; if (free(x, z) && pathDist(x, z, ROAD).d > 10 && linkDist(x, z, ROAD, pathPoint) > 8 && i % 2 === 0) seracs.push({ x, z, small: true }); }
   const n = seracs.length * 3;
   const im = new THREE.InstancedMesh(iceGeo, iceMat, n), im2 = new THREE.InstancedMesh(iceGeo, iceMat2, n);
+  im.userData.file = im2.userData.file = 'hielo'; // (solidos_extra.js)
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), Sc = new THREE.Vector3();
   let c1 = 0, c2 = 0;
   for (const p of seracs) {

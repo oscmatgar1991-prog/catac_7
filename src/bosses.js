@@ -1,3 +1,4 @@
+import { empujar } from './colision_actor.js';
 import { dialogo } from './voces/director.js';
 import * as THREE from 'three';
 import { LongRig } from './longrig.js';
@@ -926,6 +927,11 @@ export class BossBase {
   }
 
   syncTransform() {
+    // los jefes de suelo no se meten en árboles, rocas ni casas (los arbustos sí los pisan: son mucho más grandes)
+    if (!this.model.flies && this.state !== 'dead' && this.state !== 'enter' && !(this.liftY > 0.01)) {
+      const q = { x: this.pos.x, y: this.groundY(this.pos.x, this.pos.z), z: this.pos.z };
+      if (empujar(this.ctx.world, q, this.S.radius * 0.7, this.S.height, 'deco')) { this.pos.x = q.x; this.pos.z = q.z; }
+    }
     const gy = this.groundY(this.pos.x, this.pos.z) + this.flyHeight - (this.riseY || 0); // riseY: entrada desde abajo (arena de Apocalia)
     if (this.rigVivo) { this.tintMats(); return; } // la posición y la postura las pone el rig (updateAnim)
     this.model.root.position.set(this.pos.x, gy + (this.liftY || 0), this.pos.z); // liftY: retenido por una burbuja o una cola

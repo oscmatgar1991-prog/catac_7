@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
+import { empujar, bloquea, apoyo } from './colision_actor.js';
 import { ARENA } from './arena.js';
 import { newStatus, tickStatus } from './combat.js';
 import { propModel, propModelRig } from './props.js';
@@ -174,7 +175,11 @@ export class Soldier {
     const cw = this.combat.game.world;
     if (cw && cw.climbLimit) { const dd = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z); if (dd > 1e-4 && terrainH(this.pos.x, this.pos.z) > terrainH(prev.x, prev.z) + 0.1 + 0.9 * dd) { this.pos.x = prev.x; this.pos.z = prev.z; } }
     if (cw && cw.muro && cw.muro(this.pos.x, this.pos.z, terrainH(prev.x, prev.z), this.pos.x - prev.x, this.pos.z - prev.z)) { this.pos.x = prev.x; this.pos.z = prev.z; }
-    this.pos.y = terrainH(this.pos.x, this.pos.z);
+    // árboles, rocas, casas y arbustos (los guardianes del huevo ya controlan su plataforma en guardia.js)
+    if (!this.guard && !(this.liftY > 0.01)) {
+      empujar(cw, this.pos, this.radius * 0.8, this.barH);
+      this.pos.y = apoyo(cw, this.pos.x, this.pos.z, this.radius, this.pos.y, terrainH(this.pos.x, this.pos.z));
+    } else this.pos.y = terrainH(this.pos.x, this.pos.z);
     const v = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z) / Math.max(dt, 1e-4);
     this.speed = damp(this.speed, v, 10, dt);
     // mira a su objetivo (o hacia donde va)
@@ -215,6 +220,7 @@ export class Soldier {
     const cw = this.combat.game.world, h = terrainH(x, z);
     if (cw && cw.climbLimit && h > terrainH(x0, z0) + 0.1 + 0.9 * Math.hypot(x - x0, z - z0)) return null;
     if (cw && cw.muro && cw.muro(x, z, terrainH(x0, z0), x - x0, z - z0)) return null;
+    if (!this.guard) { const r = this.radius * 0.8, y = this.pos.y; if (bloquea(cw, x, z, r, y, this.barH) && !bloquea(cw, x0, z0, r, y, this.barH)) return null; }
     return h;
   }
   pisoActual() { return this.pos.y; }

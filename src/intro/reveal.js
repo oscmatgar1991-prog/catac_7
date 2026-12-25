@@ -220,11 +220,21 @@ export class HeroReveal {
   buildTitle() {
     const h = this.g.hero || {}, el = document.createElement('div');
     el.id = 'reveal-title';
-    el.style.cssText = 'position:fixed;left:6%;bottom:17%;text-align:left;pointer-events:none;z-index:30;opacity:0;transition:opacity .7s ease;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.65);font-family:inherit;';
-    const elem = ELEM[String(h.element || '').toLowerCase()] || h.element || '';
-    el.innerHTML = `<div style="font-size:clamp(34px,6.5vw,84px);font-weight:900;letter-spacing:.12em;text-transform:uppercase;line-height:1">${h.name || ''}</div>`
-      + `<div style="margin-top:.5em;font-size:clamp(13px,1.8vw,22px);letter-spacing:.35em;text-transform:uppercase;opacity:.9">${h.species || ''}${elem ? ' · ' + elem : ''}</div>`;
+    el.dataset.hero = this.id; // acabado tipográfico de cada héroe (style.css, «identidad tipográfica»)
+    const elem = ELEM[String(h.element || '').toLowerCase()] || h.element || '', name = h.name || '';
+    el.innerHTML = `<div class="rv-name" data-t="${name}">${name}</div>`
+      + `<div class="rv-sub">${h.species || ''}${elem ? ' · ' + elem : ''}</div>`;
     document.body.appendChild(el); this.title = el;
+    this.fitTitle();
+  }
+  // si una línea no cabe (pantallas estrechas), reduce su cuerpo de letra; la posición no cambia
+  fitTitle() {
+    const max = window.innerWidth * 0.9;
+    for (const n of this.title.children) {
+      n.style.fontSize = '';
+      const w = n.offsetWidth;
+      if (w > max) n.style.fontSize = (parseFloat(getComputedStyle(n).fontSize) * max / w) + 'px';
+    }
   }
 
   /* ---------- hero: giro, altura, oscurecido, efectos ---------- */
@@ -245,7 +255,7 @@ export class HeroReveal {
     const front = 1 - cl(Math.abs(wrap(off)) / Math.PI);
     p.facing = route + Math.PI + off + (POSE_YAW[this.id] || 0) * front;
     // título
-    if (this.title) this.title.style.opacity = k > c.title && k < this.dur - 1.1 ? '1' : '0';
+    if (this.title) { const on = k > c.title && k < this.dur - 1.1; this.title.style.opacity = on ? '1' : '0'; if (on && !this.title.classList.contains('on')) { this.fitTitle(); this.title.classList.add('on'); } }
     // descenso (Ámbar) y emerger (Nilo)
     p.introDy = 0; p.introAir = false; p.introFlare = false;
     if (c.drop) {
