@@ -48,6 +48,7 @@ export class Guardian extends Orc {
     const dx = x - this.home.x, dz = z - this.home.z, d = Math.hypot(dx, dz), max = LEASH - 0.3;
     return d > max ? { x: this.home.x + (dx / d) * max, z: this.home.z + (dz / d) * max } : { x, z };
   }
+  dentro(x, z) { return !!this.orilla || Math.hypot(x - this.home.x, z - this.home.z) <= LEASH - 0.2; } // las rutas no salen de su zona
   // además de las paredes: desniveles y objetos que no puede subir, y muros del castillo
   tramo(x0, z0, x, z, piso) {
     const base = super.tramo(x0, z0, x, z, piso);

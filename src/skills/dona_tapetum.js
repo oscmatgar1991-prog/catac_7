@@ -18,42 +18,70 @@ const OJOS = [
 const NUCLEO = [V(-0.3381, 0.533, 0.2815), V(-0.1428, 0.5366, 0.2798)]; // pupilas
 
 const GLSL = /* glsl */`
-uniform float uGlow, uGrow, uLid, uT;
+uniform float uLid, uT, uFlash;
+uniform vec2 uGlow, uGrow;            // x = ojo verde · y = ojo azul (cada uno se enciende por su cuenta)
 uniform vec2 uLook;
-uniform vec3 uOjoA, uOjoB, uPupA, uPupB;
+uniform vec3 uOjoA, uOjoB, uPupA, uPupB, uVista;
 varying vec3 vBind;
-// máscara del iris (solo la pintura verde o azul del ojo, nunca el pelaje) y de la zona del párpado
-void tapetum(in vec3 base, in vec3 C, in vec3 P, in float azul, inout vec3 luz, inout float tapa, inout float linea) {
+float tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float tRuido(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + 1.0), f.x), f.y); }
+// iris por capas (con profundidad según desde dónde se mira), halo fino en su contorno, luz sobre la cara y párpado
+void tapetum(in vec3 base, in vec3 C, in vec3 P, in float azul, in float glow, in float grow, inout vec3 luz, inout float tapa, inout float linea, inout float tinte, inout float opaco) {
   vec2 d = (vBind.xy - C.xy) / vec2(0.047, 0.037);
   float cerca = step(abs(vBind.z - C.z), 0.06), rr = length(d);
-  float pintura = azul > 0.5 ? smoothstep(1.15, 1.7, base.b / max(base.r, 0.015)) : smoothstep(0.95, 1.25, base.g / max(base.r, 0.015)) * step(base.b * 1.05, base.g);
-  float iris = cerca * (1.0 - smoothstep(0.82, 1.08, rr)) * pintura;
-  vec2 q = (vBind.xy - P.xy - uLook * 0.007) / vec2(0.044, 0.035);
-  float r = length(q), a = atan(q.y, q.x), lum = dot(base, vec3(0.3, 0.6, 0.1));
-  float crece = 1.0 - smoothstep(uGrow * 1.5 - 0.3, uGrow * 1.5 + 0.02, r);                 // se enciende del centro hacia fuera
-  float hilos = pow(0.5 + 0.5 * sin(a * 19.0 + sin(r * 9.0 - uT * 2.6) * 2.6 + uT * (azul > 0.5 ? -1.1 : 1.1)), 7.0) * smoothstep(0.28, 0.55, r);
-  float fluye = 0.5 + 0.5 * sin(r * 13.0 - uT * 4.5 + sin(a * 3.0 + uT * 1.7));
-  float aro = exp(-pow((r - 0.43) / 0.14, 2.0));
-  vec3 cuerpo = azul > 0.5 ? vec3(0.010, 0.085, 0.75) : vec3(0.004, 0.50, 0.13);
-  vec3 nucleo = azul > 0.5 ? vec3(0.03, 0.42, 1.0) : vec3(1.0, 0.62, 0.06);
-  vec3 filo = azul > 0.5 ? vec3(0.25, 0.70, 1.0) : vec3(0.22, 1.0, 0.22);
-  vec3 brillo = azul > 0.5 ? vec3(0.80, 0.90, 1.0) : vec3(1.0, 0.85, 0.40);
-  vec3 col = cuerpo * (0.25 + 0.75 * fluye) * smoothstep(0.01, 0.22, lum) + nucleo * aro * (0.75 + 0.25 * sin(uT * 3.1)) + filo * hilos * 0.55;
-  for (int i = 0; i < 2; i++) { // reflejos que giran dentro del ojo
-    float t = uT * (i == 0 ? 1.7 : -1.15) + float(i) * 2.4;
-    vec2 p = vec2(cos(t), sin(t)) * (i == 0 ? 0.62 : 0.5) + uLook * 0.15;
-    col += brillo * exp(-dot(q - p, q - p) * 75.0) * 0.6;
-  }
-  luz += col * iris * crece * uGlow * 1.25;
-  // reflejo de su color sobre la cara
-  float cara = exp(-dot(vBind - C, vBind - C) / (0.062 * 0.062)) * (1.0 - iris);
-  luz += (azul > 0.5 ? vec3(0.02, 0.16, 0.75) : vec3(0.02, 0.55, 0.16)) * (base * 0.75 + 0.10) * cara * uGlow * 0.55;
-  // parpadeo: el párpado baja sobre el ojo pintado
+  float pintura = azul > 0.5 ? smoothstep(1.12, 1.6, base.b / max(base.r, 0.015)) : smoothstep(0.92, 1.2, base.g / max(base.r, 0.015)) * step(base.b * 1.05, base.g);
+  float centro = 1.0 - smoothstep(0.46, 0.60, length((vBind.xy - P.xy) / vec2(0.044, 0.035)));   // la pupila, limpia
+  float iris = cerca * (1.0 - smoothstep(0.86, 1.10, rr)) * max(pintura, centro);
+  vec2 q = (vBind.xy - P.xy) / vec2(0.044, 0.035);
+  vec2 hondo = q + uVista.xy * 0.34 - uLook * 0.20;                       // capa del fondo: se desplaza al mirar (profundidad)
+  vec2 medio = q + uVista.xy * 0.16 - uLook * 0.11;
+  float r = length(q), rh = length(hondo), rm = length(medio), ah = atan(hondo.y, hondo.x), am = atan(medio.y, medio.x);
+  float lum = dot(base, vec3(0.3, 0.6, 0.1));
+  float crece = 1.0 - smoothstep(grow * 1.55 - 0.3, grow * 1.55 + 0.02, r);
+  float frente = exp(-pow((r - grow * 1.3) / 0.09, 2.0)) * (1.0 - smoothstep(0.85, 1.0, grow));   // anillo de encendido
+  float sg = azul > 0.5 ? -1.0 : 1.0;
+  float nube = tRuido(hondo * 3.0 + vec2(uT * 0.11, -uT * 0.08 * sg)) * 0.7 + tRuido(hondo * 7.0 - uT * 0.07) * 0.3;
+  // fibras finas y quietas: es un iris, no una descarga
+  float fibras = pow(1.0 - abs(sin(am * 19.0 + tRuido(vec2(am * 4.0, rm * 5.0)) * 2.5)), 5.0) * smoothstep(0.42, 0.6, rm) * (1.0 - smoothstep(0.82, 1.0, rm));
+  // anillos concéntricos muy delicados que avanzan despacio hacia la pupila
+  float anillos = pow(0.5 + 0.5 * cos(rh * 30.0 + uT * 1.5) * 0.5 + 0.5 * cos(rh * 13.0 + uT * 0.6), 5.0) * smoothstep(0.40, 0.52, rh) * (1.0 - smoothstep(0.84, 0.98, rh));
+  float aro = exp(-pow((rm - 0.48) / 0.11, 2.0));
+  float limbo = 1.0 - 0.74 * smoothstep(0.66, 1.0, r);                    // borde oscuro del iris: le da volumen
+  float pupila = 1.0 - smoothstep(0.34, 0.42, length((q - uLook * 0.04) * vec2(1.14, 0.94)));   // natural y algo felina
+  vec3 fondo = azul > 0.5 ? vec3(0.002, 0.014, 0.16) : vec3(0.001, 0.09, 0.028);
+  vec3 cuerpo = azul > 0.5 ? vec3(0.008, 0.11, 0.80) : vec3(0.003, 0.52, 0.13);
+  vec3 nucleo = azul > 0.5 ? vec3(0.03, 0.42, 0.85) : vec3(0.72, 0.48, 0.035);
+  vec3 filo = azul > 0.5 ? vec3(0.28, 0.70, 0.95) : vec3(0.36, 0.86, 0.14);
+  vec3 brillo = azul > 0.5 ? vec3(0.78, 0.86, 1.0) : vec3(1.0, 0.86, 0.42);
+  vec3 col = mix(fondo, cuerpo, smoothstep(0.2, 0.9, nube)) * (0.5 + 0.5 * smoothstep(0.01, 0.22, lum));
+  col += nucleo * aro * 0.8 + filo * fibras * 0.16 + mix(filo, brillo, 0.35) * anillos * 0.2;
+  col *= limbo * (1.0 - pupila * 0.97);
+  col *= 1.0 - 0.42 * smoothstep(0.0, 0.75, q.y);                         // sombra del párpado: mirada honda y serena
+  col += brillo * frente * 0.7;
+  float giro = uT * 0.55 * sg;                                            // un reflejo que recorre despacio el iris
+  vec2 pr = vec2(cos(giro), sin(giro)) * 0.62 + uLook * 0.1;
+  col += brillo * exp(-dot(q - pr, q - pr) * 70.0) * 0.32;
+  vec2 fijo = vec2(-0.30, 0.30) - uVista.xy * 0.2;                        // brillo de ojo vivo
+  col += brillo * exp(-dot(q - fijo, q - fijo) * 130.0) * 1.05;
+  float pulso = 0.94 + 0.06 * sin(uT * (azul > 0.5 ? 1.7 : 1.3) + azul * 1.7);
+  luz += col * iris * crece * glow * (1.08 * pulso + uFlash * 0.3);
+  opaco = max(opaco, iris * crece * min(1.0, glow));
+  // halo fino que abraza el ojo
+  float anillo = exp(-pow((rr - 1.12) / 0.045, 2.0)) * cerca * (1.0 - iris);
+  float chispa = 0.8 + 0.3 * tRuido(vec2(atan(d.y, d.x) * 2.0 + uT * 0.35 * sg, uT * 0.2));
+  vec3 aura = azul > 0.5 ? vec3(0.02, 0.22, 1.0) : vec3(0.01, 0.85, 0.22);
+  luz += aura * anillo * chispa * glow * 0.14;
+  // reflejo de su color sobre el rostro
+  float cara = exp(-dot(vBind - C, vBind - C) / (0.070 * 0.070)) * (1.0 - iris);
+  luz += aura * (base * 0.9 + 0.09) * cara * glow * 0.75;
+  tinte = max(tinte, cara * min(1.0, glow));
+  // parpadeo: párpado de pelaje con su línea de pestañas
   if (uLid > 0.001) {
-    float ojo = cerca * (1.0 - smoothstep(0.98, 1.16, length((vBind.xy - C.xy) / vec2(0.052, 0.042))));
-    float borde = 1.1 - uLid * 2.0;
-    tapa = max(tapa, ojo * smoothstep(borde - 0.08, borde + 0.08, d.y));
-    linea = max(linea, ojo * (1.0 - smoothstep(0.05, 0.17, abs(d.y - borde + 0.02 - d.x * d.x * 0.12))));
+    float ojo = cerca * (1.0 - smoothstep(0.98, 1.14, length((vBind.xy - C.xy) / vec2(0.053, 0.043))));
+    float borde = 1.12 - uLid * 2.05, curva = d.y - d.x * d.x * 0.16;
+    tapa = max(tapa, ojo * smoothstep(borde - 0.06, borde + 0.06, curva));
+    linea = max(linea, ojo * (1.0 - smoothstep(0.07, 0.22, abs(curva - borde))));
   }
 }
 `;
@@ -64,7 +92,7 @@ export class Ojos {
     const m = this.m = sk.p.model;
     this.malla = null;
     if (m && m.root) m.root.traverse((o) => { if (o.isSkinnedMesh && !this.malla && o.material && o.material.map) this.malla = o; });
-    this.u = { uGlow: { value: 0 }, uGrow: { value: 0 }, uLid: { value: 0 }, uT: { value: 0 }, uLook: { value: new THREE.Vector2() }, uOjoA: { value: OJOS[0].c }, uOjoB: { value: OJOS[1].c }, uPupA: { value: NUCLEO[0] }, uPupB: { value: NUCLEO[1] } };
+    this.u = { uGlow: { value: new THREE.Vector2() }, uGrow: { value: new THREE.Vector2() }, uLid: { value: 0 }, uFlash: { value: 0 }, uT: { value: 0 }, uLook: { value: new THREE.Vector2() }, uVista: { value: new THREE.Vector3(0, 0, 1) }, uOjoA: { value: OJOS[0].c }, uOjoB: { value: OJOS[1].c }, uPupA: { value: NUCLEO[0] }, uPupB: { value: NUCLEO[1] } };
     this.antes = [null, null];
     if (!this.malla || !m.bones || !m.bones.head) { this.malla = null; return; }
     const orig = this.orig = this.malla.material, mat = this.mat = orig.clone(), previo = orig.onBeforeCompile;
@@ -75,17 +103,29 @@ export class Ojos {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + GLSL)
         .replace('#include <map_fragment>', `#include <map_fragment>
-          vec3 tLuz = vec3(0.0); float tTapa = 0.0, tLinea = 0.0;
-          tapetum(diffuseColor.rgb, uOjoA, uPupA, 0.0, tLuz, tTapa, tLinea);
-          tapetum(diffuseColor.rgb, uOjoB, uPupB, 1.0, tLuz, tTapa, tLinea);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.085, 0.012), tTapa);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.006, 0.003), tLinea);`)
+          vec3 tLuz = vec3(0.0); float tTapa = 0.0, tLinea = 0.0, tTinte = 0.0, tIris = 0.0;
+          vec3 tBase = diffuseColor.rgb;
+          tapetum(tBase, uOjoA, uPupA, 0.0, uGlow.x, uGrow.x, tLuz, tTapa, tLinea, tTinte, tIris);
+          tapetum(tBase, uOjoB, uPupB, 1.0, uGlow.y, uGrow.y, tLuz, tTapa, tLinea, tTinte, tIris);
+          tLuz *= (1.0 - tTapa) * (1.0 - 0.8 * tLinea);                 // el párpado tapa también la luz del iris
+          diffuseColor.rgb *= 1.0 - 0.82 * tIris;                       // la pintura del iris se apaga bajo su propia luz
+          float tPelo = 0.75 + 0.5 * tRuido(vBind.xy * vec2(900.0, 320.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.30, 0.060, 0.008), vec3(0.06, 0.012, 0.004), tRuido(vBind.xy * vec2(260.0, 210.0)) * 0.7) * tPelo, tTapa);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.004, 0.002), tLinea);`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = totalEmissiveRadiance * (1.0 - tTapa) + tLuz;');
     };
     mat.customProgramCacheKey = () => 'dona-tapetum';
     this.malla.material = mat;
   }
-  set(nombre, v) { this.u[nombre].value = v; }
+  set(nombre, v) { const u = this.u[nombre]; if (u.value && u.value.isVector2 && typeof v === 'number') u.value.set(v, v); else u.value = v; }
+  // desde dónde se mira (en el espacio de la cabeza): da la profundidad del iris
+  vista() {
+    const sk = this.malla, idx = sk.skeleton.bones.findIndex((b) => b.name === 'head'), cam = this.sk.g.chase && this.sk.g.chase.camera;
+    if (idx < 0 || !cam) return;
+    const M = new THREE.Matrix4().multiplyMatrices(sk.skeleton.bones[idx].matrixWorld, sk.skeleton.boneInverses[idx]).multiply(sk.bindMatrix).invert();
+    const c = cam.position.clone().applyMatrix4(M).sub(OJOS[0].c.clone().lerp(OJOS[1].c, 0.5)).normalize();
+    this.u.uVista.value.set(clamp(c.x, -0.7, 0.7), clamp(c.y, -0.7, 0.7), c.z);
+  }
   // dónde está cada ojo ahora mismo (sigue a la cabeza)
   mundo(i, sale = 0) {
     const sk = this.malla, idx = sk.skeleton.bones.findIndex((b) => b.name === 'head'), p = OJOS[i].c.clone();
@@ -96,7 +136,8 @@ export class Ojos {
   update(dt, t, conv) {
     this.u.uT.value = t;
     if (!this.malla) return;
-    const fx = this.sk.g.fx, g = this.u.uGlow.value;
+    const fx = this.sk.g.fx, g = Math.max(this.u.uGlow.value.x, this.u.uGlow.value.y);
+    this.vista();
     for (let i = 0; i < 2; i++) {
       const p = this.mundo(i, 0.02), a = this.antes[i], o = OJOS[i];
       if (a && g > 0.3) {
@@ -145,16 +186,15 @@ export class Vigia {
       yaw = Math.atan2(meta.x - p.pos.x, meta.z - p.pos.z) - p.facing;
       yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
       pitch = Math.atan2(meta.y - (p.pos.y + p.H * 0.75), Math.hypot(meta.x - p.pos.x, meta.z - p.pos.z));
-    } else yaw = Math.sin(this.t * 1.6) * 0.8;
-    yaw = clamp(yaw, -0.95, 0.95); pitch = clamp(pitch, -0.3, 0.3);
-    const sigue = (v, r) => v + (r - v) * 1;
+    } else yaw = Math.sin(this.t * 0.8) * 0.45;
+    yaw = clamp(yaw, -0.7, 0.7); pitch = clamp(pitch, -0.3, 0.3);
     const k = (n) => 1 - Math.exp(-n * dt);
-    this.ojo.x = sigue(this.ojo.x, this.ojo.x + (yaw - this.ojo.x) * k(16));    // primero los ojos
-    this.ojo.y = this.ojo.y + (pitch - this.ojo.y) * k(16);
-    this.cab.x += (this.ojo.x - this.cab.x) * k(4.5);                            // después la cabeza
-    this.cab.y += (this.ojo.y - this.cab.y) * k(4.5);
-    this.tronco += (this.cab.x - this.tronco) * k(2);                            // al final el torso
-    this.mirada.set(clamp((this.ojo.x - this.cab.x) * 2.2 + Math.sin(this.t * 7.3) * 0.12, -1, 1), clamp((this.ojo.y - this.cab.y) * 2.5 + Math.sin(this.t * 5.1) * 0.08, -1, 1));
+    this.ojo.x += (yaw - this.ojo.x) * k(4.5);                                   // primero los ojos, sin saltos
+    this.ojo.y += (pitch - this.ojo.y) * k(4.5);
+    this.cab.x += (this.ojo.x - this.cab.x) * k(2.4);                            // después la cabeza
+    this.cab.y += (this.ojo.y - this.cab.y) * k(2.4);
+    this.tronco += (this.cab.x - this.tronco) * k(1.4);                            // al final el torso
+    this.mirada.set(clamp((this.ojo.x - this.cab.x) * 1.8, -0.7, 0.7), clamp((this.ojo.y - this.cab.y) * 2, -0.7, 0.7));
     this.anda += ((p.grounded && Math.hypot(p.vx, p.vz) > 0.6 ? 1 : 0) - this.anda) * k(9);
   }
   guardar(b) { if (!this.saved.has(b)) this.saved.set(b, b.quaternion.clone()); }
@@ -194,8 +234,8 @@ export class Vigia {
     this.girar(B.neck, 0, 1, 0, this.cab.x * 0.3 * w); this.girar(B.head, 0, 1, 0, this.cab.x * 0.42 * w);
     this.girar(B.head, 1, 0, 0, -this.cab.y * 0.6 * w);
     // orejas: cada una escucha por su lado
-    this.girar(B.ear_L_1, 1, 0, 0, (0.14 + 0.16 * Math.max(0, Math.sin(this.t * 3.1))) * w);
-    this.girar(B.ear_R_1, 1, 0, 0, (0.14 + 0.16 * Math.max(0, Math.sin(this.t * 2.3 + 2))) * w);
+    this.girar(B.ear_L_1, 1, 0, 0, (0.14 + 0.05 * Math.max(0, Math.sin(this.t * 1.7))) * w);
+    this.girar(B.ear_R_1, 1, 0, 0, (0.14 + 0.05 * Math.max(0, Math.sin(this.t * 1.3 + 2))) * w);
     this.girar(B.ear_L_1, 0, 1, 0, clamp(this.ojo.x, -0.6, 0.6) * 0.45 * w);
     this.girar(B.ear_R_1, 0, 1, 0, clamp(this.cab.x, -0.6, 0.6) * 0.3 * w);
     for (let i = 2; i <= 6; i++) this.girar(B[`tail_${i}`], 0, 1, 0, Math.sin(this.t * 2.2 - i * 0.6) * 0.035 * w - this.cab.x * 0.02 * w);

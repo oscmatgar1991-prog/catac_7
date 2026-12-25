@@ -1813,7 +1813,7 @@ export class VisionSkill extends Skill {
       } },
       { name: 'vision', dur: d.exec, enter: this.enterVision, tick: this.tickVision },
       { name: 'recuperacion', dur: d.recover, enter: () => { if (this.amb) this.amb.end(); }, tick: (dt, k) => {
-        this.ojos.set('uGlow', 0); this.ojos.set('uLid', Math.sin(Math.PI * k)); this.ojos.update(dt, this.t, 0); this.vigia.update(dt, null, 1 - k);
+        this.ojos.set('uGlow', 0); this.ojos.set('uLid', k < 0.5 ? 0.34 + 0.66 * Math.sin(Math.PI * k) : Math.sin(Math.PI * k)); this.ojos.update(dt, this.t, 0); this.vigia.update(dt, null, 1 - k);
       } },
     ];
   }
@@ -1878,9 +1878,13 @@ export class VisionSkill extends Skill {
     if (this.scanT <= 0) { this.scanT = 0.5; this.scan(false); }
     // OJOS: se abren de golpe, la luz crece desde el centro y en el último segundo se apaga poco a poco
     const brillo = Math.min(1, t / 0.3) * (resta < 1 ? 0.25 + 0.75 * Math.max(0, resta) : 1);
-    this.ojos.set('uLid', resta < 0.16 ? Math.sin(Math.PI * (1 - resta / 0.16)) : Math.max(0, 1 - t / 0.09));
-    this.ojos.set('uGlow', brillo);
-    this.ojos.set('uGrow', Math.min(1, t / 0.45));
+    // abre despacio y se queda con el párpado relajado: mirada tranquila, nunca desorbitada
+    const abre = clamp(t / 0.7, 0, 1);
+    this.ojos.set('uLid', 1 - 0.66 * abre * abre * (3 - 2 * abre));
+    const azul = clamp((t - 0.14) / 0.3, 0, 1);                                    // primero el verde, enseguida el azul
+    this.ojos.u.uGlow.value.set(brillo, brillo * Math.min(1, azul * 1.6));
+    this.ojos.u.uGrow.value.set(Math.min(1, t / 0.42), azul);
+    this.ojos.set('uFlash', Math.max(0, (this.flash || 0) - t) * 3);
     // ONDA: sale de sus ojos; al final regresa hacia ella
     const ida = 1.35, R = d.range;
     this.radio = R * Math.pow(Math.min(1, t / ida), 1.8);
@@ -1919,6 +1923,7 @@ export class VisionSkill extends Skill {
     // MIRADA: recorre uno a uno los objetivos principales (primero los ojos, luego la cabeza y al final el torso)
     const vistos = lista.filter((h) => h.visto).slice(0, 4);
     const mira = vistos.length && t > 0.5 ? vistos[Math.floor((t - 0.5) / 1.1) % vistos.length] : foco;
+    if (mira !== this.mirando) { this.mirando = mira; if (mira && t > 0.5) this.flash = t + 0.32; } // destello al fijar la mirada
     this.vigia.update(dt, t < 0.45 || resta < 0.5 ? null : mira && mira.pos, Math.min(1, t / 0.3));
     this.ojos.set('uLook', this.vigia.mirada);
     this.ojos.update(dt, t, t > 0.4 ? (t - 0.4) / 0.55 : 0);

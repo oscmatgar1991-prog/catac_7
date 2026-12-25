@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { empujar, bloquea, apoyo } from './colision_actor.js';
+import { guiar } from './navegacion.js';
 import { ARENA } from './arena.js';
 import { newStatus, tickStatus } from './combat.js';
 import { propModel, propModelRig } from './props.js';
@@ -146,7 +147,10 @@ export class Soldier {
       const meta = this.acotar(gx, gz); gx = meta.x; gz = meta.z;
       const dx = gx - this.pos.x, dz = gz - this.pos.z, l = Math.hypot(dx, dz);
       const sp = Math.min(l * 3, this.cat.speed * 1.25) * slow;
-      if (l > 0.05) this.andar(dx / l, dz / l, sp * dt, l, dt);
+      if (l > 0.05) { // si algo corta el camino, sigue una ruta que lo rodea
+        const via = guiar(this, gx, gz, dt);
+        this.andar(via.x, via.z, Math.min(sp * dt, via.dist), via.dist, dt);
+      }
       const dt0 = Math.hypot(tg.pos.x - this.pos.x, tg.pos.z - this.pos.z);
       if (dt0 < reach + 0.35 && this.atkCd <= 0 && this.st.blind <= 0) { this.setState('windup'); this.atkTarget = tg; }
       this.slot += dt * 0.25; // rodea poco a poco
@@ -220,8 +224,10 @@ export class Soldier {
     const cw = this.combat.game.world, h = terrainH(x, z);
     if (cw && cw.climbLimit && h > terrainH(x0, z0) + 0.1 + 0.9 * Math.hypot(x - x0, z - z0)) return null;
     if (cw && cw.muro && cw.muro(x, z, terrainH(x0, z0), x - x0, z - z0)) return null;
-    if (!this.guard) { const r = this.radius * 0.8, y = this.pos.y; if (bloquea(cw, x, z, r, y, this.barH) && !bloquea(cw, x0, z0, r, y, this.barH)) return null; }
-    return h;
+    if (this.guard) return h;
+    const r = this.radius * 0.8, y = piso ?? this.pos.y;
+    if (bloquea(cw, x, z, r, y, this.barH) && !bloquea(cw, x0, z0, r, y, this.barH)) return null;
+    return apoyo(cw, x, z, this.radius, y, h); // suelo o escalón en el que quedaría
   }
   pisoActual() { return this.pos.y; }
   // PASO CON RODEO: si algo corta el camino recto, prueba a los lados y mantiene el mismo lado un momento

@@ -38,6 +38,7 @@ export const DANO_JEFE = {
   // Dona
   bloodmoon: R(18, 16 / 22),      // 16 % la luna + 0,5 % por rayo
   umbra: R(10, 10 / 18),
+  embestida: R(100, 1),           // cada choque de la cacería de Umbra: aparte del tope del eclipse
   penumbra: R(10, 10 / 7),
   // Nilo
   tsunami: R(18, 18 / 18),

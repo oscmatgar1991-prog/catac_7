@@ -341,13 +341,13 @@ export class UmbraSkill extends Skill {
       { name: 'caceria', dur: 4.5, enter: () => this.soltarCaza(polvo), tick: (dt) => {
         const p = this.p;
         this.tCaza += dt;
-        this.zarpazo();
+        this.zarpazo(dt);
         p.moveMul = lerp(1, 1.75, ease(Math.min(1, this.tCaza / 0.8))); // aceleración progresiva hasta el sprint
         this.fel.cazar(dt);
         if (this.boton) this.g.toolCd[this.boton] = 0;                  // el botón sigue encendido: ataca al pulsarlo
         if (p.swimming || p.scripted || p.locked || p.fly) this.endStage();
       }, exit: () => { const p = this.p; p.cazando = false; p.moveMul = 1; p.preludio = true; this.v0 = { x: p.vx, z: p.vz }; polvo(8, 0.7); } },
-      { name: 'frenada', dur: 0.35, tick: (dt, k) => { const p = this.p, r = (1 - k) * (1 - k); libre(); if (!p.swimming) { p.vx = this.v0.x * r; p.vz = this.v0.z * r; } this.zarpazo(); this.fel.frenar(dt, k); } },
+      { name: 'frenada', dur: 0.35, tick: (dt, k) => { const p = this.p, r = (1 - k) * (1 - k); libre(); if (!p.swimming) { p.vx = this.v0.x * r; p.vz = this.v0.z * r; } this.zarpazo(dt); this.fel.frenar(dt, k); } },
       { name: 'carga', dur: 0.45, tick: (dt, k) => {
         libre(); this.fel.cargar(dt, k);
         const c = this.center(0.25), a = rnd(0, TAU); // la energía de Umbra se concentra en ella
@@ -363,22 +363,31 @@ export class UmbraSkill extends Skill {
   // segunda pulsación de PODER durante la cacería: atacar ya
   get canRecast() { return this.stageName === 'caceria'; }
   recast() { if (!this.canRecast) return false; this.endStage(); return true; }
-  // EMBESTIDA: al alcanzar a un enemigo en plena carrera le quita vida. Una sola vez por enemigo y por activación.
-  zarpazo() {
+  // EMBESTIDA: cada choque de su cuerpo contra un enemigo le quita vida, aparte del daño del eclipse. Cuenta una
+  // vez por choque: para repetir tiene que separarse de él y volver a embestir (mínimo 0,7 s entre golpes).
+  zarpazo(dt) {
     const p = this.p, d = this.def, fx = Math.sin(p.facing), fz = Math.cos(p.facing);
-    const tocados = this.tocados || (this.tocados = new Set());
+    const choques = this.choques || (this.choques = new Map());
+    this.reloj = (this.reloj || 0) + dt;
+    const corre = Math.hypot(p.vx, p.vz) > 2.5;
     for (const t of this.combat.enemies()) {
-      if (tocados.has(t)) continue;
-      const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, dist = Math.hypot(dx, dz);
-      if (dist > t.radius + 1.15 || Math.abs(t.pos.y + (t.flyHeight || 0) - p.pos.y) > 2.6 || (dist > 0.4 && (dx * fx + dz * fz) / dist < -0.15)) continue;
-      tocados.add(t);
-      this.hit(t, d.damage, t === this.g.boss ? 5 : null); // al jefe: 5 % (dentro del tope de 10 % de Umbra)
+      // cuerpo a cuatro patas: del anca (0,3 m atrás) al hocico (0,65 m delante)
+      const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, u = clamp(dx * fx + dz * fz, -0.3, 0.65);
+      const hueco = Math.hypot(dx - fx * u, dz - fz * u) - t.radius - 0.3;
+      let c = choques.get(t);
+      if (!c) choques.set(t, (c = { libre: true, hasta: 0 }));
+      if (hueco > 0.25) { c.libre = true; continue; }                    // se han separado: puede volver a golpear
+      if (hueco > 0 || !c.libre || !corre || this.reloj < c.hasta || Math.abs(this.alturaDe(t) - p.pos.y) > 2.6) continue;
+      c.libre = false; c.hasta = this.reloj + 0.7;
+      this.combat.damage(t, d.damage, { cast: { def: { id: 'embestida' } }, pct: t === this.g.boss ? 3 : null });
       if (!t.heavy) this.combat.push(t, dx, dz, 7);
+      if (this.fel) this.fel.golpe = 1;                                   // su cuerpo acusa el choque
       this.zarpas(t, fx, fz);
     }
   }
+  alturaDe(t) { return t === this.g.boss ? t.pos.y : t.pos.y + (t.flyHeight || 0); } // la posición del jefe ya incluye su vuelo
   zarpas(t, fx, fz) { // tres tajos de sombra sobre el enemigo alcanzado
-    const y = t.pos.y + (t.flyHeight || 0) + (t.heavy ? Math.min(2, t.S.height * 0.4) : 0.8), lx = fz, lz = -fx;
+    const y = this.alturaDe(t) + (t.heavy ? Math.min(2, t.S.height * 0.4) : 0.8), lx = fz, lz = -fx;
     for (let i = -1; i <= 1; i++) for (let j = 0; j < 9; j++) {
       const u = j / 8 - 0.5;
       this.g.fx.spark.emit(t.pos.x - fx * 0.35 + lx * (u * 1.1 + i * 0.22), y - u * 1.2, t.pos.z - fz * 0.35 + lz * (u * 1.1 + i * 0.22), fx * 1.2, 0, fz * 1.2, 0.22 + j * 0.012, 0.2 * (1 - Math.abs(u)), 0.02, 0xf0dcff, 0x6a20c0, 0.95, 0, 0, 1);
@@ -498,34 +507,53 @@ export class PenumbraSkill extends Skill {
     // PREPARACIÓN FELINA (solo con los pies en el suelo): carrera a cuatro patas, freno, incorporación e invocación
     // de la luna. Es previa al escudo: sus 4 s y la recarga empiezan al nacer la cúpula. Mientras dura, es intocable.
     const felina = puedeFelina(this.p);
-    this.durCarrera = 0.7;
     const libre = () => { this.p.evadeT = Math.max(this.p.evadeT, 0.15); };
     const previas = !felina ? [] : [
-      // mismo galope de guepardo que Umbra, en una carrera corta y guiada
-      { name: 'carrera', dur: this.durCarrera, enter: () => { this.fel = new Caceria(this); this.sfx('moon'); }, tick: (dt, k) => { libre(); this.fel.embestir(dt, k, this.durCarrera); } },
-      { name: 'incorporar', dur: 0.65, tick: (dt, k) => { libre(); this.fel.incorporarse(dt, k); }, exit: () => this.fel.fin() },
+      // la misma entrada y el mismo galope de guepardo que Umbra (misma velocidad y zancada), sin mando del jugador
+      { name: 'descenso', dur: 0.5, enter: () => { this.fel = new Caceria(this); this.sfx('moon'); }, tick: (dt, k) => { libre(); this.fel.bajar(dt, k); } },
+      { name: 'carrera', dur: 0.9, tick: (dt) => { libre(); this.fel.embestir(dt); } },
     ];
     const llamada = !felina ? [] : [
-      { name: 'luna', dur: 0.5, enter: this.enterCall, tick: (dt, k) => { libre(); this.p.preludio = true; pose.rx = -0.3 * k; pose.sy = 1 + 0.05 * k; this.moonShade(k * 0.15); this.haz(k); } },
+      // GUARDIA LUNAR: frena y se agazapa para proteger; la luz violeta y plata nace bajo sus patas
+      { name: 'luna', dur: 0.65, enter: () => { this.enterCall(); this.brilloT = 0; }, tick: (dt, k) => {
+        libre(); this.p.preludio = true; this.fel.guardia(dt, Math.min(1, k / 0.8), 1);
+        this.moonShade(k * 0.15); this.haz(k); this.luzPatas(dt, k);
+      } },
     ];
     return [...previas, ...conRemolino(this, [
       ...llamada,
       { name: 'invocar', dur: d.prep, enter: () => { if (!felina) this.enterCall(); this.enterShield(); }, tick: (dt, k) => {
-        pose.rx = -0.3 * (felina ? 1 : k); pose.sy = 1 + 0.05 * (felina ? 1 : k);
+        if (this.fel) { this.fel.guardia(dt, 1, 1); this.luzPatas(dt, 1); } else { pose.rx = -0.3 * k; pose.sy = 1 + 0.05 * k; }
         const r = 0.2 + d.radius * back(k); // la cúpula nace del suelo y sube hasta cerrarse a su alrededor
         this.sphere.mesh.scale.set(r, r * Math.max(0.05, ease(k)), r);
         this.sphere.mesh.position.copy(this.center(0.45 * ease(k)));
         this.moonShade(k * 0.4);
         this.haz(1 - k * 0.5);
       } },
-      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; this.golpeT = 0; this.haz(0); this.fases = new FasesLunares(this); }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
+      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; this.golpeT = 0; this.haz(0); this.fases = new FasesLunares(this); this.pulso(); this.firme = 1; }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
       { name: 'disolver', dur: d.recover, enter: () => { if (this.shield) { this.shield.mesh.visible = true; this.shield.end(); } this.halo.fin(); if (this.fases) this.fases.fin(); this.petalos(); }, tick: (dt, k) => {
-        pose.rx = lerp(-0.1, 0, k);
+        pose.rx = 0;
+        if (this.fel) { this.fel.guardia(dt, 1, Math.min(this.firme, 1 - ease(k))); if (k > 0.98) { this.fel.fin(); this.fel = null; } }
         this.sphere.mesh.position.copy(this.center(0.45));
         this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.3 * k));
         this.sphere.mat.uniforms.uOp.value = 0.6 * (1 - k);
-      }, exit: () => this.amb.end() },
+      }, exit: () => { if (this.fel) { this.fel.fin(); this.fel = null; } this.amb.end(); } },
     ], { r: d.radius * 1.15, colors: [0x180c3a, 0x7a4ad8, 0xe8e0ff], flow: 1, spin: 1, arms: 5, n: 80, rise: 0.5, grow: (s, i, k) => (i === 0 ? 0.3 + 0.7 * ease(k) : 1), alpha: (s, i, k) => (i === 0 ? k : 0.9) })];
+  }
+  luzPatas(dt, k) { // anillos y motas que suben desde el suelo hasta cerrar la cúpula
+    const p = this.p;
+    this.brilloT -= dt;
+    if (this.brilloT <= 0) { this.brilloT = 0.18; this.vfx.ring(p.pos.x, p.pos.y + 0.06, p.pos.z, { r0: 1.5, r1: 0.35, dur: 0.4, color: Math.random() < 0.5 ? 0x9a6aff : 0xe6dcff, opacity: 0.75 }); }
+    for (let i = 0; i < 2; i++) {
+      const a = rnd(0, TAU), r = rnd(0.45, 0.95);
+      this.g.fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + 0.05, p.pos.z + Math.sin(a) * r, -Math.cos(a) * 0.4, 1 + 1.6 * k, -Math.sin(a) * 0.4, 0.5, 0.1, 0.02, i ? 0xe6dcff : 0x9a6aff, 0x2a1060, 0.9, 0, 0, 1);
+    }
+  }
+  pulso() { // la protección queda cerrada
+    const p = this.p, c = this.center(0.45);
+    this.vfx.ring(c.x, p.pos.y + 0.1, c.z, { r0: 0.4, r1: this.def.radius, dur: 0.45, color: 0xe6dcff, opacity: 0.9 });
+    this.vfx.sparks(c.x, c.y + 0.3, c.z, 0xe6dcff, 24, 3);
+    this.sfx('moon');
   }
   // HAZ DE LUZ LUNAR que baja hasta ella durante la invocación
   haz(a) {
@@ -589,7 +617,12 @@ export class PenumbraSkill extends Skill {
   tickSphere(dt, k) {
     const d = this.def, p = this.p, pose = this.pose;
     const resta = d.exec - this.t, aviso = resta < 1 ? 0.55 + 0.45 * Math.abs(Math.cos(resta * 11)) : 1;
-    pose.rx = -0.1;
+    pose.rx = 0;
+    if (this.fel) { // en guardia mientras está quieta; si se mueve o ataca, se levanta sin saltos y vuelve al detenerse
+      const quieta = p.grounded && !p.swimming && !p.fly && !p.scripted && !(p.swingT > 0) && Math.hypot(p.vx, p.vz) < 0.8;
+      this.firme = clamp(this.firme + (quieta ? dt / 0.35 : -dt / 0.2), 0, 1);
+      this.fel.guardia(dt, 1, ease(this.firme));
+    }
     const c = this.center(0.45);
     this.sphere.mesh.position.copy(c);
     this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.03 * Math.sin(this.t * 6)));
