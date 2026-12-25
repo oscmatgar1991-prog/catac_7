@@ -295,13 +295,38 @@ export function etiqueta() { // distancia del objetivo (se redibuja solo cuando 
 }
 
 /* silueta que se ve a través de paredes: copia ligera de las mallas del objetivo (comparte geometría y esqueleto) */
+const SIL_V = `#include <common>
+#include <skinning_pars_vertex>
+varying vec3 vN, vV;
+void main(){
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  vN = normalize(normalMatrix * objectNormal);
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv;
+}`;
+const SIL_F = `uniform vec3 uC; uniform float uOp, uRev, uBarre; varying vec3 vN, vV;
+void main(){
+  float grano = fract(sin(dot(floor(gl_FragCoord.xy / 3.0), vec2(12.9898, 78.233))) * 43758.5453);
+  if (grano > uRev * 1.05) discard;                                             // aparece y se va grano a grano
+  float filo = 1.0 - smoothstep(0.0, 0.22, uRev * 1.05 - grano);
+  float a = uOp * (0.07 + 0.93 * pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.7));
+  a *= 0.8 + 0.2 * sin(gl_FragCoord.y * 0.22 - uBarre * 7.0);                   // barrido lento
+  gl_FragColor = vec4(uC + vec3(0.6) * filo * (1.0 - step(0.98, uRev)), a);
+}`;
+function nuevaSilueta() { // sombreador propio y ligero: compila mucho antes que un material estándar
+  const mat = new THREE.ShaderMaterial({ uniforms: { uC: { value: new THREE.Color() }, uOp: { value: 0 }, uRev: { value: 0 }, uBarre: { value: 0 } }, vertexShader: SIL_V, fragmentShader: SIL_F, transparent: true, depthTest: false, depthWrite: false });
+  mat.userData.own = true;
+  return mat;
+}
+const siluetasLibres = []; // materiales ya compilados: se reutilizan para que activar no dé tirones
 export class Silueta {
   constructor(raiz, color) {
     this.copias = [];
-    const mat = this.mat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(color), emissiveIntensity: 1, roughness: 1, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
-    mat.userData.own = true;
-    mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= 0.07 + 0.93 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.7);'); };
-    mat.customProgramCacheKey = () => 'catac7-silueta';
+    const mat = this.mat = siluetasLibres.pop() || nuevaSilueta();
+    mat.uniforms.uC.value.set(color); this.u = mat.uniforms;
     const mallas = [];
     raiz.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry && o.geometry.attributes.normal && !(o.material && o.material.transparent)) mallas.push(o); });
     for (const o of mallas.slice(0, 10)) {
@@ -312,33 +337,51 @@ export class Silueta {
       o.add(c); this.copias.push(c);
     }
   }
-  set(op) { this.mat.opacity = op; }
-  fin() { for (const c of this.copias) c.removeFromParent(); this.copias.length = 0; this.mat.dispose(); }
+  set(op, rev = 1, t = 0) { this.u.uOp.value = op; this.u.uRev.value = rev; this.u.uBarre.value = t; }
+  fin() { for (const c of this.copias) c.removeFromParent(); this.copias.length = 0; if (this.mat) { this.u.uOp.value = 0; siluetasLibres.push(this.mat); this.mat = null; } }
 }
 
-/* ---------------- onda de visión ---------------- */
+/* ---------------- onda de percepción: dos frentes de energía (verde y azul) que nacen de sus ojos ---------------- */
+const ONDA_V = 'varying vec3 vN, vV, vL; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; vL = position; gl_Position = projectionMatrix * mv; }';
+const ONDA_F = `uniform float uOp, uT, uSg; uniform vec3 uC; varying vec3 vN, vV, vL;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+  float r(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+1.0), f.x), f.y); }
+  void main(){
+    vec3 d = normalize(vL); float a = atan(d.z, d.x), e = asin(clamp(d.y, -1.0, 1.0));
+    float borde = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
+    float n = r(vec2(a * 6.0 + uT * uSg, e * 9.0 - uT * 1.3));
+    float hilos = pow(1.0 - abs(sin(a * 11.0 + n * 5.0)), 14.0) * smoothstep(0.45, 0.85, r(vec2(a * 3.0, e * 5.0 + uT * 1.6 * uSg)));
+    float banda = pow(max(0.0, cos(e * 17.0 + n * 2.0 - uT * 5.0 * uSg)), 24.0) * 0.5;
+    float ecu = exp(-e * e * 90.0);
+    float al = borde * 0.6 + (hilos * 0.8 + banda * 0.45 + ecu * 0.55) * (0.25 + borde);
+    gl_FragColor = vec4(uC * (0.85 + hilos * 0.6), uOp * al);
+  }`;
+let ondaRec = null; // geometría y materiales de la onda, creados una sola vez
+function ondaPartes() {
+  return ondaRec || (ondaRec = {
+    geo: new THREE.SphereGeometry(1, 64, 32),
+    capas: [[0x14ff8a, 1, 1], [0x2a8cff, -1, 0.86]].map(([color, sg, k]) => ({ k, mat: new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uOp: { value: 0 }, uT: { value: 0 }, uSg: { value: sg }, uC: { value: new THREE.Color(color) } }, vertexShader: ONDA_V, fragmentShader: ONDA_F }) })), // cada color con su propio frente
+  });
+}
 export class Onda {
   constructor(sk) {
-    const geo = this.geo = new THREE.CylinderGeometry(1, 1, 1, 96, 1, true);
-    const mat = this.mat = new THREE.ShaderMaterial({
-      transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uOp: { value: 0 }, uT: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform float uOp, uT; varying vec2 vUv;
-        void main(){ float pie = pow(1.0 - vUv.y, 2.2); float ray = 0.75 + 0.25 * sin(vUv.x * 420.0 + sin(vUv.y * 9.0 + uT * 6.0) * 3.0);
-          vec3 c = mix(vec3(0.05,0.85,0.45), vec3(1.0,0.80,0.25), pow(1.0 - vUv.y, 6.0));
-          gl_FragColor = vec4(c, uOp * (pie * ray + smoothstep(0.06, 0.0, vUv.y) * 0.9)); }`,
-    });
-    this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 15; this.mesh.visible = false;
-    this.sk = sk; sk.g.scene.add(this.mesh);
+    this.sk = sk;
+    const { geo, capas } = ondaPartes();
+    this.g = new THREE.Group(); this.capas = [];
+    for (const { mat, k } of capas) {
+      const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 15; m.userData.k = k;
+      this.g.add(m); this.capas.push(m);
+    }
+    this.g.visible = false;
+    sk.g.scene.add(this.g);
   }
   set(x, y, z, r, op, t) {
-    this.mesh.visible = op > 0.005 && r > 0.3;
-    if (!this.mesh.visible) return;
-    this.mesh.position.set(x, y + 1.3, z); this.mesh.scale.set(r, 2.6, r);
-    this.mat.uniforms.uOp.value = op; this.mat.uniforms.uT.value = t;
+    this.g.visible = op > 0.005 && r > 0.25;
+    if (!this.g.visible) return;
+    this.g.position.set(x, y, z);
+    for (const m of this.capas) { const k = m.userData.k; m.scale.set(r * k, r * k * 0.55, r * k); m.material.uniforms.uOp.value = op; m.material.uniforms.uT.value = t; }
   }
-  fin() { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
+  fin() { this.g.removeFromParent(); }
 }
 
 /* el color del mundo se apaga según avanza la onda; Dona conserva el suyo (recorte sobre los velos del tiempo detenido) */

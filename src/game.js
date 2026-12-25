@@ -1990,9 +1990,10 @@ export class Game {
   // Dura `sec` segundos REALES y no se puede alargar: si ya está activa, otra activación no reinicia la cuenta.
   // Los efectos visuales los lleva el juego (no la habilidad), así que terminan exactamente con el tiempo detenido
   // aunque se cambie de héroe a mitad.
-  startTimeStop(sec = 5, origin = this.player.pos) {
+  startTimeStop(sec = 5, origin = this.player.pos, { sinAnillos = false } = {}) {
     if (this.timeStopT > 0 || this.state !== 'playing') return false;
     this.timeStopT = sec;
+    this.tsSinAnillos = sinAnillos;
     const o = origin.clone();
     // pantalla: colores apagados y un velo verde-dorado (el mismo tono de los ojos de la visión)
     this.tsLayers = [
@@ -2000,8 +2001,8 @@ export class Game {
       this.vfx2.ambience({ color: '#cfe8a8', alpha: 0.18, blend: 'multiply', exposure: 1, dur: sec, fin: 0.35, fout: 0.45 }),
     ];
     // onda que congela: sale de la Lince y se expande por el escenario
-    this.vfx.ring(o.x, null, o.z, { r0: 0.5, r1: 34, dur: 0.9, color: 0xd8ffa0, opacity: 0.7 });
-    this.vfx.ring(o.x, o.y + 1.2, o.z, { r0: 0.3, r1: 22, dur: 0.7, color: 0xffe38a, opacity: 0.55 });
+    if (!sinAnillos) this.vfx.ring(o.x, null, o.z, { r0: 0.5, r1: 34, dur: 0.9, color: 0xd8ffa0, opacity: 0.7 });
+    if (!sinAnillos) this.vfx.ring(o.x, o.y + 1.2, o.z, { r0: 0.3, r1: 22, dur: 0.7, color: 0xffe38a, opacity: 0.55 });
     this.tsDial = this.makeTimeDial(sec);
     audio.power && audio.power('ice');
     ui.banner('find', '⏳ Tiempo detenido', `El cronómetro de la misión y el entorno se paran ${sec} s`);
@@ -2010,7 +2011,7 @@ export class Game {
   }
   endTimeStop() {
     const p = this.player.pos;
-    this.vfx.ring(p.x, null, p.z, { r0: 30, r1: 0.5, dur: 0.6, color: 0xd8ffa0, opacity: 0.5 }); // el tiempo "vuelve" hacia ella
+    if (!this.tsSinAnillos) this.vfx.ring(p.x, null, p.z, { r0: 30, r1: 0.5, dur: 0.6, color: 0xd8ffa0, opacity: 0.5 }); // el tiempo "vuelve" hacia ella
     for (const L of this.tsLayers || []) L.end();
     this.tsLayers = null;
     ui.timeFrozen(false);

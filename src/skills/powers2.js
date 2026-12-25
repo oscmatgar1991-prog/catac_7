@@ -1809,7 +1809,7 @@ export class VisionSkill extends Skill {
     const d = this.def, pose = this.pose;
     return [
       { name: 'activar-ojos', dur: d.prep, enter: () => { this.ojos = new Ojos(this); this.vigia = new Vigia(this); this.sfx('tapetumCarga'); }, tick: (dt, k) => {
-        pose.rx = -0.15 * k; this.ojos.set('uLid', Math.min(1, k / 0.55)); this.vigia.update(dt, null, 0); // un instante con los ojos cerrados
+        this.ojos.set('uLid', Math.min(1, k / 0.6)); this.vigia.update(dt, null, 0); // concentración: cierra los ojos un instante
       } },
       { name: 'vision', dur: d.exec, enter: this.enterVision, tick: this.tickVision },
       { name: 'recuperacion', dur: d.recover, enter: () => { if (this.amb) this.amb.end(); }, tick: (dt, k) => {
@@ -1821,7 +1821,9 @@ export class VisionSkill extends Skill {
     const d = this.def;
     this.amb = this.v2.ambience({ color: '#1a3a2a', alpha: 0.3, blend: 'multiply', exposure: 0.88, dur: d.exec + d.recover + 0.2, fin: 1.1, fout: 0.9 });
     // al abrir los ojos, el tiempo del entorno se detiene (5 s fijos, game.startTimeStop); el cronómetro sigue
-    if (d.timeStop) this.g.startTimeStop(d.timeStop, this.p.pos);
+    if (d.timeStop) this.g.startTimeStop(d.timeStop, this.p.pos, { sinAnillos: true }); // sin círculos en el suelo: la onda sale de sus ojos
+    if (this.g.tsDial) this.g.tsDial.visible = false;
+    this.origen = null; this.vuelve = false; this.ecoT = 0.9;
     this.marks = new Map(); // objeto observado → marcador
     this.scanT = 0;
     this.radio = 0;
@@ -1877,23 +1879,46 @@ export class VisionSkill extends Skill {
     this.scanT -= dt;
     if (this.scanT <= 0) { this.scanT = 0.5; this.scan(false); }
     // OJOS: se abren de golpe, la luz crece desde el centro y en el último segundo se apaga poco a poco
-    const brillo = Math.min(1, t / 0.3) * (resta < 1 ? 0.25 + 0.75 * Math.max(0, resta) : 1);
+    const brillo = clamp((t - 0.16) / 0.3, 0, 1) * (resta < 1 ? 0.25 + 0.75 * Math.max(0, resta) : 1);
     // abre despacio y se queda con el párpado relajado: mirada tranquila, nunca desorbitada
-    const abre = clamp(t / 0.7, 0, 1);
+    const abre = clamp((t - 0.14) / 0.75, 0, 1);
     this.ojos.set('uLid', 1 - 0.66 * abre * abre * (3 - 2 * abre));
-    const azul = clamp((t - 0.14) / 0.3, 0, 1);                                    // primero el verde, enseguida el azul
+    const azul = clamp((t - 0.34) / 0.3, 0, 1);                                    // primero el verde, enseguida el azul
     this.ojos.u.uGlow.value.set(brillo, brillo * Math.min(1, azul * 1.6));
-    this.ojos.u.uGrow.value.set(Math.min(1, t / 0.42), azul);
+    this.ojos.u.uGrow.value.set(clamp((t - 0.16) / 0.45, 0, 1), azul);
     this.ojos.set('uFlash', Math.max(0, (this.flash || 0) - t) * 3);
     // ONDA: sale de sus ojos; al final regresa hacia ella
-    const ida = 1.35, R = d.range;
-    this.radio = R * Math.pow(Math.min(1, t / ida), 1.8);
-    if (t < ida + 0.3) this.onda.set(p.pos.x, p.pos.y, p.pos.z, this.radio, 0.55 * clamp(1 - this.radio / 48, 0, 1), t);   // lejos se desvanece: no cruza la pantalla como una raya
-    else if (resta < 0.7) this.onda.set(p.pos.x, p.pos.y, p.pos.z, 34 * Math.max(0, resta / 0.7), 0.4 * Math.min(1, (0.7 - resta) * 4), t);
-    else this.onda.set(0, 0, 0, 0, 0, t);
+    const ida = 1.5, nace = 0.42, R = d.range;
+    this.radio = R * Math.pow(clamp((t - nace) / ida, 0, 1), 1.8);
+    const ojos = this.ojos.malla ? this.ojos.mundo(0, 0.02).lerp(this.ojos.mundo(1, 0.02), 0.5) : this.center(0.8);
+    if (t >= nace && !this.origen) { // nace de la mirada: destello, refracción y el primer pulso
+      this.origen = ojos.clone();
+      espejismo({ pos: this.origen, r: 0.3, crece: 9, fuerza: 1.5, vida: 0.9, onda: true });
+      espejismo({ pos: this.origen, r: 0.15, crece: 4.5, fuerza: 1.1, vida: 0.6, onda: true });
+      for (const [i, color] of [[0, 0x8affc0], [1, 0x8ac8ff]]) { const e = this.ojos.malla ? this.ojos.mundo(i, 0.04) : ojos; this.vfx.sparks(e.x, e.y, e.z, color, 6, 1.2); } // chispa de cada ojo
+    }
+    if (this.origen && t < nace + ida) {
+      const o = this.origen, r = this.radio;
+      this.onda.set(o.x, o.y, o.z, r, 0.34 * clamp(1 - r / 44, 0, 1) * clamp(r / 3, 0.25, 1), t);
+      for (let i = 0; i < 4 && r < 26; i++) { // filamentos que quedan suspendidos donde pasa el frente
+        const a = Math.random() * TAU, sube = (Math.random() - 0.4) * Math.min(3, r * 0.4), verde = i % 2 === 0;
+        this.g.fx.spark.emit(o.x + Math.cos(a) * r, o.y + sube, o.z + Math.sin(a) * r, Math.cos(a) * 0.25, 0.05, Math.sin(a) * 0.25, 0.9, 0.09, 0.01, verde ? 0x8affc0 : 0x8ac8ff, verde ? 0x0a6a40 : 0x103a90, 0.9, 0, 0, 1);
+      }
+    } else if (resta < 0.9) { // FINAL: la onda y las partículas regresan a sus ojos
+      const q = Math.max(0, resta / 0.9);
+      if (!this.vuelve) { this.vuelve = true; espejismo({ pos: ojos.clone(), r: 8, crece: 0.2, fuerza: 1.2, vida: 0.85, onda: true }); }
+      this.onda.set(ojos.x, ojos.y, ojos.z, 16 * q * q, 0.3 * Math.min(1, (1 - q) * 4) * Math.min(1, q * 3), t);
+      for (let i = 0; i < 3 && resta > 0.25; i++) {
+        const a = Math.random() * TAU, r = 1.4 + Math.random() * 3 * q, y = (Math.random() - 0.5) * 1.6, vida = Math.min(0.45, resta), verde = i % 2 === 0;
+        this.g.fx.spark.emit(ojos.x + Math.cos(a) * r, ojos.y + y, ojos.z + Math.sin(a) * r, -Math.cos(a) * r / vida, -y / vida, -Math.sin(a) * r / vida, vida, 0.07, 0.01, verde ? 0x8affc0 : 0x8ac8ff, verde ? 0x0a6a40 : 0x103a90, 0.9, 0, 0, 1);
+      }
+    } else this.onda.set(0, 0, 0, 0, 0, t);
+    // distorsión del tiempo detenido: un latido muy tenue en el aire
+    this.ecoT -= dt;
+    if (this.ecoT <= 0 && t > 2 && resta > 1) { this.ecoT = 1.1; espejismo({ pos: ojos.clone(), r: 0.6, crece: 7, fuerza: 0.45, vida: 1, onda: true }); }
     recortarVelo(this.g, resta < 0.6 ? 1 : Math.pow(Math.min(1, t / 0.9), 1.6));
     const dial = this.g.tsDial; // el último segundo, el indicador parpadea
-    if (dial) dial.visible = !(this.g.timeStopT > 0 && this.g.timeStopT < 1 && Math.floor(this.g.timeStopT * 9) % 2);
+    if (dial) dial.visible = false; // sin círculo dibujado bajo sus patas
     // MARCADORES: cada uno aparece cuando la onda llega; los cercanos mandan
     const lista = [...this.marks.values()].filter((h) => h.at && !h.muerta);
     for (const h of lista) { h.pos = h.at(); h.d = Math.hypot(h.pos.x - p.pos.x, h.pos.z - p.pos.z); }
@@ -1903,8 +1928,11 @@ export class VisionSkill extends Skill {
     lista.forEach((h, i) => {
       const lejania = clamp(cam.distanceTo(h.pos) / 13, 1, 4.5);                // de lejos se ve del mismo tamaño en pantalla
       const llego = this.radio >= h.d;
-      if (llego && !h.visto) { h.visto = t; nuevas++; }
-      const entra = h.visto ? Math.min(1, (t - h.visto) / 0.22) : 0;
+      if (llego && !h.visto) { // la onda lo alcanza: pulso de luz de su color
+        h.visto = t; nuevas++;
+        if (i < 10) { this.vfx.orb(h.pos.clone(), { r: 0.3 * lejania, color: new THREE.Color(TIPOS[h.tipo].color).getHex(), life: 0.3 }); this.vfx.sparks(h.pos.x, h.pos.y, h.pos.z, new THREE.Color(TIPOS[h.tipo].color).getHex(), 8, 2); }
+      }
+      const entra = h.visto ? Math.min(1, (t - h.visto) / 0.55) : 0;
       const orden = i / Math.max(1, lista.length - 1);                       // al irse: primero los lejanos
       const sale = clamp((resta - 0.55 * orden) / 0.25, 0, 1);
       const op = entra * sale * (i < 8 ? 0.96 : 0.55);
@@ -1916,7 +1944,7 @@ export class VisionSkill extends Skill {
       if (conDist) cerca++;
       h.dist.material.opacity = conDist ? op : 0;
       if (conDist) { h.dist.poner(`${Math.round(h.d)} m`, TIPOS[h.tipo].color); h.dist.position.set(h.pos.x, h.pos.y - h.size * lejania * 0.66, h.pos.z); h.dist.scale.set(h.size * lejania * 1.05, h.size * lejania * 0.39, 1); }
-      if (h.obj && entra > 0 && siluetas < 14) { if (!h.silueta) h.silueta = new Silueta(h.obj, TIPOS[h.tipo].color); h.silueta.set(0.8 * entra * sale); siluetas++; } else if (h.silueta) h.silueta.set(0);
+      if (h.obj && entra > 0 && siluetas < 14) { if (!h.silueta) h.silueta = new Silueta(h.obj, TIPOS[h.tipo].color); h.silueta.set(0.8, entra * sale, t); siluetas++; } else if (h.silueta) h.silueta.set(0);
       if (!foco && h.visto && (h.tipo === 'enemigo' || h.tipo === 'debil' || h.tipo === 'rescate')) foco = h;
     });
     if (nuevas) this.sfx('tapetumEco');
@@ -1930,7 +1958,7 @@ export class VisionSkill extends Skill {
     // latido y motas suspendidas, como luciérnagas detenidas
     this.latidoT -= dt;
     if (this.latidoT <= 0 && resta > 0.6) { this.latidoT = 0.95; this.sfx('latido'); }
-    if (t < 2.5 && Math.random() < 0.6) {
+    if (resta > 0.9 && Math.random() < (t < 2.5 ? 0.6 : 0.3)) {
       const a = Math.random() * TAU, r = 1.2 + Math.random() * 7;
       this.g.fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + 0.3 + Math.random() * 2.6, p.pos.z + Math.sin(a) * r, 0, 0.02, 0, resta, 0.05, 0.02, Math.random() < 0.5 ? 0x8affc0 : 0x8ad0ff, 0x1a5a40, 0.85, 0, 0, 1);
     }
