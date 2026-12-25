@@ -348,7 +348,7 @@ export const HERO_SKILLS = {
     },
     // UMBRA — ECLIPSE SOLAR: el mundo se oscurece, la luna tapa el sol y libera energía oscura (ciega y marca)
     umbra: {
-      id: 'umbra', name: 'Umbra · Eclipse Solar', icon: '🌘', cd: 15,
+      id: 'umbra', name: 'Umbra · Eclipse Solar', icon: '🌘', cd: 15, preludio: 1.65, // s de acecho felino antes del eclipse
       ownShield: true, protege: true, // sus 4 s de escudo solar van con ella, esté en el botón que esté
       prep: 0.8, exec: 3.2, recover: 0.4, // 4 s de escudo solar
       radius: 9, pulses: 3, damage: 6, blindT: 3, markT: 6, // pulsos de oscuridad: daño, cegar y marcar (+50 % daño recibido)
@@ -610,5 +610,5 @@ export const DESTRUCTIBLE = { rubble: 14, debris: 6, obstacle: 9 };
 
 // RESPUESTA INMEDIATA: ninguna habilidad espera más de una breve anticipación antes de hacer efecto
 // (estos tiempos sustituyen a los de arriba; recargas, duraciones y daños no cambian)
-const RAPIDO = {"jago":{"rock":{"transformT":0.55},"obsidian":{"prep":0.24},"giant":{"prep":0.45},"skill":{"delay":0,"prep":0.16}},"kairo":{"lava":{"prep":0.22},"geyser":{"prep":0.22},"hammer":{"prep":0.22},"skill":{"delay":0}},"kyra":{"solstice":{"prep":0.3},"leafward":{"rise":0.24},"skill":{"prep":0.22},"axe":{"prep":0.2},"aurora":{"prep":0.25}},"halley":{"skill":{"prep":0.22},"mirage":{"prep":0.22},"spear":{"prep":0.2},"ears":{"chargeT":0.25,"takeoffT":0.3},"vueloarena":{"chargeT":0.25,"takeoffT":0.3}},"lira":{"blood":{"prep":0.4},"umbra":{"prep":0.3},"penumbra":{"prep":0.25},"scythe":{"prep":0.2}},"ambar":{"storm":{"prep":0.4},"overload":{"prep":0.25}},"nilo":{"tsunami":{"gatherT":0.28,"formT":0.3},"maelstrom":{"prep":0.25}},"voya":{"rift":{"prep":0.25},"regen":{"prep":0.25},"saturn":{"prep":1}}};
+const RAPIDO = {"jago":{"rock":{"transformT":0.55},"obsidian":{"prep":0.24},"giant":{"prep":0.45},"skill":{"delay":0,"prep":0.16}},"kairo":{"lava":{"prep":0.22},"geyser":{"prep":0.22},"hammer":{"prep":0.22},"skill":{"delay":0}},"kyra":{"solstice":{"prep":0.3},"leafward":{"rise":0.24},"skill":{"prep":0.22},"axe":{"prep":0.2},"aurora":{"prep":0.25}},"halley":{"skill":{"prep":0.4},"mirage":{"prep":0.22},"spear":{"prep":0.2},"ears":{"chargeT":0.25,"takeoffT":0.3},"vueloarena":{"chargeT":0.25,"takeoffT":0.3}},"lira":{"blood":{"prep":0.4},"umbra":{"prep":0.3},"penumbra":{"prep":0.25},"scythe":{"prep":0.2}},"ambar":{"storm":{"prep":0.4},"overload":{"prep":0.25}},"nilo":{"tsunami":{"gatherT":0.28,"formT":0.3},"maelstrom":{"prep":0.25}},"voya":{"rift":{"prep":0.25},"regen":{"prep":0.25},"saturn":{"prep":1}}};
 for (const [h, defs] of Object.entries(RAPIDO)) for (const [k, v] of Object.entries(defs)) Object.assign(HERO_SKILLS[h][k], v);

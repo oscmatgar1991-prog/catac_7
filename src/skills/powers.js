@@ -328,15 +328,25 @@ export class UmbraSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose;
-    return conRemolino(this, [
+    // ACECHO FELINO (con los pies en el suelo): baja a cuatro patas, avanza en silencio, se incorpora y enlaza con
+    // el eclipse de siempre. Umbra protegía desde la pulsación: durante el acecho sigue siendo intocable.
+    const libre = () => { this.p.evadeT = Math.max(this.p.evadeT, 0.15); };
+    const previas = !puedeFelina(this.p) ? [] : [
+      { name: 'descenso', dur: 0.4, enter: () => { this.fel = new Felina(this, true); }, tick: (dt, k) => { libre(); this.fel.descender(dt, k); } },
+      { name: 'acecho', dur: 0.9, tick: (dt, k) => { libre(); this.fel.acechar(dt, k); } },
+      { name: 'salto-arriba', dur: 0.35, tick: (dt, k) => { libre(); this.fel.incorporar(dt, k); }, exit: () => this.fel.fin() },
+    ];
+    return [...previas, ...conRemolino(this, [
       { name: 'oscurecer', dur: d.prep, enter: this.enterDark, tick: this.tickDark },
       { name: 'energia-oscura', dur: d.exec, enter: this.enterBurst, tick: this.tickBurst },
       { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); this.sombra.fin(); }, tick: (dt, k) => { pose.dy = lerp(0.5, 0, k); pose.rx = lerp(-0.2, 0, k); } },
-    ], { r: d.radius * 0.8, colors: [0x07040e, 0x3a1470, 0x9a4ae8], flow: -1, spin: -1, arms: 3, n: 90, grow: (s, i, k) => (i === 0 ? 0.3 + 0.5 * k : 0.8 + 0.2 * Math.sin(s.t * 3)), alpha: (s, i, k) => (i === 0 ? k : 1) });
+    ], { r: d.radius * 0.8, colors: [0x07040e, 0x3a1470, 0x9a4ae8], flow: -1, spin: -1, arms: 3, n: 90, grow: (s, i, k) => (i === 0 ? 0.3 + 0.5 * k : 0.8 + 0.2 * Math.sin(s.t * 3)), alpha: (s, i, k) => (i === 0 ? k : 1) })];
   }
   enterDark() {
     const d = this.def, total = d.prep + d.exec + d.recover + 0.6;
     this.lock(true);
+    this.p.preludio = false;
+    if (this.g.armButton) this.g.armButton(this.key); // aquí empiezan el escudo y la recarga (tras el acecho)
     this.amb = this.v2.ambience({ color: '#1a1030', alpha: 0.62, blend: 'multiply', exposure: 0.55, dur: total, fin: d.prep, fout: 0.9 });
     this.sun = this.v2.skyBody('sun', { size: 10, life: total, glow: 0xffd070 });
     astro(this.sun, 'sun', 10);
@@ -348,7 +358,7 @@ export class UmbraSkill extends Skill {
     this.shield = followShield(this, { color: 0x12042a, rim: 0x9a4ae8, op: 0.3, aros: false });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
-  cleanup() { quitaRemolino(this); if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
+  cleanup() { quitaRemolino(this); if (this.fel) { this.fel.fin(); this.fel = null; } this.p.preludio = false; if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
   tickDark(dt, k) {
     const pose = this.pose;
     pose.rx = -0.25 * k; pose.dy = 0.5 * ease(k); // se eleva un poco, mirando al cielo

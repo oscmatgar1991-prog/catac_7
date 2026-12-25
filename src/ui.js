@@ -790,7 +790,7 @@ export const ui = {
     }
     if (chip) {
       chip.classList.toggle('out', on);
-      chip.innerHTML = `<span class="wi">${on ? '⚔️' : '🎒'}</span><span class="wt"><b>${nm}</b><small>${on ? 'En la mano' : 'Guardada en la espalda'}</small></span><span class="wa">${on ? 'Guardar' : 'Equipar'}${IS_TOUCH ? '' : ' <kbd>G</kbd>'}</span>`;
+      chip.innerHTML = `<span class="wi">${on ? '⚔️' : '🎒'}</span><span class="wt"><b>${nm}</b><small>${on ? 'En la mano' : nm === 'Dos discos' ? 'En la cintura' : 'Guardada en la espalda'}</small></span><span class="wa">${on ? 'Guardar' : 'Equipar'}${IS_TOUCH ? '' : ' <kbd>G</kbd>'}</span>`;
     }
     let row = document.getElementById('bag-weapon');
     if (!row && $('bag-list')) {

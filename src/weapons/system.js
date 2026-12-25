@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { twoBoneIK } from '../gear/cantimplora.js';
 import { applyStance, STANCES } from './grip.js';
 import { WEAPONS } from './models.js';
 import { ui } from '../ui.js';
@@ -20,6 +21,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const _col = new THREE.Color(); // color de la estela (antes se usaba un Vector3 → colores NaN → pantalla negra con el bloom)
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const suavizar = (v) => { const k = clamp01(v); return k * k * (3 - 2 * k); };
 const AUTO_HOLSTER = 20; // s sin usar el arma → se guarda sola
 const ZERO = { x: 0, y: 0, f: 0, w: 0 };
 
@@ -130,6 +132,8 @@ export class WeaponSystem {
       if (W.holdBy === 'wing' && this.attachWing(model, W, side, frame, parts)) continue;
       const hb = this.handBones(model, side);
       if (!hb) continue;
+      // ÁMBAR: discos cogidos con las manos
+      if (W.brazos) { this.attachMano(model, W, side, frame, hb, parts); continue; }
       const w = W.build();
       const an = model.anatomy && model.anatomy.hands[side];
       if (an) {
@@ -249,9 +253,58 @@ export class WeaponSystem {
     parts.push({ w, holder, side: sx, S: side, bones: { hand: w3, wing: [w1, w2, w3, w4] }, scale: w.group.scale.x, home: true, wing: true });
     return true;
   }
+  // DISCO EN LA MANO: agarrado por el borde, de canto, con la cara hacia fuera
+  attachMano(model, W, side, frame, hb, parts) {
+    const w = W.build();
+    hb.hand.getWorldPosition(_a);
+    if (hb.end) { hb.end.getWorldPosition(_b); _a.lerp(_b, 0.7); } // la palma
+    frame.worldToLocal(_c.copy(_a));
+    const sx = Math.sign(_c.x) || (side === 'R' ? -1 : 1);
+    const radio = 0.4 * w.group.scale.x; // el borde del cuerpo queda dentro del puño
+    _c.x += sx * 0.02; _c.z += radio * 1.12; _c.y -= radio * 0.1; // la mano queda en el borde, no tapada
+    frame.localToWorld(_a.copy(_c));
+    frame.getWorldQuaternion(_q);
+    _q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sx * 0.85));
+    hb.hand.getWorldQuaternion(_q2);
+    const holder = new THREE.Group();
+    holder.name = `soporte_${W.id}_${side}`;
+    holder.quaternion.copy(_q2.invert().multiply(_q));
+    holder.position.copy(hb.hand.worldToLocal(_a.clone()));
+    hb.hand.getWorldScale(_s);
+    holder.scale.setScalar(1 / (_s.x || 1));
+    holder.add(w.group);
+    holder.visible = false;
+    hb.hand.add(holder);
+    parts.push({ w, holder, side: sx, S: side, bones: hb, scale: w.group.scale.x, home: true, brazos: true });
+  }
+  // ANCLAJES DE LA CINTURA: uno a cada cadera, unidos a la pelvis (siguen cada paso, salto y vuelo sin flotar)
+  attachCintura(model, W, frame, parts) {
+    const B = model.bones || {}, bone = B.root || B.spine;
+    if (!bone || !B.thigh_L) return;
+    const H = model.height || 1.6, [cx, cy, cz] = W.cintura;
+    B.thigh_L.getWorldPosition(_a); B.thigh_R.getWorldPosition(_b);
+    const centro = frame.worldToLocal(_a.add(_b).multiplyScalar(0.5)).clone();
+    parts.forEach((pt, i) => {
+      const p = centro.clone().add(new THREE.Vector3(pt.side * cx * H, cy * H, cz * H));
+      frame.localToWorld(_a.copy(p));
+      frame.getWorldQuaternion(_q);
+      _q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pt.side * 0.62)); // la cara se ve de frente y de lado
+      bone.getWorldQuaternion(_q2);
+      const back = new THREE.Group();
+      back.name = `funda_${W.id}_${i}`;
+      back.quaternion.copy(_q2.invert().multiply(_q));
+      back.position.copy(bone.worldToLocal(_a.clone()));
+      back.scale.setScalar(1 / this.boneScale(bone));
+      back.visible = false;
+      bone.add(back);
+      pt.back = back;
+      pt.mount = 'hand';
+    });
+  }
   // FUNDA EN LA ESPALDA: soporte unido al pecho donde descansa el arma guardada (sigue a la animación).
   // Armas largas en diagonal; armas dobles (discos, cuchillas) una a cada lado de la espalda.
   attachBack(model, W, frame, parts) {
+    if (W.brazos) return this.attachCintura(model, W, frame, parts);
     const B = model.bones || {};
     const bone = B.chest || B.spine || null;
     if (!bone) return;
@@ -289,7 +342,7 @@ export class WeaponSystem {
     (where === 'back' ? pt.back : pt.holder).add(pt.w.group);
     pt.mount = where;
     const to = (where === 'back' ? pt.back : pt.holder).getWorldPosition(new THREE.Vector3());
-    if (this.g.fx && pt.holder.parent && this.g.player.model && this.g.player.model.root.visible) {
+    if (!pt.brazos && this.g.fx && pt.holder.parent && this.g.player.model && this.g.player.model.root.visible) {
       const col = this.cur ? this.cur.W.color : 0xffffff;
       for (let j = 0; j < 6; j++) { const k = j / 5; this.g.fx.sparkle(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k, from.z + (to.z - from.z) * k, col, 1.2); }
     }
@@ -298,7 +351,7 @@ export class WeaponSystem {
   holdFor(model, heroId) {
     const inst = this.get(model, heroId);
     if (!inst || inst === this.cur) return inst;
-    inst.k = 1; inst.kb = 0;
+    inst.k = 1; inst.kb = 0; inst.saca = 1;
     for (const pt of inst.parts) {
       if (!pt.home) continue;
       if (pt.back) { this.mountTo(pt, 'hand'); pt.back.visible = false; }
@@ -310,7 +363,7 @@ export class WeaponSystem {
   }
   // Guarda el arma en la espalda al instante (cambio de héroe, inicio de misión)
   stow(inst) { if (inst.morph) { inst.morph = 0; inst.parts[0].w.morph(0); inst.parts[0].w.group.quaternion.identity(); inst.aiming = false; }
-    inst.k = 0; inst.kb = 1;
+    inst.k = 0; inst.kb = 1; inst.saca = 0;
     for (const pt of inst.parts) {
       if (!pt.home) continue;
       if (pt.back) { this.mountTo(pt, 'back'); pt.back.visible = true; pt.w.group.scale.setScalar(pt.scale * (inst.W.backScale ?? 0.85)); for (const s of pt.w.glows) s.visible = false; }
@@ -385,6 +438,7 @@ export class WeaponSystem {
       }
     }
     void s;
+    if (W.brazos) this.brazos(inst, dt, fx);
     // POSTURA CON ARMA (grip.js): solo en guardia; al atacar, defender o usar una habilidad se retira
     const pl = this.g.player;
     const ally = this.cur !== inst && inst.k > 0.99; // compañero del equipo que lleva el arma en la mano
@@ -394,6 +448,52 @@ export class WeaponSystem {
     inst.speed = active ? Math.hypot(pl.vx, pl.vz) : 0;
     inst.phase = inst.model.phase;
     applyStance(inst, dt, fx);
+  }
+  /* ---------------- ÁMBAR: las manos cogen los discos de la cintura, los empuñan y los lanzan ---------------- */
+  brazos(inst, dt, fx) {
+    const m = inst.model, B = m.bones, pl = this.g.player, mio = this.cur === inst && pl && pl.model === m;
+    if (!B || !B.upper_arm_L) return;
+    const tiro = mio && this.lanzaT > 0 ? this.lanza : null;
+    this.lanzaT = Math.max(0, (this.lanzaT || 0) - dt);
+    const saca = inst.saca || 0, sacando = saca > 0.001 && saca < 0.999;
+    // peso de la cinemática: al sacar/guardar y al lanzar manda del todo; en guardia deja respirar a la animación
+    let meta = 0;
+    if (mio && !pl.swimming && !pl.scripted) meta = tiro || sacando ? 1 : saca >= 0.999 && this.out ? 0.75 : 0;
+    inst.ik = (inst.ik || 0) + (meta - (inst.ik || 0)) * (1 - Math.exp(-(meta > (inst.ik || 0) ? 22 : 9) * dt));
+    if (inst.ik < 0.01) return;
+    const frame = m.body || m.root, H = m.height || 1.6;
+    m.root.updateMatrixWorld(true);
+    const q = frame.getWorldQuaternion(new THREE.Quaternion());
+    const mundo = (x, y, z) => frame.localToWorld(new THREE.Vector3(x, y, z));
+    // torsión del torso: acompaña el brazo que lanza (con los dos, inclinación hacia delante y atrás)
+    if (tiro) {
+      const uno = tiro.lados.length === 1 ? tiro.lados[0] : 0;
+      const g = tiro.fase === 'carga' ? -tiro.k : -1 + 2 * clamp01(tiro.k * 1.6);
+      if (B.chest) { fx.rot(B.chest, 0, 1, 0, -uno * 0.45 * g); fx.rot(B.chest, 1, 0, 0, tiro.fase === 'carga' ? -0.12 * tiro.k : -0.12 + 0.36 * clamp01(tiro.k * 1.6)); }
+      if (B.head) fx.rot(B.head, 0, 1, 0, uno * 0.3 * g); // la mirada sigue en el objetivo
+      m.root.updateMatrixWorld(true);
+    }
+    for (const pt of inst.parts) {
+      const sd = pt.side, L = sd > 0 ? 'L' : 'R';
+      const ua = B[`upper_arm_${L}`], fa = B[`forearm_${L}`], mano = B[`hand_${L}`];
+      const guardia = mundo(sd * 0.27 * H, 0.5 * H, 0.17 * H);
+      let t = guardia;
+      if (tiro && tiro.lados.includes(sd)) {
+        const atras = mundo(sd * 0.3 * H, 0.66 * H, -0.12 * H), suelta = mundo(sd * 0.17 * H, 0.66 * H, 0.42 * H), sigue = mundo(-sd * 0.02 * H, 0.5 * H, 0.3 * H);
+        if (tiro.fase === 'carga') t = guardia.lerp(atras, suavizar(tiro.k));
+        else t = tiro.k < 0.5 ? atras.lerp(suelta, suavizar(tiro.k / 0.5)) : suelta.lerp(sigue, suavizar((tiro.k - 0.5) / 0.5));
+      } else if (sacando && pt.back) {
+        // 0 → 0,5: la mano baja a por el disco · 0,5 → 1: lo separa del anclaje y lo lleva a la guardia
+        const agarre = pt.back.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(sd * 0.02, 0.07, 0).applyQuaternion(q));
+        const fuera = agarre.clone().add(new THREE.Vector3(sd * 0.16, 0.08, 0.06).applyQuaternion(q));
+        const u = clamp01((saca - 0.5) * 2);
+        t = saca < 0.5 ? agarre : u < 0.4 ? agarre.lerp(fuera, suavizar(u / 0.4)) : fuera.lerp(guardia, suavizar((u - 0.4) / 0.6));
+      }
+      const peso = inst.ik * (sacando && !tiro && saca < 0.5 ? suavizar(saca * 2.4) : 1);
+      const codo = new THREE.Vector3(sd * 0.55, -0.25, -1).applyQuaternion(q).normalize();
+      twoBoneIK(ua, fa, mano, t, peso, codo);
+      if (m._touched) { m._touched.add(ua); m._touched.add(fa); }
+    }
   }
   // combos: devuelve el movimiento que toca (0, 1, 2) y lo deja apuntado
   nextStep(id) {
@@ -676,7 +776,12 @@ export class WeaponSystem {
     // TRANSICIÓN FUNDA ⇄ MANO: al sacarla, se desvanece de la espalda y se materializa en la mano (rebote);
     // al guardarla, se encoge en la mano y aparece en la funda de la espalda
     if (inst.kb == null) inst.kb = 0;
-    if (this.out) {
+    const manos = !!inst.W.brazos;
+    if (manos) { // sacar (0,42 s) y guardar (0,4 s): a mitad de gesto el disco cambia de anclaje
+      const prisa = this.lanzaT > 0 ? 4 : 1; // si ya está lanzando, termina de sacarlo antes de soltarlo
+      inst.saca = clamp01((inst.saca || 0) + dt * (this.out ? prisa / 0.42 : -1 / 0.4));
+      inst.k = inst.saca; inst.kb = 0;
+    } else if (this.out) {
       if (inst.kb > 0) { inst.kb = Math.max(0, inst.kb - dt * 7); inst.k = 0; }
       else inst.k = Math.min(1, inst.k + dt * 3.2);
     } else {
@@ -685,13 +790,13 @@ export class WeaponSystem {
     }
     const target = this.out ? 1 : 0;
     const swim = !!p.swimming;
-    const show = inst.k > 0.001 && !swim;
-    const sk = target ? easeBack(inst.k) : inst.k * inst.k;
+    const show = (manos || inst.k > 0.001) && !swim;
+    const sk = manos ? 1 : target ? easeBack(inst.k) : inst.k * inst.k;
     this.swingT = Math.max(0, this.swingT - dt);
     this.boost = Math.max(0, this.boost - dt * 1.6);
     const pulse = 1 + 0.16 * Math.sin(this.t * 3.1) + 0.06 * Math.sin(this.t * 11.7) + this.boost * 0.9;
     let n = 0;
-    const onBack = inst.kb > 0.001 || (!this.out && inst.k <= 0.001);
+    const onBack = manos ? inst.saca < 0.5 : inst.kb > 0.001 || (!this.out && inst.k <= 0.001);
     for (let i = 0; i < inst.parts.length; i++) {
       const pt = inst.parts[i], w = pt.w;
       if (pt.back) {
@@ -699,7 +804,8 @@ export class WeaponSystem {
           this.mountTo(pt, 'back');
           pt.holder.visible = false;
           pt.back.visible = !swim;
-          w.group.scale.setScalar(pt.scale * (inst.W.backScale ?? 0.85) * Math.max(0.001, easeBack(inst.kb)));
+          w.group.scale.setScalar(pt.scale * (inst.W.backScale ?? 0.85) * (manos ? 1 : Math.max(0.001, easeBack(inst.kb))));
+          if (inst.W.anima) inst.W.anima(w.group, this.t + i * 0.37, dt, 0);
           for (const s of w.glows) s.visible = false; // guardada: sin resplandor
           inst.trails[i].update(dt, false);
           continue;

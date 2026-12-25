@@ -14,6 +14,8 @@ const PATAS = [ // hueso alto, medio, extremo · lado · delantera · desfase de
   ['thigh_L', 'shin_L', 'foot_L', 'L', false, 0], ['thigh_R', 'shin_R', 'foot_R', 'R', false, 0.09],
   ['upper_arm_L', 'forearm_L', 'hand_L', 'L', true, 0.5], ['upper_arm_R', 'forearm_R', 'hand_R', 'R', true, 0.59],
 ];
+// ACECHO (Umbra): paso de lince, tres apoyos casi siempre: trasera izq → delantera izq → trasera der → delantera der
+const PASO = { thigh_L: 0, upper_arm_L: 0.25, thigh_R: 0.5, upper_arm_R: 0.75 }, APOYO_A = 0.68, DIST_A = 1.15, ZANCADAS = 1.6;
 const _qp = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _ax = new THREE.Vector3();
 
 export function puedeFelina(p) {
@@ -22,7 +24,8 @@ export function puedeFelina(p) {
 }
 
 export class Felina {
-  constructor(skill) {
+  constructor(skill, acecho = false) {
+    this.acecho = acecho; this.sig = 0; this.fase = 0; this.recorrido = 0;
     this.sk = skill; const p = this.p = skill.p, m = this.m = p.model;
     this.saved = new Map();
     this.t = 0; this.q = 0; this.mezcla = 0; this.patasW = 1; this.brazosW = 1; this.freno = null;
@@ -45,13 +48,15 @@ export class Felina {
     this.incl = Math.acos(clamp((hombroH - this.caderaH) / torso, -0.4, 0.9)); // cuánto se echa el torso hacia delante
     // que la carrera no la lleve contra una pared, al agua ni por un desnivel
     let d = 0;
-    for (let s = 0.4; s <= DIST + 0.9; s += 0.3) {
+    const largoCarrera = acecho ? DIST_A : DIST;
+    for (let s = 0.4; s <= largoCarrera + 0.9; s += 0.3) {
       const x = p.pos.x + this.dir.x * s, z = p.pos.z + this.dir.z * s, y = p.floorY(x, z, p.pos.y + 0.6);
       if (Math.abs(y - p.pos.y) > 0.55 || (p.world.hasWater && y < p.world.waterY - 0.25)) break;
       if (p.world.solidsNear(x - 0.35, x + 0.35, z - 0.35, z + 0.35, []).some((o) => o.y1 > y + 0.55 && o.y0 < y + p.H && x > o.x0 - 0.35 && x < o.x1 + 0.35 && z > o.z0 - 0.35 && z < o.z1 + 0.35)) break;
       d = s - 0.7;
     }
-    this.dist = clamp(d, 0, DIST);
+    this.dist = clamp(d, 0, largoCarrera);
+    if (acecho) { this.caderaH *= 0.93; this.incl = Math.acos(clamp((hombroH - this.caderaH) / torso, -0.4, 0.9)); } // más pegada al suelo
     // el arma enfundada gira con el torso y le cruzaría la cara: durante la carrera se mantiene a su espalda
     this.fundas = []; m.root.traverse((o) => { if (o.name.startsWith('funda_')) this.fundas.push(o); });
     this.atras = () => this.restaurar();
@@ -77,6 +82,17 @@ export class Felina {
       }
     }
     if (this.freno) this.freno.t += dt;
+  }
+  // ACECHO: baja poco a poco a cuatro patas…
+  descender(dt, k) { this.t += dt; this.q = 1; this.mezcla = suave(k); this.sig = suave(k); this.alza = Math.sin(clamp(k, 0, 1) * Math.PI) * 0.05; }
+  // …y avanza en silencio: arranca suave, frena antes de saltar; las zancadas van ligadas a la distancia (no patina)
+  acechar(dt, k) {
+    const p = this.p;
+    this.t += dt; this.alza = 0; this.mezcla = 1; this.q = 1; this.sig = 1;
+    const s = this.dist * (k * k * (3 - 2 * k) * 0.6 + k * 0.4), paso = Math.max(0, s - this.recorrido);
+    this.recorrido = s;
+    if (paso > 0) { p.moveAxis(this.dir.x * paso, this.dir.z * paso); p.slideTrunks(); p.pos.y = p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.6); }
+    if (this.dist > 0.3) this.fase = s / (this.dist / ZANCADAS);
   }
   incorporar(dt, k) {
     this.t += dt;
@@ -107,15 +123,25 @@ export class Felina {
   pose() {
     const B = this.m.bones, p = this.p, w = this.mezcla, q = this.q * w;
     if (w <= 0) return;
-    const fase = this.t / CICLO, corre = this.freno ? Math.max(0, 1 - this.freno.t / 0.12) : 1;
+    const A = this.acecho;
+    const fase = A ? this.fase : this.t / CICLO, corre = A ? 0.3 : this.freno ? Math.max(0, 1 - this.freno.t / 0.12) : 1;
     this.m.root.updateMatrixWorld(true);
     // torso al frente, columna que acompaña la zancada, cabeza mirando adelante y cola de contrapeso
     const onda = Math.sin(fase * Math.PI * 2) * corre;
     this.girar(B.root, this.incl * q);
     this.girar(B.spine, 0.2 * onda * q);
-    this.girar(B.neck, -this.incl * 0.68 * q);
-    this.girar(B.head, -this.incl * 0.42 * q - 0.1 * onda * q);
-    this.girar(B.tail_1, (-this.incl * 0.62 + 0.3 * Math.sin(fase * Math.PI * 2 - 1) * corre) * q);
+    this.girar(B.neck, -this.incl * (A ? 0.56 : 0.68) * q);       // en el acecho la cabeza va más baja y adelantada
+    this.girar(B.head, -this.incl * (A ? 0.4 : 0.42) * q - 0.1 * onda * q);
+    this.girar(B.tail_1, (-this.incl * (A ? 0.75 : 0.62) + 0.3 * Math.sin(fase * Math.PI * 2 - 1) * corre) * q);
+    if (A) {
+      for (const n of ['ear_L_1', 'ear_R_1']) this.girar(B[n], -0.34 * q);
+      this.girar(B.tail_2, 0.5 * q); this.girar(B.tail_3, 0.55 * q); this.girar(B.tail_4, 0.35 * q); // la cola se desenrosca y queda extendida, baja
+      const t = this.t * 4.2; // cola extendida y baja con un vaivén lento; los hombros suben con la pata que carga
+      [B.tail_1, B.tail_2, B.tail_3, B.tail_4].forEach((b, i) => this.girarEje(b, V(0, 1, 0), 0.16 * Math.sin(t - i * 0.8) * q));
+      const hombro = Math.sin(fase * Math.PI * 2) * q;
+      this.girarEje(B.clavicle_L, V(0, 0, 1), (0.1 + 0.09 * hombro)); this.girarEje(B.clavicle_R, V(0, 0, 1), -(0.1 - 0.09 * hombro));
+      this.girarEje(B.chest, V(0, 0, 1), 0.045 * hombro);
+    }
     this.girar(B.tail_3, 0.22 * Math.sin(fase * Math.PI * 2 - 2) * corre * q);
     for (const f of this.fundas) this.girar(f, -this.incl * 0.85 * q);
     // la cadera baja hasta su altura de carrera (rebote incluido)
@@ -126,21 +152,24 @@ export class Felina {
     root.position.copy(root.parent.worldToLocal(mundo)); root.updateMatrixWorld(true);
     this.hombroZ = B.upper_arm_L.getWorldPosition(V()).add(B.upper_arm_R.getWorldPosition(V())).multiplyScalar(0.5).sub(hip.set(p.pos.x, p.pos.y, p.pos.z)).dot(this.dir) - this.cadera.z;
     // las cuatro patas
-    const zancada = (this.vel || 0) * CICLO * APOYO / 2;
+    const apoyo = A ? APOYO_A : APOYO;
+    const zancada = A ? (this.dist > 0.3 ? this.dist / ZANCADAS * APOYO_A / 2 : 0) : (this.vel || 0) * CICLO * APOYO / 2;
     this.ultimo = this.ultimo || {};
     for (const [a, b, c, lado, delante, desfase] of PATAS) {
       const peso = (delante ? this.brazosW : this.patasW) * w;
       if (peso <= 0.001) continue;
       let t;
-      const u = (((fase + desfase) % 1) + 1) % 1, enSuelo = u < APOYO;
-      const z = enSuelo ? zancada * (1 - 2 * u / APOYO) : zancada * (2 * suave((u - APOYO) / (1 - APOYO)) - 1);
-      const alto = enSuelo ? 0 : Math.sin(((u - APOYO) / (1 - APOYO)) * Math.PI) * (delante ? 0.2 : 0.17);
-      const base = delante ? V(this.rest[a].x * 0.85, this.manoY + alto * 0.6, this.cadera.z + this.hombroZ + 0.05 + z * 0.7) : V(this.rest[c].x, this.pieY + alto, this.rest[c].z - 0.17 + z);
+      const u = (((fase + (A ? PASO[a] : desfase)) % 1) + 1) % 1, enSuelo = u < apoyo;
+      const z = (enSuelo ? zancada * (1 - 2 * u / apoyo) : zancada * (2 * suave((u - apoyo) / (1 - apoyo)) - 1)) * (A ? this.sig : 1);
+      const alto = A ? (enSuelo || !zancada ? 0 : Math.sin(((u - apoyo) / (1 - apoyo)) * Math.PI) * 0.09) * this.sig + (this.alza || 0)
+        : enSuelo ? 0 : Math.sin(((u - apoyo) / (1 - apoyo)) * Math.PI) * (delante ? 0.2 : 0.17);
+      const zd = A ? z : z * 0.7;
+      const base = delante ? V(this.rest[a].x * 0.85, this.manoY + alto * 0.6, this.cadera.z + this.hombroZ + 0.05 + zd) : V(this.rest[c].x, this.pieY + alto, this.rest[c].z - 0.17 + z);
       t = this.mundo(base);
       if (this.freno) t = this.freno.desde[c].clone().lerp(this.freno.punto[c], suave(this.freno.t / 0.1));
       else {
         this.ultimo[c] = t.clone();
-        if (enSuelo && !this.huella?.[c]) this.destello(t);
+        if (!A && enSuelo && !this.huella?.[c]) this.destello(t); // el acecho es silencioso, sin efectos
         (this.huella || (this.huella = {}))[c] = enSuelo;
       }
       const alta = B[a], media = B[b], punta = B[c];
@@ -153,6 +182,14 @@ export class Felina {
       punta.quaternion.slerp(punta.parent.getWorldQuaternion(_qp).invert().multiply(giro), peso);
       punta.updateMatrixWorld(true);
     }
+  }
+  girarEje(b, eje, ang) { // como girar(), sobre un eje cualquiera del personaje
+    if (!b || !ang) return;
+    this.guardar(b);
+    _qa.setFromAxisAngle(_ax.copy(eje).applyQuaternion(this.yaw), ang);
+    b.parent.getWorldQuaternion(_qp);
+    b.quaternion.premultiply(_qp).premultiply(_qa).premultiply(_qp.invert());
+    b.updateMatrixWorld(true);
   }
   destello(t) { // estela plateada y violeta, muy sutil, bajo la pata que apoya
     const fx = this.sk.g.fx;

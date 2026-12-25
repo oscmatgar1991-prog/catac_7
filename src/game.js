@@ -498,7 +498,7 @@ export class Game {
       if (a.role === 'arma') this.weaponStrikeObstacles();
       const hd = (HERO_SKILLS[this.hero.id] || {})[a.key] || {};
       if (hd.holdCd) { const p = this.player, t = BUTTON_TIMES.escudo.act; p.shieldT = Math.max(p.shieldT, t); p.shieldOwnT = Math.max(p.shieldOwnT, t); } // recarga al terminar (la pone la propia habilidad)
-      else if (hd.preludio) this.toolCd[a.id] = (BUTTON_TIMES.escudo.act + recharge(this.hero.id, a.key, a.cd) + hd.preludio) * this.player.cdMul; // bloqueado ya; se ajusta al nacer el escudo
+      else if (hd.preludio) { if (this.player.preludio) this.toolCd[a.id] = (BUTTON_TIMES.escudo.act + recharge(this.hero.id, a.key, a.cd) + hd.preludio) * this.player.cdMul; } // bloqueado ya; se ajusta al nacer el escudo (sin preparación ya quedó armado)
       else if (!this.armButton(a.key)) { const full = recharge(this.hero.id, a.key, a.cd) * this.player.cdMul; this.toolCd[a.id] = full * res.cdFactor; this.cdTot[this.hero.id + a.id] = full; }
       if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${a.name}`, 'hero');
       return true;

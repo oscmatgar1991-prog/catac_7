@@ -1294,6 +1294,7 @@ export class DiscSkill extends WeaponSkill {
     // LANZAMIENTO COORDINADO: salen a la vez todos los que estén en sus alas (uno por ala)
     this.which = this.recall ? parts.map((_, i) => i) : !ready.length ? [0] : ready;
     this.wing = !!(parts[0] && parts[0].wing);
+    this.manos = !!(parts[0] && parts[0].brazos);
     this.start();
     return true;
   }
@@ -1305,6 +1306,18 @@ export class DiscSkill extends WeaponSkill {
       this.energy(0xffc020, 1, 1);
       if (this.W.cur.parts.every((pt) => pt.home)) this.endStage();
     } }] : [];
+    if (this.manos) { // con los brazos: el disco sale de la mano cuando el brazo está extendido (mismos tiempos que antes)
+      this.thrown = false;
+      const parts = () => this.W.cur.parts, mueve = (fase, k) => { this.W.lanza = { fase, k, lados: this.which.map((i) => parts()[i].side) }; this.W.lanzaT = 0.1; };
+      return [...call,
+        this.stage('apuntar', d.prep + extra + (both ? 0.08 : 0), { x: 0, y: 0, f: 0 }, { tick: (dt, k) => { mueve('carga', k); this.energy(0xff4a2a, 1, 0.8); } }),
+        this.stage('lanzar', 0.16, { x: 0, y: 0, f: 0 }, { tick: (dt, k) => {
+          mueve('lanzar', k);
+          if (!this.thrown && k >= 0.45) { this.thrown = true; this.which.forEach((i, n) => this.throwDisc(i, n)); if (this.step === 2) this.finisher(0xff3a1a, 0xffc020); }
+        } }),
+        this.recover(d.recover + 0.08),
+      ];
+    }
     if (this.wing) {
       this.thrown = false;
       const sideSpin = both ? 0 : (this.W.cur.parts[this.which[0]].side > 0 ? 0.35 : -0.35); // el cuerpo acompaña al ala que lanza
@@ -1357,7 +1370,7 @@ export class DiscSkill extends WeaponSkill {
     let bounces = d.bounces, travelled = 0, back = false;
     const dir = V(f.x - (order ? f.z * 0.3 : 0), 0, f.z + (order ? f.x * 0.3 : 0)).normalize();
     // el disco conserva su luz en todo el recorrido; userData.disco → estela de viento dorado (vfx_elementos.js)
-    g.userData.disco = true; g.userData.ancho = 0.5;
+    g.userData.disco = true; g.userData.ancho = this.manos ? 0.25 : 0.5;
     W.partLight(idx, 1);
     const LIFE = 8; // margen de sobra: el disco siempre vuelve antes (antes, a los 5 s desaparecía en el aire)
     const it0 = vfx.add(g, LIFE, (it, dt) => {
@@ -1367,7 +1380,7 @@ export class DiscSkill extends WeaponSkill {
       g.scale.setScalar(s0 * (1 + 0.4 * cerca * Math.min(1, it.t * 8)));
       if (!back) g.quaternion.slerp(qFly, Math.min(1, dt * 14)); // se aplana al salir (sin giro brusco)
       W.partLight(idx, 1);
-      const r = 0.2, a = it.t * 30;
+      const r = this.manos ? 0.1 : 0.2, a = it.t * 30;
       if (!back) { trail.push(V(g.position.x + Math.cos(a) * r, g.position.y, g.position.z + Math.sin(a) * r), V(g.position.x - Math.cos(a) * r, g.position.y, g.position.z - Math.sin(a) * r)); glow.push(V(g.position.x, g.position.y + 0.08, g.position.z), V(g.position.x, g.position.y - 0.08, g.position.z)); }
       trail.update(dt, !back); glow.update(dt, !back);
       if (!back && Math.random() < 0.5) fx.spark.emit(g.position.x, g.position.y, g.position.z, -dir.x * 4 + rnd(-1, 1), rnd(-0.5, 1), -dir.z * 4 + rnd(-1, 1), 0.25, 0.07, 0.02, 0xffe080, 0xff3a1a, 0.9, 0, 0, 2); // chispas de energía

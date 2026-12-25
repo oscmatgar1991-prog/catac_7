@@ -24,8 +24,13 @@ const piernas = (h, r, s, hL = h, rL = r) => ({ hR: h, rR: r, hL, rL, s });
 const G = {
   // BADA · HABOOB: postura baja, carga el torso hacia atrás y dirige la tormenta con un giro circular de brazos
   'halley:skill': (et, k, t) => {
-    const cargada = P({ ...piernas(0.75, 1.15, 0.36, 0.45, 0.85), giro: -0.75, incl: 0.3, cabY: 0.55, cab: -0.1, ...R(-0.5, 0.75, 0, 0.5), ...L(0.85, 0.15, 0.95, 0.8), orejas: -0.35 });
-    if (et === 'carga' || et === 'preparacion') return mezcla(P({ ...piernas(0.25, 0.4, 0.2), incl: 0.1 }), cargada, suave(k * 1.25));
+    // pierna derecha adelantada (carga el peso), izquierda atrás lista para impulsar; el brazo izquierdo cruza por
+    // delante del pecho, a media altura, y el derecho queda atrás y bajo; la cola hace de contrapeso
+    const cargada = P({ ...piernas(0.72, 0.95, 0.32, -0.22, 0.55), giro: -0.6, incl: 0.14, lado: 0.06, cabY: 0.48, cab: -0.22, ...R(-0.9, 0.6, 0, 0.8), ...L(1.3, 0.15, 0.9, 1.3), orejas: -0.65, cola: 0.7, atras: 0.6 });
+    if (et === 'carga' || et === 'preparacion') { // anticipación: se abre un instante hacia el otro lado y cae en la pose
+      const antes = P({ ...piernas(0.25, 0.4, 0.22), giro: 0.22, incl: -0.04, ...brazos(0.45, 0.55, 0, 0.5), orejas: 0.15, cola: -0.25 });
+      return k < 0.22 ? mezcla({}, antes, suave(k / 0.22)) : mezcla(antes, cargada, golpe((k - 0.22) / 0.6));
+    }
     if (et === 'tormenta') {
       const a = t * 6.2, s = Math.sin(a), c = Math.cos(a);
       const gira = P({ ...piernas(0.62 + 0.1 * c, 0.95 + 0.14 * c, 0.4), giro: -0.45 * c, lado: 0.2 * s, incl: 0.2 + 0.08 * s, cab: -0.12, cabY: 0.2 * c,
@@ -227,7 +232,7 @@ const G = {
 };
 
 const PIES = ['toe_L', 'toe_R', 'foot_L', 'foot_R'];
-const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _qp = new THREE.Quaternion(), _qm = new THREE.Quaternion();
 
 /* Director: mira las habilidades en marcha, toma la del guion más reciente y mezcla la postura sin saltos. */
 export class Poses {
@@ -260,6 +265,21 @@ export class Poses {
     if (!m) return;
     m.poseFx = null; this.q = {};
     this.restituir();
+    this.fundaAtras(0);
+  }
+  // lo que lleva a la espalda no se le echa encima al agacharse: se endereza mientras dura la postura
+  fundaAtras(ang) {
+    if (!ang && !this.fundas) return;
+    if (!this.fundas) { this.fundas = []; this.model.root.traverse((o) => { if (o.name.startsWith('funda_')) this.fundas.push([o, o.quaternion.clone()]); }); }
+    for (const [o, q0] of this.fundas) {
+      o.quaternion.copy(q0);
+      if (!ang) continue;
+      o.parent.updateWorldMatrix(true, false);
+      const lateral = _a.set(1, 0, 0).applyQuaternion(this.model.root.getWorldQuaternion(_qm));
+      const pq = o.parent.getWorldQuaternion(_qp);
+      o.quaternion.premultiply(pq).premultiply(_qm.setFromAxisAngle(lateral, -ang)).premultiply(pq.invert());
+    }
+    if (!ang) this.fundas = null;
   }
   restituir() { const r = this.model && this.model.bones.root; if (r && this.caida) r.position.copy(r.userData.p0); this.caida = false; }
   aplicar = (B, dt, t, fx) => {
@@ -292,6 +312,9 @@ export class Poses {
       fx.rot(fa, 0, 1, 0, -s * (v(`ec${l}`) + v(`c${l}`) * 0.35));
       for (const n of [`ear_${l}_1`, `ear_${l}_2`]) fx.rot(B[n], 1, 0, 0, -v('orejas') * 0.6);
     }
+    this.fundaAtras(v('atras'));
+    const c = v('cola'); // cola de contrapeso: se curva hacia un lado, repartido en sus segmentos
+    if (c) { fx.rot(B.tail_1, 0, 1, 0, c * 0.45); fx.rot(B.tail_2, 0, 1, 0, c * 0.35); fx.rot(B.tail_3, 0, 1, 0, c * 0.3); }
     // con las rodillas dobladas, la cadera baja lo que se hayan levantado los pies (nada flota ni se hunde)
     const root = B.root;
     if (root && antes < Infinity) {
