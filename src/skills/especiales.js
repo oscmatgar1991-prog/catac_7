@@ -1,5 +1,6 @@
 // VARIANTES DE DOBLE CLIC de las habilidades especiales. No sustituyen nada: el clic simple sigue lanzando la
 // habilidad original y estas clases la EXTIENDEN. Se registran desde hero.js (especiales(SKILLS, ...)).
+import { geiserNilo } from './geiser_nilo.js';
 import { corrientesNilo, prisionAgua, reventon } from './aguagfx.js';
 import { anticipoAgua } from './anticipo.js';
 import { colaKairo, grietas } from './colafx.js';
@@ -83,16 +84,42 @@ function blinkOnda(BlinkSkill) {
     begin() { this.start(); return true; }
     build() {
       const d = this.def, pose = this.pose;
+      const gs = (dt, fase, k) => this.geiser && this.geiser.tick(dt, fase, k);
       return [
+        // ENTRADA: el agua se arremolina bajo sus pies y un géiser lo eleva; después, la onda de burbujas de siempre
+        { name: 'concentrar', dur: 0.35, enter: this.enterGeiser, tick: (dt, k) => { pose.sy = 1 - 0.09 * ease(k); gs(dt, 'concentrar', k); } },
+        { name: 'geiser', dur: 0.55, enter: () => { this.shake(0.22); audio.splash(); audio.noiseBurst(0.7, 900, 0.5, 'lowpass'); this.vfx.ring(this.p.pos.x, null, this.p.pos.z, { r0: 0.4, r1: 3.4, dur: 0.5, color: 0xe8fbff }); }, tick: (dt, k) => { pose.sy = k < 0.3 ? lerp(0.91, 1.1, k / 0.3) : lerp(1.1, 1, ease((k - 0.3) / 0.7)); pose.rx = -0.1 * Math.sin(Math.PI * k); gs(dt, 'subir', k); } },
         { name: 'cargar', dur: d.chargeT, enter: this.enterCargar, tick: (dt, k) => {
+          gs(dt, 'arriba', k);
           // concentra el agua: baja su centro con suavidad y, al final, se alza para soltarla
           const baja = ease(Math.min(1, k / 0.7)), sube = ease(clamp((k - 0.78) / 0.22, 0, 1));
           pose.sy = lerp(1 - 0.07 * baja, 0.95, sube); pose.rx = lerp(-0.05 * baja, 0.07, sube);
         } },
-        { name: 'onda', dur: d.waveT, enter: this.enterOnda, tick: this.tickOnda },
-        { name: 'recuperacion', dur: d.recover, enter: () => this.lock(false), tick: (dt, k) => { pose.sy = lerp(1.03, 1, k); pose.rx = 0; } },
+        { name: 'onda', dur: d.waveT, enter: () => { if (this.geiser) this.geiser.soltar(); this.enterOnda(); }, tick: (dt, k) => { this.tickOnda(dt, k); gs(dt, 'onda', k); } },
+        { name: 'recuperacion', dur: d.recover, enter: () => this.lock(false), tick: (dt, k) => { pose.sy = lerp(1.03, 1, k); pose.rx = 0; gs(dt, 'onda', 1); } },
+        // el géiser pierde presión y desciende con suavidad
+        { name: 'descenso', dur: 0.55, tick: (dt, k) => {
+          pose.sy = k < 0.8 ? 1.03 : 1 - 0.09 * Math.sin(Math.PI * clamp((k - 0.8) / 0.2, 0, 1)); gs(dt, 'bajar', k);
+          if (k >= 0.85 && !this.posado) { this.posado = true; if (this.geiser && this.geiser.alto > 0.3) { this.geiser.aterriza(); audio.splash(); } }
+        }, exit: () => { pose.sy = 1; if (this.geiser) { this.geiser.fin(); this.geiser = null; } } },
       ];
     }
+    enterGeiser() {
+      this.geiser = geiserNilo(this); this.posado = false;
+      audio.whoosh();
+      // piernas recogidas y cola arrastrada por el agua mientras está en el aire
+      let t = 0;
+      this.setBones((B, dt, tt, fx) => { t += dt; const a = ease(clamp(t / 0.9, 0, 1)); this.posturaAire(B, fx, t, a); for (const [S, k] of [['L', 1], ['R', -1]]) { fx.rot(B[`upper_arm_${S}`], 0, 0, 1, k * 0.9 * a); fx.rot(B[`forearm_${S}`], 1, 0, 0, -0.5 * a); } });
+    }
+    posturaAire(B, fx, t, peso = 1) {
+      const q = this.geiser ? this.geiser.aire * peso : 0, agacha = this.geiser && this.stageName === 'concentrar' ? peso : 0;
+      const gira = (n, x) => { if (B[n] && x) fx.rot(B[n], 1, 0, 0, x); };
+      gira('thigh_L', -0.65 * q - 0.3 * agacha); gira('shin_L', 1.05 * q + 0.55 * agacha);
+      gira('thigh_R', -0.2 * q - 0.3 * agacha); gira('shin_R', 0.55 * q + 0.55 * agacha);
+      gira('foot_L', 0.35 * q); gira('foot_R', 0.3 * q);
+      for (let i = 1; i <= 6; i++) gira(`tail_${i}`, (0.14 + 0.1 * Math.sin(t * 9 - i * 0.8)) * q);
+    }
+    cleanup() { if (super.cleanup) super.cleanup(); if (this.geiser) { this.geiser.fin(); this.geiser = null; } }
     enterCargar() {
       const d = this.def, c = this.p.pos.clone();
       this.lock(true); audio.whoosh();
@@ -101,8 +128,10 @@ function blinkOnda(BlinkSkill) {
         const falta = clamp((Math.hypot(t.pos.x - c.x, t.pos.z - c.z) - t.radius - 0.6) / (d.waveR - 0.6), 0, 1);
         return { t, llega: d.chargeT + (1 - Math.sqrt(1 - falta)) * d.waveT };
       });
-      corrientesNilo(this, c, blancos, d.chargeT + d.waveT + 0.35);
+      const enAlto = c.clone(); enAlto.y += this.geiser ? this.geiser.alto : 0; // las corrientes salen de donde está él ahora
+      corrientesNilo(this, enAlto, blancos, d.chargeT + d.waveT + 0.35);
       anticipoAgua(this, d.chargeT);
+      if (this.geiser) this.geiser.romper();
       // brazos: se elevan, hacen girar el agua en círculos frente al pecho, se recogen y la empujan hacia delante
       let t = 0;
       this.setBones((B, dt, tt, fx) => {
@@ -118,6 +147,7 @@ function blinkOnda(BlinkSkill) {
         fx.rot(B.chest || B.spine, 1, 0, 0, (-0.14 * junta + 0.34 * dirige) * suelta);
         fx.rot(B.chest || B.spine, 0, 1, 0, 0.1 * Math.sin(a * 0.5) * gira);
         fx.rot(B.head, 1, 0, 0, (0.12 * junta - 0.2 * dirige) * suelta);
+        this.posturaAire(B, fx, 0.9 + t);
       });
     }
     enterOnda() {

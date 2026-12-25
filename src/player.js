@@ -925,7 +925,8 @@ export class ChaseCam {
     this.dist = damp(this.dist, this.distTarget, 6, dt);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const off = this.tmpV.set(Math.sin(this.yaw) * cp, sp, Math.cos(this.yaw) * cp).multiplyScalar(this.dist);
-    const tgt = this.tmpD.set(target.x, target.y + this.aim, target.z);
+    this.alzaK = damp(this.alzaK || 0, this.alza || 0, 9, dt || 0.016); // un poder eleva al héroe (géiser de Nilo): la mirada sube con él
+    const tgt = this.tmpD.set(target.x, target.y + this.aim + this.alzaK, target.z);
     // CÁMARA DE VUELO (Ámbar): sigue el CUERPO y su trayectoria (nunca la cabeza); objetivo suavizado (sin
     // vibraciones del aleteo), ligera anticipación hacia donde vuela y, si el jugador no mueve la cámara, se coloca
     // poco a poco detrás de la trayectoria. El terreno no se interpone entre la cámara y el águila.

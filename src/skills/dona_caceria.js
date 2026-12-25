@@ -95,6 +95,14 @@ export class Caceria extends Felina {
     this.mezcla = this.cabeza = this.patasW = this.brazosW = peso;
     this.m.felina = peso > 0.5;
   }
+  // PENUMBRA · ESCUDO: a cuatro patas todo el tiempo. Corriendo, el galope de Umbra (según su velocidad real);
+  // quieta (`q` = 1), la Guardia Lunar. `peso` solo baja al terminar el escudo (se incorpora) o si nada/vuela.
+  patrulla(dt, q, peso) {
+    this.medir(dt);
+    this.gu = suave(q); this.meneo = 0; this.comp = 0;
+    this.mezcla = this.cabeza = this.patasW = this.brazosW = peso;
+    this.m.felina = peso > 0.5;
+  }
   // 6 · salta desde la postura recogida hacia la invocación (se desenrosca mientras se eleva)
   saltar(dt, k) { this.medir(dt); this.mezcla = 1 - suave(k); this.patasW = this.brazosW = 1 - suave(k * 1.3); this.comp = 1 - suave(k * 2); }
 
@@ -110,7 +118,8 @@ export class Caceria extends Felina {
     this.dir.set(Math.sin(p.facing), 0, Math.cos(p.facing));
     if (w <= 0 && this.cabeza <= 0) return;
     this.m.root.updateMatrixWorld(true);
-    const gu = this.gu || 0, g = this.g_, t = this.t, c = this.comp + 0.35 * (this.golpe || 0), corre = suave(this.v / 1.5) * (1 - gu);
+    const av = this.aviso || 0;                                                     // SEÑAL DE ATAQUE: 0 = nada · 1 = a punto de saltar
+    const gu = this.gu || 0, g = this.g_, t = this.t, c = this.comp + 0.35 * (this.golpe || 0) + 0.08 * av * (1 - g), corre = suave(this.v / 1.5) * (1 - gu);
     // en guardia: la grupa baja y el torso se levanta (los hombros siguen a la altura de sus manos)
     const torso = this.torso || (this.torso = this.cadera.distanceTo(this.rest.upper_arm_L.clone().add(this.rest.upper_arm_R).multiplyScalar(0.5)));
     const inclG = Math.acos(clamp(Math.cos(this.incl) + (0.22 * this.caderaH - 0.03) / torso, -0.4, 0.96));
@@ -133,19 +142,21 @@ export class Caceria extends Felina {
     this.girarEje(B.root, eje, -curva * 0.6 * corre);
     this.girarEje(B.root, lado, this.meneo * 0.13 * Math.sin(t * 17) * w);    // meneo de cadera antes de saltar
     this.girar(B.spine, (0.16 * (1 - g) * (1 - gu) - 0.1 * gu + 0.55 * arco + 0.24 * c) * w);
-    this.girar(B.chest, 0.4 * arco * w);
+    this.girar(B.chest, (0.4 * arco + 0.03 * av) * w);
     // cabeza baja y estable, mirando al frente (y hacia donde gira)
     const baja = this.cabeza;
     this.girar(B.neck, -incl * 0.66 * w + 0.16 * baja * (1 - gu) - 0.1 * gu * w - 0.28 * arco);          // compensa el lomo: la cabeza no cabecea
+    this.girar(B.neck, 0.12 * av * w); this.girar(B.head, -0.12 * av * w);          // cabeza baja, mirada fija al frente
     this.girar(B.head, -incl * 0.52 * w + 0.02 * baja - 0.1 * gu * w - 0.25 * arco + 0.12 * c);
     this.girarEje(B.head, lado, curva * 0.7);
     this.girarEje(B.neck, lado, curva * 0.4);
     // orejas: hacia la presa al acechar; hacia atrás al esprintar y al cargar
-    const oreja = lerp(0.16 * (1 - g) - 0.42 * g - 0.45 * c, 0.26, gu) * w;
+    const oreja = lerp(lerp(0.16 * (1 - g) - 0.42 * g - 0.45 * c, 0.3, av), 0.26, gu) * w;
     for (const n of ['ear_L_1', 'ear_R_1']) this.girar(B[n], oreja);
     // hombros de felino: suben con la pata que carga
     const hombro = Math.sin(f) * corre;
-    this.girarEje(B.clavicle_L, eje, (0.1 + 0.11 * hombro) * w); this.girarEje(B.clavicle_R, eje, -(0.1 - 0.11 * hombro) * w);
+    this.girarEje(B.clavicle_L, eje, (0.1 + 0.11 * hombro + 0.16 * av) * w); this.girarEje(B.clavicle_R, eje, -(0.1 - 0.11 * hombro + 0.16 * av) * w);
+    this.girarEje(B.clavicle_L, lado, -0.22 * av * w); this.girarEje(B.clavicle_R, lado, 0.22 * av * w); // hombros adelantados
     this.girarEje(B.chest, eje, 0.05 * hombro * (1 - g) * w);
     for (const fu of this.fundas) this.girar(fu, -incl * 0.42 * w);                 // el arma viaja tumbada sobre el lomo
     if (w <= 0) return;
@@ -176,7 +187,7 @@ export class Caceria extends Felina {
       }
       const s = sv;
       const base = delante
-        ? V(this.rest[a].x * (0.9 + 0.45 * gu), this.manoY + alto * 0.75, this.cadera.z + this.hombroZ + 0.07 + 0.05 * gu + z)
+        ? V(this.rest[a].x * (0.9 + 0.45 * gu + 0.3 * av * (1 - g)), this.manoY + alto * 0.75, this.cadera.z + this.hombroZ + 0.07 + 0.05 * gu + 0.12 * av * (1 - g) + z) // manos firmes por delante
         : V(this.rest[cc].x * (1 + 0.12 * c + 0.28 * gu), this.pieY + alto, this.rest[cc].z - 0.17 - 0.08 * gu + z + 0.05 * c);
       const punta = B[cc], alta = B[a], media = B[b];
       this.guardar(alta); this.guardar(media); this.guardar(punta);
@@ -225,8 +236,9 @@ export class Caceria extends Felina {
     for (let i = 0; i < huesos.length - 1; i++) {
       const b = huesos[i], k = i / (huesos.length - 2);
       const alza = lerp(lerp(lerp(0.7, 0.1, Math.sin(k * Math.PI * 0.8)) + 0.8 * k * k, 0.15 + 0.35 * k * k - 0.3 * Math.cos(f - 0.35 * Math.PI * 2 - i * 0.5), g) - 0.2 * c * (1 - k), 0.2 + 0.7 * k * k, this.gu || 0);
-      const vaiven = Math.sin(this.t * (3.6 + 8 * this.meneo) - i * 0.7) * (0.1 + 0.3 * k) * (1 - 0.7 * g) - curva * (1.1 + 1.6 * k);
-      meta.set(Math.sin(vaiven) * Math.cos(alza), Math.sin(alza), -Math.cos(vaiven) * Math.cos(alza)).applyQuaternion(this.yaw);
+      const av = this.aviso || 0, tensa = lerp(alza, 0.42 + 0.3 * k, av * 0.85);   // al anticipar, la cola se tensa
+      const vaiven = Math.sin(this.t * (3.6 + 8 * this.meneo + 14 * av) - i * 0.7) * (0.1 + 0.3 * k) * (1 - 0.7 * g) * (1 - 0.85 * av) - curva * (1.1 + 1.6 * k);
+      meta.set(Math.sin(vaiven) * Math.cos(tensa), Math.sin(tensa), -Math.cos(vaiven) * Math.cos(tensa)).applyQuaternion(this.yaw);
       b.getWorldPosition(de); huesos[i + 1].getWorldPosition(a).sub(de);
       if (a.lengthSq() < 1e-8) continue;
       q.setFromUnitVectors(a.normalize(), meta);

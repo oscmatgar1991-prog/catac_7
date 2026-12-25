@@ -51,7 +51,7 @@ export function anticipoAgua(skill, dur) {
       const visible = !p.pose.hidden;
       for (const m of manos) manoEn(m, m.pos);
       centro.addVectors(manos[0].pos, manos[1].pos).multiplyScalar(0.5);
-      centro.set(p.pos.x + Math.sin(p.facing) * H * 0.42, p.pos.y + H * 0.6, p.pos.z + Math.cos(p.facing) * H * 0.42);
+      centro.set(p.pos.x + Math.sin(p.facing) * H * 0.42, p.pos.y + (p.pose.dy || 0) + H * 0.6, p.pos.z + Math.cos(p.facing) * H * 0.42);
       for (const m of manos) {
         const R = (0.05 + 0.13 * presion) * (1 + 0.1 * Math.sin(t * 22 + m.s * 2)) * (1 - suave(r / 0.35));
         m.orbe.visible = visible && R > 0.005;

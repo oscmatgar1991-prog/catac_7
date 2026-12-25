@@ -1,4 +1,5 @@
 import { Caceria } from './dona_caceria.js';
+import { PatasEnergia } from './dona_patas.js';
 import { puedeFelina } from './dona_felina.js';
 import * as THREE from 'three';
 import { EscudoEspejismo } from './escudo_espejismo.js';
@@ -336,7 +337,7 @@ export class UmbraSkill extends Skill {
     const polvo = (n, k) => { const p = this.p; for (let j = 0; j < n; j++) this.g.fx.dustPuff(p.pos.x + rnd(-0.4, 0.4), p.pos.y + 0.05, p.pos.z + rnd(-0.4, 0.4), k); };
     this.cazo = puedeFelina(this.p);
     const previas = !this.cazo ? [] : [
-      { name: 'descenso', dur: 0.5, enter: () => { this.fel = new Caceria(this); }, tick: (dt, k) => { libre(); this.fel.bajar(dt, k); } },
+      { name: 'descenso', dur: 0.5, enter: () => { this.fel = new Caceria(this); this.av = this.latido = this.motas = 0; }, tick: (dt, k) => { libre(); this.fel.bajar(dt, k); } },
       { name: 'acecho', dur: 0.55, tick: (dt, k) => { libre(); this.fel.acechar(dt, k); } },
       { name: 'caceria', dur: 4.5, enter: () => this.soltarCaza(polvo), tick: (dt) => {
         const p = this.p;
@@ -344,21 +345,60 @@ export class UmbraSkill extends Skill {
         this.zarpazo(dt);
         p.moveMul = lerp(1, 1.75, ease(Math.min(1, this.tCaza / 0.8))); // aceleración progresiva hasta el sprint
         this.fel.cazar(dt);
+        this.avisar(dt, 0.55 * clamp((this.tCaza - (4.5 - 0.9)) / 0.9, 0, 1)); // últimos 0,9 s de carrera (mismo reloj que dispara el ataque)
         if (this.boton) this.g.toolCd[this.boton] = 0;                  // el botón sigue encendido: ataca al pulsarlo
         if (p.swimming || p.scripted || p.locked || p.fly) this.endStage();
       }, exit: () => { const p = this.p; p.cazando = false; p.moveMul = 1; p.preludio = true; this.v0 = { x: p.vx, z: p.vz }; polvo(8, 0.7); } },
-      { name: 'frenada', dur: 0.35, tick: (dt, k) => { const p = this.p, r = (1 - k) * (1 - k); libre(); if (!p.swimming) { p.vx = this.v0.x * r; p.vz = this.v0.z * r; } this.zarpazo(dt); this.fel.frenar(dt, k); } },
+      { name: 'frenada', dur: 0.35, enter: () => { this.av0 = this.av || 0; this.vfx.ring(this.p.pos.x, this.p.pos.y + 0.08, this.p.pos.z, { r0: 0.3, r1: 3.6, dur: 0.45, color: 0xc07aff, opacity: 0.85 }); this.sfx('dark'); }, tick: (dt, k) => { const p = this.p, r = (1 - k) * (1 - k); libre(); if (!p.swimming) { p.vx = this.v0.x * r; p.vz = this.v0.z * r; } this.zarpazo(dt); this.fel.frenar(dt, k); this.avisar(dt, lerp(Math.max(this.av0, 0.3), 0.75, k)); } },
       { name: 'carga', dur: 0.45, tick: (dt, k) => {
         libre(); this.fel.cargar(dt, k);
+        this.avisar(dt, lerp(0.75, 1, k));
         const c = this.center(0.25), a = rnd(0, TAU); // la energía de Umbra se concentra en ella
         this.g.fx.spark.emit(c.x + Math.cos(a) * 1.3, c.y + rnd(-0.2, 0.7), c.z + Math.sin(a) * 1.3, -Math.cos(a) * 3.6, 0, -Math.sin(a) * 3.6, 0.34, 0.16, 0.03, 0xc9a8ff, 0x4a1a90, 0.85, 0, 0, 0);
       } },
     ];
     return [...previas, ...conRemolino(this, [
-      { name: 'oscurecer', dur: d.prep, enter: this.enterDark, tick: (dt, k) => { this.tickDark(dt, k); if (this.fel) { this.fel.saltar(dt, Math.min(1, k / 0.85)); if (k >= 0.85) { this.fel.fin(); this.fel = null; } } } },
+      { name: 'oscurecer', dur: d.prep, enter: this.enterDark, tick: (dt, k) => { this.tickDark(dt, k); if (this.patas) { this.patas.set(Math.max(0, 1 - k / 0.45), dt); if (k >= 0.45) { this.patas.fin(); this.patas = null; } } if (this.fel) { this.fel.saltar(dt, Math.min(1, k / 0.85)); if (k >= 0.85) { this.fel.fin(); this.fel = null; } } } },
       { name: 'energia-oscura', dur: d.exec, enter: this.enterBurst, tick: this.tickBurst },
       { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); this.sombra.fin(); }, tick: (dt, k) => { pose.dy = lerp(0.5, 0, k); pose.rx = lerp(-0.2, 0, k); } },
     ], { r: d.radius * 0.8, colors: [0x07040e, 0x3a1470, 0x9a4ae8], flow: -1, spin: -1, arms: 3, n: 90, grow: (s, i, k) => (i === 0 ? 0.3 + 0.5 * k : 0.8 + 0.2 * Math.sin(s.t * 3)), alpha: (s, i, k) => (i === 0 ? k : 1) })];
+  }
+  // SEÑAL DE ANTICIPACIÓN (solo presentación): postura de depredador (dona_caceria), latidos cada vez más seguidos,
+  // pulsos que se cierran bajo sus patas y partículas que acuden a ella. `a` de 0 a 1 = momento del ataque.
+  avisar(dt, a) {
+    this.av = a;
+    if (this.fel) this.fel.aviso = ease(a);
+    if (a <= 0) { this.latido = 0; if (this.patas) this.patas.set(0, dt); return; }
+    this.encender(dt, a);
+    const p = this.p, fx = this.g.fx;
+    this.latido = (this.latido || 0) - dt;
+    if (this.latido <= 0) {
+      this.latido = lerp(0.34, 0.14, a);
+      this.vfx.ring(p.pos.x, p.pos.y + 0.07, p.pos.z, { r0: lerp(1.6, 2.6, a), r1: 0.35, dur: this.latido * 1.1, color: a > 0.7 ? 0xffc860 : 0xb47aff, opacity: 0.45 + 0.5 * a });
+      this.sfx('latido');
+    }
+    this.motas = (this.motas || 0) + dt * (20 + 90 * a);
+    for (; this.motas >= 1; this.motas--) {
+      const g = rnd(0, TAU), r = rnd(1.1, 2), y = rnd(0.05, 1.3), v = 0.32;
+      fx.spark.emit(p.pos.x + Math.cos(g) * r, p.pos.y + y, p.pos.z + Math.sin(g) * r, -Math.cos(g) * r / v + p.vx, (0.35 - y) / v, -Math.sin(g) * r / v + p.vz, v, 0.06 + 0.1 * a, 0.02, Math.random() < 0.25 * a ? 0xffd27a : 0xc9a8ff, 0x4a1a90, 0.9, 0, 0, 1);
+    }
+  }
+  // LAS CUATRO PATAS SE ENCIENDEN: la luz sube desde garras y botas; cada pisada da un pulso y suelta chispas
+  encender(dt, a) {
+    const p = this.p, fx = this.g.fx, B = p.model.bones;
+    if (!this.patas) this.patas = new PatasEnergia(p.model);
+    const antes = this.pisaba || (this.pisaba = {});
+    ['foot_L', 'foot_R', 'hand_L', 'hand_R'].forEach((n, i) => {
+      if (!B[n]) return;
+      const w = B[n].getWorldPosition(V()), suelo = this.fel && this.fel.apoyada[n];
+      if (suelo && antes[n] === false) { // pisada
+        this.patas.pisada(i);
+        this.vfx.ring(w.x, p.pos.y + 0.06, w.z, { r0: 0.1, r1: 0.35 + 0.5 * a, dur: 0.22, color: a > 0.75 ? 0xffc860 : 0xa868ff, opacity: 0.3 + 0.5 * a });
+      }
+      antes[n] = suelo;
+      if (Math.random() < a * 0.7) fx.spark.emit(w.x + rnd(-0.12, 0.12), w.y + rnd(-0.04, 0.2), w.z + rnd(-0.12, 0.12), p.vx * 0.7 + rnd(-0.4, 0.4), rnd(0.3, 1.1), p.vz * 0.7 + rnd(-0.4, 0.4), 0.24, 0.03 + 0.05 * a, 0.01, a > 0.75 && i % 2 ? 0xffd27a : 0xd0b0ff, 0x4a1a90, 0.9, 0, 0, 1);
+    });
+    this.patas.set(Math.min(1, a * 1.05), dt);
   }
   // segunda pulsación de PODER durante la cacería: atacar ya
   get canRecast() { return this.stageName === 'caceria'; }
@@ -420,7 +460,7 @@ export class UmbraSkill extends Skill {
     this.shield = followShield(this, { color: 0x12042a, rim: 0x9a4ae8, op: 0.3, aros: false });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
   }
-  cleanup() { quitaRemolino(this); if (this.fel) { this.fel.fin(); this.fel = null; if (this.g.armButton) this.g.armButton(this.key); } if (this.cazo) { this.p.cazando = false; this.p.moveMul = 1; } this.p.preludio = false; if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
+  cleanup() { quitaRemolino(this); if (this.patas) { this.patas.fin(); this.patas = null; } if (this.fel) { this.fel.fin(); this.fel = null; if (this.g.armButton) this.g.armButton(this.key); } if (this.cazo) { this.p.cazando = false; this.p.moveMul = 1; } this.p.preludio = false; if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); } }
   tickDark(dt, k) {
     const pose = this.pose;
     pose.rx = -0.25 * k; pose.dy = 0.5 * ease(k); // se eleva un poco, mirando al cielo
@@ -530,15 +570,29 @@ export class PenumbraSkill extends Skill {
         this.moonShade(k * 0.4);
         this.haz(1 - k * 0.5);
       } },
-      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; this.golpeT = 0; this.haz(0); this.fases = new FasesLunares(this); this.pulso(); this.firme = 1; }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
+      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; this.golpeT = 0; this.haz(0); this.fases = new FasesLunares(this); this.pulso(); this.firme = 1; this.cuatro = 1; }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
       { name: 'disolver', dur: d.recover, enter: () => { if (this.shield) { this.shield.mesh.visible = true; this.shield.end(); } this.halo.fin(); if (this.fases) this.fases.fin(); this.petalos(); }, tick: (dt, k) => {
         pose.rx = 0;
-        if (this.fel) { this.fel.guardia(dt, 1, Math.min(this.firme, 1 - ease(k))); if (k > 0.98) { this.fel.fin(); this.fel = null; } }
+        if (this.fel) { this.fel.patrulla(dt, this.firme, Math.min(this.cuatro, 1 - ease(k))); if (k > 0.98) { this.fel.fin(); this.fel = null; } } // se incorpora al desaparecer el escudo
         this.sphere.mesh.position.copy(this.center(0.45));
         this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.3 * k));
         this.sphere.mat.uniforms.uOp.value = 0.6 * (1 - k);
       }, exit: () => { if (this.fel) { this.fel.fin(); this.fel = null; } this.amb.end(); } },
     ], { r: d.radius * 1.15, colors: [0x180c3a, 0x7a4ad8, 0xe8e0ff], flow: 1, spin: 1, arms: 5, n: 80, rise: 0.5, grow: (s, i, k) => (i === 0 ? 0.3 + 0.7 * ease(k) : 1), alpha: (s, i, k) => (i === 0 ? k : 0.9) })];
+  }
+  // A CUATRO PATAS MIENTRAS DURE EL ESCUDO: corre como en Umbra y, quieta, mantiene la guardia. Solo cede si nada,
+  // vuela, rescata o lleva a alguien, o si otro poder suyo ya la está moviendo a cuatro patas.
+  enCuatro(dt) {
+    const p = this.p, quieta = p.grounded && Math.hypot(p.vx, p.vz) < 0.8;
+    const otro = [this.hs.cur, ...this.hs.bg].some((s) => s && s !== this && s.fel);
+    // activado en el aire o en el agua: se echa a cuatro patas en cuanto pisa y está quieta
+    if (!this.fel && quieta && !otro && puedeFelina(p) && !p.carrying.length) { this.fel = new Caceria(this); p.preludio = false; this.firme = 1; this.cuatro = 0; }
+    if (!this.fel) return;
+    const libre = !p.swimming && !p.fly && !p.scripted && !otro && p.rescueT <= 0 && !p.carrying.length;
+    this.firme = clamp(this.firme + (quieta ? dt / 0.35 : -dt / 0.2), 0, 1);
+    this.cuatro = clamp(this.cuatro + (libre ? dt / 0.25 : -dt / 0.2), 0, 1);
+    if (otro && this.cuatro === 0) return; // no tocar la postura que manda el otro poder
+    this.fel.patrulla(dt, ease(this.firme), ease(this.cuatro));
   }
   luzPatas(dt, k) { // anillos y motas que suben desde el suelo hasta cerrar la cúpula
     const p = this.p;
@@ -618,11 +672,7 @@ export class PenumbraSkill extends Skill {
     const d = this.def, p = this.p, pose = this.pose;
     const resta = d.exec - this.t, aviso = resta < 1 ? 0.55 + 0.45 * Math.abs(Math.cos(resta * 11)) : 1;
     pose.rx = 0;
-    if (this.fel) { // en guardia mientras está quieta; si se mueve o ataca, se levanta sin saltos y vuelve al detenerse
-      const quieta = p.grounded && !p.swimming && !p.fly && !p.scripted && !(p.swingT > 0) && Math.hypot(p.vx, p.vz) < 0.8;
-      this.firme = clamp(this.firme + (quieta ? dt / 0.35 : -dt / 0.2), 0, 1);
-      this.fel.guardia(dt, 1, ease(this.firme));
-    }
+    this.enCuatro(dt);
     const c = this.center(0.45);
     this.sphere.mesh.position.copy(c);
     this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.03 * Math.sin(this.t * 6)));

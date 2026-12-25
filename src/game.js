@@ -1,4 +1,5 @@
 import { golpeEscudo } from './skills/escudos_vfx.js';
+import { relojTiempo } from './reloj_tiempo.js';
 import { espejismo } from './mirage.js';
 import { propModel } from './props.js';
 import { VIDA_JEFE } from './skills/bossbalance.js';
@@ -2017,35 +2018,8 @@ export class Game {
     ui.timeFrozen(false);
     ui.banner('find', '⏱️', 'El cronómetro vuelve a correr');
   }
-  // esfera de reloj luminosa a los pies del héroe: 12 marcas y dos agujas que avanzan a saltos; se apaga al terminar
-  makeTimeDial(sec) {
-    const g = new THREE.Group(), mats = [];
-    const mk = (col, op) => { const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }); mats.push(m); return m; };
-    const rimM = mk(0x9cff5a, 0.75), tickM = mk(0xffcf3a, 0.85), handM = mk(0xfff2b0, 0.9); // verde-dorado: el color de los ojos de la visión
-    const add = (geo, m, f) => { const o = new THREE.Mesh(geo, m); o.rotation.x = -Math.PI / 2; if (f) f(o); g.add(o); return o; };
-    add(new THREE.RingGeometry(2.05, 2.2, 64), rimM);
-    add(new THREE.RingGeometry(1.25, 1.3, 48), rimM);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, big = i % 3 === 0; add(new THREE.PlaneGeometry(big ? 0.09 : 0.05, big ? 0.38 : 0.22), tickM, (o) => { o.position.set(Math.sin(a) * 1.82, 0, Math.cos(a) * 1.82); o.rotation.z = -a; }); }
-    const hand = (len, w) => { const pivot = new THREE.Group(); const geo = new THREE.PlaneGeometry(w, len); geo.translate(0, len / 2, 0); const o = new THREE.Mesh(geo, handM); o.rotation.x = -Math.PI / 2; pivot.add(o); g.add(pivot); return pivot; };
-    const hMin = hand(1.55, 0.06), hHour = hand(1.0, 0.09);
-    g.renderOrder = 6;
-    g.traverse((o) => { o.frustumCulled = false; });
-    const p = this.player;
-    let tick = 0;
-    this.vfx.add(g, sec, (it) => {
-      const t = it.t, fin = Math.min(1, t / 0.35), fout = Math.min(1, (sec - t) / 0.45);
-      const k = Math.max(0, Math.min(fin, fout));
-      g.position.set(p.pos.x, p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5) + 0.06, p.pos.z);
-      g.scale.setScalar(0.6 + 0.4 * (1 - Math.pow(1 - fin, 3)));
-      const s = Math.floor(t); // la aguja larga avanza a saltos, una vez por segundo (cuenta atrás visual)
-      if (s !== tick) { tick = s; }
-      hMin.rotation.y = -(tick + Math.min(1, (t - tick) * 8)) * (TAU / 12);
-      hHour.rotation.y = -t * 0.12;
-      rimM.opacity = 0.75 * k; tickM.opacity = 0.85 * k; handM.opacity = 0.9 * k;
-      if (it.t >= sec) { for (const m of mats) m.dispose(); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
-    });
-    return g;
-  }
+  // reloj luminoso a los pies del héroe (reloj_tiempo.js)
+  makeTimeDial(sec) { return relojTiempo(this, sec); }
 
   /* ---------- actualización ---------- */
   update(dt) {

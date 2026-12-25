@@ -1822,7 +1822,6 @@ export class VisionSkill extends Skill {
     this.amb = this.v2.ambience({ color: '#1a3a2a', alpha: 0.3, blend: 'multiply', exposure: 0.88, dur: d.exec + d.recover + 0.2, fin: 1.1, fout: 0.9 });
     // al abrir los ojos, el tiempo del entorno se detiene (5 s fijos, game.startTimeStop); el cronómetro sigue
     if (d.timeStop) this.g.startTimeStop(d.timeStop, this.p.pos, { sinAnillos: true }); // sin círculos en el suelo: la onda sale de sus ojos
-    if (this.g.tsDial) this.g.tsDial.visible = false;
     this.origen = null; this.vuelve = false; this.ecoT = 0.9;
     this.marks = new Map(); // objeto observado → marcador
     this.scanT = 0;
@@ -1918,7 +1917,7 @@ export class VisionSkill extends Skill {
     if (this.ecoT <= 0 && t > 2 && resta > 1) { this.ecoT = 1.1; espejismo({ pos: ojos.clone(), r: 0.6, crece: 7, fuerza: 0.45, vida: 1, onda: true }); }
     recortarVelo(this.g, resta < 0.6 ? 1 : Math.pow(Math.min(1, t / 0.9), 1.6));
     const dial = this.g.tsDial; // el último segundo, el indicador parpadea
-    if (dial) dial.visible = false; // sin círculo dibujado bajo sus patas
+    if (dial) dial.visible = !(this.g.timeStopT > 0 && this.g.timeStopT < 1 && Math.floor(this.g.timeStopT * 9) % 2);
     // MARCADORES: cada uno aparece cuando la onda llega; los cercanos mandan
     const lista = [...this.marks.values()].filter((h) => h.at && !h.muerta);
     for (const h of lista) { h.pos = h.at(); h.d = Math.hypot(h.pos.x - p.pos.x, h.pos.z - p.pos.z); }
