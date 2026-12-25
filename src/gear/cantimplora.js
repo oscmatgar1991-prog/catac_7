@@ -93,7 +93,7 @@ export class Trago {
   constructor(model, fit, rest) {
     this.m = model; this.fit = fit;
     this.u = 1; this.active = false;
-    this.saved = new Map();                 // huesos que se tocan: se devuelven a su sitio si la animación base no los mueve
+    this.saved = new Map();                 // huesos que se tocan → su postura sin la capa, para devolverla siempre
     const B = model.bones, T = fit.torso, dim = size(fit);
     const hipBone = B.spine || B.chest, hand = B.hand_R;
     model.root.updateMatrixWorld(true);
@@ -118,18 +118,18 @@ export class Trago {
     this.handSocket.position.copy(hand.worldToLocal(centre));
     this.handSocket.quaternion.copy(hand.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(basis(side, palm));
     this.off = addExtra(model, () => this.pose());
+    this.back = () => this.restore();
+    (model.preAnim || (model.preAnim = new Set())).add(this.back); // antes de animar: el mezclador parte de la postura limpia
   }
   start() { this.u = 0; this.active = true; this.drunk = false; }
   stop() { this.active = false; this.u = 1; this.restore(); if (this.m.handPose) this.m.handPose.gripR = 0; }
-  dispose() { this.stop(); this.off(); this.hipSocket.removeFromParent(); this.handSocket.removeFromParent(); }
-  restore() { for (const [b, s] of this.saved) if (b.quaternion.angleTo(s.set) < 1e-4) b.quaternion.copy(s.was); this.saved.clear(); }
-  keep(b) { if (!this.saved.has(b)) this.saved.set(b, { was: b.quaternion.clone(), set: b.quaternion.clone() }); }
-  done(b) { this.saved.get(b).set.copy(b.quaternion); }
+  dispose() { this.stop(); this.off(); this.m.preAnim.delete(this.back); this.hipSocket.removeFromParent(); this.handSocket.removeFromParent(); }
+  restore() { for (const [b, was] of this.saved) b.quaternion.copy(was); this.saved.clear(); }
+  keep(b) { if (!this.saved.has(b)) this.saved.set(b, b.quaternion.clone()); }
 
   /* capa de animación (se ejecuta después de la animación normal del héroe) */
   pose() {
     if (!this.active) return;
-    this.restore();
     const m = this.m, B = m.bones, u = this.u, up = B.upper_arm_R, fo = B.forearm_R, hand = B.hand_R;
     if (!up || !fo || !hand) return;
     m.root.updateMatrixWorld(true);
@@ -143,7 +143,6 @@ export class Trago {
       const nod = smooth((u - 0.38) / 0.18) * (1 - smooth((u - 0.74) / 0.14));
       const q = head.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(dir(1, 0, 0), -(0.1 * nod + 0.14 * tilt)));
       head.quaternion.copy(head.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); head.updateMatrixWorld(true);
-      this.done(head);
     }
     const dim = size(this.fit);
     // pose en la cadera
@@ -184,7 +183,6 @@ export class Trago {
         const wq = clav.getWorldQuaternion(new THREE.Quaternion()).premultiply(part);
         clav.quaternion.copy(clav.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); clav.updateMatrixWorld(true);
       }
-      this.done(clav);
     }
     const neck = B.neck || head;
     if (neck && head && go > 0) {
@@ -200,14 +198,12 @@ export class Trago {
         neck.quaternion.copy(neck.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); neck.updateMatrixWorld(true);
         mouth = mouthNow(); wrist = wristFor();
       }
-      this.done(neck);
     }
     this.mouthP = mouth;
     this.keep(up); this.keep(fo); this.keep(hand);
     twoBoneIK(up, fo, hand, wrist, w, dir(-0.75, -1, -0.15).normalize());
     const local = hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(hQ);
     hand.quaternion.slerp(local, w); hand.updateMatrixWorld(true);
-    this.done(up); this.done(fo); this.done(hand);
   }
 
   /* avanza la animación y coloca la cantimplora en el socket que toca */

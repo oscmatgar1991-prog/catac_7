@@ -263,6 +263,9 @@ export class Game {
     this.team.clear();
     this.player.petrifyT = 0;
     for (const inst of this.weapons.inst.values()) this.weapons.stow(inst); // el arma, guardada (no en la mano ni transformada)
+    // salir a mitad de la presentación: sin esto quedaban las bandas de cine y el rótulo encima de la selección, tapando los botones
+    if (this.presenta) { try { this.presenta.finish(); } catch (e) { console.error(e); } this.presenta = null; }
+    this.cineBars(false);
   }
 
   clearVictims() {
@@ -906,8 +909,8 @@ export class Game {
     chase.dist = chase.distTarget;
     chase.aim = player.cam.aim;
     chase.snap(player.pos, sy);
-    if (this.reveal) { try { this.reveal.finish(); } catch (e) { /* nada */ } }
-    this.reveal = this.hero && hasReveal(this.hero.id) ? new HeroReveal(this, this.hero.id) : null; if (this.reveal) this.reveal.prepare(); // presentación propia de cada héroe (intro/reveal.js)
+    if (this.presenta) { try { this.presenta.finish(); } catch (e) { /* nada */ } }
+    this.presenta = this.hero && hasReveal(this.hero.id) ? new HeroReveal(this, this.hero.id) : null; if (this.presenta) this.presenta.prepare(); // presentación propia de cada héroe (intro/reveal.js)
     this.state = 'intro';
     this.flyHud = true; // presentación cinematográfica: sin marcadores hasta entregar el control
     if (this.flyHud) ui.hud(false); // sobrevuelo cinematográfico: sin marcadores en pantalla
@@ -2050,8 +2053,8 @@ export class Game {
     const charDt = envDt * (1 - fk), allyDt = dtg * (1 - fk);
 
     const introLocked = this.state === 'intro';
-    if (this.reveal && !introLocked) { this.reveal.finish(); this.reveal = null; }
-    this.cineBars(introLocked && (this.introT < (this.introPanT ?? INTRO.pan) - 0.4 || !!this.reveal));
+    if (this.presenta && !introLocked) { this.presenta.finish(); this.presenta = null; }
+    this.cineBars(introLocked && (this.introT < (this.introPanT ?? INTRO.pan) - 0.4 || !!this.presenta));
     if (introLocked) {
       this.introT += real;
       const T = { ...INTRO, pan: this.introPanT ?? INTRO.pan, blend: this.introBlendT ?? INTRO.blend }, D = T.pan + T.blend, t = this.introT;
@@ -2062,26 +2065,26 @@ export class Game {
       let k = this.introT - D; // tiempo desde que la cámara llegó a la espalda del héroe
       const smooth = (u) => u * u * (3 - 2 * u);
       player.introWalk = 0;
-      if (k < 0) { this.introPhase = this.introT < T.pan ? 'INTRO_MAPA' : 'ENFOQUE_HEROE'; if (this.reveal) this.reveal.prepare(); }
-      else if (this.reveal && k < this.reveal.dur) { // PRESENTACIÓN PROPIA DEL HÉROE (reveal + hero shot); se salta moviéndose
+      if (k < 0) { this.introPhase = this.introT < T.pan ? 'INTRO_MAPA' : 'ENFOQUE_HEROE'; if (this.presenta) this.presenta.prepare(); }
+      else if (this.presenta && k < this.presenta.dur) { // PRESENTACIÓN PROPIA DEL HÉROE (reveal + hero shot); se salta moviéndose
         this.introPhase = 'REVELADO';
         // saltar: solo con una pulsación NUEVA (si ya llevabas una tecla de movimiento pulsada desde el mapa, no cuenta)
         const sk = !!(input.peekSkip && input.peekSkip());
-        if (!sk) this.reveal.armed = true;
-        if (sk && this.reveal.armed && k > 1.5 && k < this.reveal.dur - 0.9 && this.reveal.skip()) this.introT = D + this.reveal.dur - 0.9;
-        else this.reveal.update(k, real);
+        if (!sk) this.presenta.armed = true;
+        if (sk && this.presenta.armed && k > 1.5 && k < this.presenta.dur - 0.9 && this.presenta.skip()) this.introT = D + this.presenta.dur - 0.9;
+        else this.presenta.update(k, real);
       }
-      else if (!this.reveal && k < T.hold) this.introPhase = 'HEROE_DE_ESPALDAS';
-      else if (!this.reveal && (k -= T.hold) < T.turn) { // GIRO REAL: el cuerpo rota 180° sobre su eje, con pasos y con la cabeza por delante
+      else if (!this.presenta && k < T.hold) this.introPhase = 'HEROE_DE_ESPALDAS';
+      else if (!this.presenta && (k -= T.hold) < T.turn) { // GIRO REAL: el cuerpo rota 180° sobre su eje, con pasos y con la cabeza por delante
         this.introPhase = 'GIRO_HEROE';
         const u = k / T.turn;
         player.facing = this.introRoute + smooth(u) * (Math.PI + (INTRO_POSE_YAW[this.hero.id] || 0));
         player.introWalk = u > 0.08 && u < 0.9 ? 0.34 : 0;
         this.introLead = Math.sin(u * Math.PI);
-      } else if (!this.reveal && (k -= T.turn) < T.front) { // PLANO FRONTAL: quieto, de cara a la cámara
+      } else if (!this.presenta && (k -= T.turn) < T.front) { // PLANO FRONTAL: quieto, de cara a la cámara
         this.introPhase = 'PLANO_FRONTAL';
         player.facing = this.introRoute + Math.PI + (INTRO_POSE_YAW[this.hero.id] || 0); this.introLead = 0;
-      } else if (!this.reveal && (k -= T.front) < T.back) { // vuelve a mirar al recorrido mientras la cámara pasa a la de juego
+      } else if (!this.presenta && (k -= T.front) < T.back) { // vuelve a mirar al recorrido mientras la cámara pasa a la de juego
         this.introPhase = 'VUELTA';
         const u = k / T.back;
         const off = INTRO_POSE_YAW[this.hero.id] || 0;
@@ -2090,7 +2093,7 @@ export class Game {
         this.introLead = Math.sin(u * Math.PI);
       } else {
         this.introPhase = 'JUGABILIDAD';
-        if (this.reveal) { this.reveal.finish(); this.reveal = null; }
+        if (this.presenta) { this.presenta.finish(); this.presenta = null; }
         this.state = 'playing';
         player.locked = false; player.facing = this.introRoute; chase.yaw = this.introRoute + Math.PI;
         this.introLead = 0; this.introOut = 12;
@@ -2543,7 +2546,7 @@ export class Game {
       const e = smooth((t - T.pan) / T.blend);
       pos.lerpVectors(F.b, this.chase.pos, e); look.lerpVectors(F.lb, this.chase.look, e);
     } else {
-      if (this.reveal) { if (t - D >= 0) this.reveal.camera(t - D, pos, look, this.chase); else return; cam.position.copy(pos); cam.lookAt(look); return; }
+      if (this.presenta) { if (t - D >= 0) this.presenta.camera(t - D, pos, look, this.chase); else return; cam.position.copy(pos); cam.lookAt(look); return; }
       let k = t - D - T.hold;
       if (k < 0) return;                                        // de espaldas: la cámara de seguimiento, quieta
       if (k < T.turn) { const e = smooth(k / T.turn); pos.lerpVectors(this.chase.pos, front, e); look.lerpVectors(this.chase.look, frontLook, e); }

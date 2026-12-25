@@ -1581,6 +1581,8 @@ class GLBHero {
       // SURF (Tobogán Arcoíris de Kyra): sobre la tabla no da zancadas; la postura de surf la pone la habilidad
       if (this.surf > 0.5 && C.idle && (name === 'run' || name === 'walk' || name === 'sprint' || name === 'jump' || name === 'fall' || name === 'land')) { name = 'idle'; sp = 1; }
       this.play(name, fade, sp);
+      // capas temporales (beber de la cantimplora): devuelven sus huesos antes de que el mezclador escriba este fotograma
+      if (this.preAnim) for (const f of this.preAnim) f();
       // los huesos que movió una habilidad vuelven a su reposo antes de animar (así no se acumulan giros)
       for (const bn of this._touched) { bn.quaternion.copy(bn.userData.q0); bn.scale.copy(bn.userData.s0); }
       this._touched.clear();
