@@ -58,10 +58,10 @@ export class Caceria extends Felina {
     this.antes.copy(p.pos);
     this.t += dt;
     this.v += ((d < 1 ? d / dt : 0) - this.v) * (1 - Math.exp(-14 * dt));
-    this.g_ = suave((this.v - 2.6) / 4.5);                                    // 0 = paso de acecho · 1 = galope
+    this.g_ = this.forzado ? 1 : suave((this.v - 2.6) / 4.5);                 // 0 = paso de acecho · 1 = galope
     const hz = lerp(clamp(this.v / 0.75, 1, 3.2), 3.1, this.g_);                  // galope: zancada larga, no rápida y corta
     this.hz = hz;
-    if (this.v > 0.2) this.ciclo += dt * hz;
+    if (this.v > 0.2 || this.forzado) this.ciclo += dt * hz;
     let giro = Math.atan2(Math.sin(p.facing - this.cara), Math.cos(p.facing - this.cara)) / dt;
     this.cara = p.facing;
     this.giroV += (clamp(giro, -8, 8) - this.giroV) * (1 - Math.exp(-8 * dt));
@@ -75,6 +75,24 @@ export class Caceria extends Felina {
   // 4 · frenada y 5 · carga
   frenar(dt, k) { this.medir(dt); this.mezcla = 1; this.comp = 0.45 * suave(k); }
   cargar(dt, k) { this.medir(dt); this.mezcla = 1; this.comp = 0.45 + 0.55 * suave(k); }
+  // PENUMBRA: el mismo galope en una carrera corta y guiada (sin mando del jugador)
+  embestir(dt, k, dur) {
+    const p = this.p, FIN = 0.74, v = this.dist / (dur * (FIN + (1 - FIN) / 2)), paso = v * (k < FIN ? 1 : Math.max(0, (1 - k) / (1 - FIN))) * dt;
+    if (paso > 0) { p.moveAxis(this.dir.x * paso, this.dir.z * paso); p.slideTrunks(); p.pos.y = p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.6); }
+    this.forzado = this.dist > 0.5;
+    this.medir(dt);
+    this.mezcla = this.cabeza = suave(this.t / 0.13);
+    this.comp = k < FIN ? 0 : 0.5 * suave((k - FIN) / (1 - FIN));               // freno: se recoge sobre las cuatro patas
+    const al = () => Math.random() - 0.5;
+    if (this.forzado && k < FIN) for (let i = 0; i < 2; i++) this.sk.g.fx.spark.emit(p.pos.x - this.dir.x * 0.5 + al() * 0.35, p.pos.y + 0.15 + Math.random() * 0.4, p.pos.z - this.dir.z * 0.5 + al() * 0.35, -this.dir.x, 0.15, -this.dir.z, 0.35, 0.13, 0.02, 0xe6dcff, 0x3a2a90, 0.7, 0, 0, 1);
+  }
+  incorporarse(dt, k) {
+    this.forzado = false;
+    this.medir(dt);
+    this.mezcla = this.cabeza = 1 - suave((k - 0.15) / 0.85);
+    this.patasW = this.brazosW = 1 - suave((k - 0.2) / 0.7);
+    this.comp = 0.5 * (1 - suave(k * 1.4));
+  }
   // 6 · salta desde la postura recogida hacia la invocación (se desenrosca mientras se eleva)
   saltar(dt, k) { this.medir(dt); this.mezcla = 1 - suave(k); this.patasW = this.brazosW = 1 - suave(k * 1.3); this.comp = 1 - suave(k * 2); }
 

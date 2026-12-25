@@ -1,5 +1,5 @@
 import { Caceria } from './dona_caceria.js';
-import { Felina, puedeFelina } from './dona_felina.js';
+import { puedeFelina } from './dona_felina.js';
 import * as THREE from 'three';
 import { EscudoEspejismo } from './escudo_espejismo.js';
 import { astro, corona, sombras, halos, sangre } from './dona_vfx.js';
@@ -341,12 +341,13 @@ export class UmbraSkill extends Skill {
       { name: 'caceria', dur: 4.5, enter: () => this.soltarCaza(polvo), tick: (dt) => {
         const p = this.p;
         this.tCaza += dt;
+        this.zarpazo();
         p.moveMul = lerp(1, 1.75, ease(Math.min(1, this.tCaza / 0.8))); // aceleración progresiva hasta el sprint
         this.fel.cazar(dt);
         if (this.boton) this.g.toolCd[this.boton] = 0;                  // el botón sigue encendido: ataca al pulsarlo
         if (p.swimming || p.scripted || p.locked || p.fly) this.endStage();
       }, exit: () => { const p = this.p; p.cazando = false; p.moveMul = 1; p.preludio = true; this.v0 = { x: p.vx, z: p.vz }; polvo(8, 0.7); } },
-      { name: 'frenada', dur: 0.35, tick: (dt, k) => { const p = this.p, r = (1 - k) * (1 - k); libre(); if (!p.swimming) { p.vx = this.v0.x * r; p.vz = this.v0.z * r; } this.fel.frenar(dt, k); } },
+      { name: 'frenada', dur: 0.35, tick: (dt, k) => { const p = this.p, r = (1 - k) * (1 - k); libre(); if (!p.swimming) { p.vx = this.v0.x * r; p.vz = this.v0.z * r; } this.zarpazo(); this.fel.frenar(dt, k); } },
       { name: 'carga', dur: 0.45, tick: (dt, k) => {
         libre(); this.fel.cargar(dt, k);
         const c = this.center(0.25), a = rnd(0, TAU); // la energía de Umbra se concentra en ella
@@ -362,6 +363,30 @@ export class UmbraSkill extends Skill {
   // segunda pulsación de PODER durante la cacería: atacar ya
   get canRecast() { return this.stageName === 'caceria'; }
   recast() { if (!this.canRecast) return false; this.endStage(); return true; }
+  // EMBESTIDA: al alcanzar a un enemigo en plena carrera le quita vida. Una sola vez por enemigo y por activación.
+  zarpazo() {
+    const p = this.p, d = this.def, fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+    const tocados = this.tocados || (this.tocados = new Set());
+    for (const t of this.combat.enemies()) {
+      if (tocados.has(t)) continue;
+      const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, dist = Math.hypot(dx, dz);
+      if (dist > t.radius + 1.15 || Math.abs(t.pos.y + (t.flyHeight || 0) - p.pos.y) > 2.6 || (dist > 0.4 && (dx * fx + dz * fz) / dist < -0.15)) continue;
+      tocados.add(t);
+      this.hit(t, d.damage, t === this.g.boss ? 5 : null); // al jefe: 5 % (dentro del tope de 10 % de Umbra)
+      if (!t.heavy) this.combat.push(t, dx, dz, 7);
+      this.zarpas(t, fx, fz);
+    }
+  }
+  zarpas(t, fx, fz) { // tres tajos de sombra sobre el enemigo alcanzado
+    const y = t.pos.y + (t.flyHeight || 0) + (t.heavy ? Math.min(2, t.S.height * 0.4) : 0.8), lx = fz, lz = -fx;
+    for (let i = -1; i <= 1; i++) for (let j = 0; j < 9; j++) {
+      const u = j / 8 - 0.5;
+      this.g.fx.spark.emit(t.pos.x - fx * 0.35 + lx * (u * 1.1 + i * 0.22), y - u * 1.2, t.pos.z - fz * 0.35 + lz * (u * 1.1 + i * 0.22), fx * 1.2, 0, fz * 1.2, 0.22 + j * 0.012, 0.2 * (1 - Math.abs(u)), 0.02, 0xf0dcff, 0x6a20c0, 0.95, 0, 0, 1);
+    }
+    this.vfx.sparks(t.pos.x, y, t.pos.z, 0xc07aff, 18, 4);
+    this.vfx.ring(t.pos.x, t.pos.y + 0.15, t.pos.z, { r0: 0.3, r1: 2.2, dur: 0.35, color: 0x9a4ae8 });
+    this.shake(0.22); this.sfx('boom');
+  }
   soltarCaza(polvo) {
     const p = this.p, b = this.g.abilities.find((x) => x.key === this.key);
     this.boton = b && b.id; this.tCaza = 0;
@@ -436,6 +461,33 @@ export class UmbraSkill extends Skill {
   }
 }
 
+// anillo de fases lunares a sus pies: se van apagando y marcan cuánto escudo queda
+class FasesLunares {
+  constructor(sk) {
+    this.sk = sk; this.g = new THREE.Group(); this.mats = []; this.geos = [];
+    const disco = new THREE.CircleGeometry(0.17, 28), aro = new THREE.RingGeometry(1.33, 1.37, 72);
+    this.geos.push(disco, aro);
+    const mat = (color, opacity, aditivo = true) => { const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: aditivo ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false }); this.mats.push(m); return m; };
+    const pon = (geo, m, x, z) => { const o = new THREE.Mesh(geo, m); o.rotation.x = -Math.PI / 2; o.position.set(x, 0, z); o.frustumCulled = false; this.g.add(o); return o; };
+    pon(aro, mat(0x9a7aff, 0.55), 0, 0);
+    this.lunas = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU, x = Math.sin(a) * 1.35, z = Math.cos(a) * 1.35, f = (i - 4) / 4; // fase: la sombra cruza el disco
+      const luz = pon(disco, mat(0xf0eaff, 0.95), x, z), sombra = pon(disco, mat(0x160a34, 0.92, false), x + f * 0.3, z);
+      sombra.position.y = 0.004; sombra.visible = Math.abs(f) < 0.99;
+      this.lunas.push([luz, sombra]);
+    }
+    sk.g.scene.add(this.g);
+  }
+  update(queda) {
+    const p = this.sk.p;
+    this.g.position.set(p.pos.x, p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5) + 0.07, p.pos.z);
+    this.g.rotation.y += 0.006;
+    this.lunas.forEach(([l, s], i) => { const viva = i < Math.ceil(queda * 8); l.material.opacity = viva ? 0.95 : 0.14; s.material.opacity = viva ? 0.92 : 0.2; });
+  }
+  fin() { if (!this.g) return; this.g.removeFromParent(); for (const m of this.mats) m.dispose(); for (const x of this.geos) x.dispose(); this.g = null; this.sk.fases = null; }
+}
+
 /* ====================================================================== */
 /*  LINCE — PENUMBRA (eclipse lunar)                                       */
 /* ====================================================================== */
@@ -449,8 +501,9 @@ export class PenumbraSkill extends Skill {
     this.durCarrera = 0.7;
     const libre = () => { this.p.evadeT = Math.max(this.p.evadeT, 0.15); };
     const previas = !felina ? [] : [
-      { name: 'carrera', dur: this.durCarrera, enter: () => { this.fel = new Felina(this); this.sfx('moon'); }, tick: (dt, k) => { libre(); this.fel.carrera(dt, k); } },
-      { name: 'incorporar', dur: 0.65, tick: (dt, k) => { libre(); this.fel.incorporar(dt, k); }, exit: () => this.fel.fin() },
+      // mismo galope de guepardo que Umbra, en una carrera corta y guiada
+      { name: 'carrera', dur: this.durCarrera, enter: () => { this.fel = new Caceria(this); this.sfx('moon'); }, tick: (dt, k) => { libre(); this.fel.embestir(dt, k, this.durCarrera); } },
+      { name: 'incorporar', dur: 0.65, tick: (dt, k) => { libre(); this.fel.incorporarse(dt, k); }, exit: () => this.fel.fin() },
     ];
     const llamada = !felina ? [] : [
       { name: 'luna', dur: 0.5, enter: this.enterCall, tick: (dt, k) => { libre(); this.p.preludio = true; pose.rx = -0.3 * k; pose.sy = 1 + 0.05 * k; this.moonShade(k * 0.15); this.haz(k); } },
@@ -465,8 +518,8 @@ export class PenumbraSkill extends Skill {
         this.moonShade(k * 0.4);
         this.haz(1 - k * 0.5);
       } },
-      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; this.haz(0); }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
-      { name: 'disolver', dur: d.recover, enter: () => { if (this.shield) this.shield.end(); this.halo.fin(); }, tick: (dt, k) => {
+      { name: 'esfera-lunar', dur: d.exec, enter: () => { this.p.speedBuff = d.speedMul; this.waveT = 0; this.golpeT = 0; this.haz(0); this.fases = new FasesLunares(this); }, tick: this.tickSphere, exit: () => { this.p.speedBuff = 1; } },
+      { name: 'disolver', dur: d.recover, enter: () => { if (this.shield) { this.shield.mesh.visible = true; this.shield.end(); } this.halo.fin(); if (this.fases) this.fases.fin(); this.petalos(); }, tick: (dt, k) => {
         pose.rx = lerp(-0.1, 0, k);
         this.sphere.mesh.position.copy(this.center(0.45));
         this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.3 * k));
@@ -506,12 +559,26 @@ export class PenumbraSkill extends Skill {
     this.sphere = this.track(this.v2.shell(this.center(0.05), { r: 0.2, color: 0x3a2070, rim: 0xd8c8ff, opacity: 0.45, power: 3.2, core: 0.03, life: total }));
     this.sfx('moon');
     // ESCUDO LUNAR: plata y azul de la luna, ajustado a su cuerpo y siguiéndola en todo momento
-    this.shield = followShield(this, { color: 0x1c0e42, rim: 0xe6dcff, op: 0.34, aros: false });
+    this.shield = followShield(this, { color: 0x1c0e42, rim: 0xe6dcff, band: 0xe6dcff, band2: 0x7a9aff, op: 0.55, fin: 0.25 });
     this.p.shieldFx = (this.p.shieldFx || 0) + 1;
+  }
+  bloqueo(x, y, z) { // destello y onda donde la barrera detiene el golpe
+    this.p.blockT = 0.3;
+    this.vfx.orb(V(x, y, z), { r: 0.42, color: 0xe6dcff, life: 0.18 });
+    this.vfx.ring(x, y, z, { r0: 0.15, r1: 1.3, dur: 0.35, color: 0xb8a4ff, opacity: 0.85 });
+    this.vfx.sparks(x, y, z, 0xe6dcff, 14, 3);
+  }
+  petalos() { // la barrera se deshace en pétalos de luz y sombra que caen
+    const p = this.p;
+    for (let i = 0; i < 46; i++) {
+      const a = rnd(0, TAU), h = rnd(0.2, 1.3), r = p.H * 0.62;
+      this.g.fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + p.H * h * 0.9, p.pos.z + Math.sin(a) * r, Math.cos(a) * 0.7, rnd(-0.9, -0.2), Math.sin(a) * 0.7, rnd(0.5, 1), 0.11, 0.02, i % 2 ? 0xe6dcff : 0x9a6aff, 0x2a1060, 0.9, 0, 0, i % 3 ? 1 : 0);
+    }
   }
   cleanup() {
     quitaRemolino(this);
     if (this.fel) { this.fel.fin(); this.fel = null; }
+    if (this.fases) this.fases.fin();
     this.p.preludio = false; this.p.speedBuff = 1;
     if (this.shield) { this.shield.end(); this.shield = null; this.p.shieldFx = Math.max(0, (this.p.shieldFx || 1) - 1); }
   }
@@ -521,17 +588,29 @@ export class PenumbraSkill extends Skill {
   }
   tickSphere(dt, k) {
     const d = this.def, p = this.p, pose = this.pose;
+    const resta = d.exec - this.t, aviso = resta < 1 ? 0.55 + 0.45 * Math.abs(Math.cos(resta * 11)) : 1;
     pose.rx = -0.1;
     const c = this.center(0.45);
     this.sphere.mesh.position.copy(c);
     this.sphere.mesh.scale.setScalar(d.radius * (1 + 0.03 * Math.sin(this.t * 6)));
-    this.sphere.mat.uniforms.uOp.value = 0.32 + 0.08 * Math.sin(this.t * 4);
+    this.sphere.mat.uniforms.uOp.value = (0.32 + 0.08 * Math.sin(this.t * 4)) * aviso;
     this.moonShade(0.4 + 0.6 * k);
     p.evadeT = Math.max(p.evadeT, 0.15); // la esfera lunar anula los golpes
+    // cada bloqueo se ve en la cúpula: al devolver un proyectil o cuando un enemigo la golpea de cerca
+    const dev = this.combat.projectiles.filter((q) => !q.dead && q.light && q.owner === 'boss' && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < d.radius).map((q) => q.pos.clone());
     this.combat.deflect(p.pos.x, p.pos.z, d.radius); // y devuelve los proyectiles
+    for (const q of dev) this.bloqueo(q.x, q.y, q.z);
+    this.golpeT -= dt;
+    if (this.golpeT <= 0) {
+      const t = this.combat.enemies().find((e) => Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < e.radius + 1.7);
+      if (t) { this.golpeT = 0.55; const a = Math.atan2(t.pos.x - p.pos.x, t.pos.z - p.pos.z); this.bloqueo(p.pos.x + Math.sin(a) * p.H * 0.6, p.pos.y + p.H * 0.6, p.pos.z + Math.cos(a) * p.H * 0.6); }
+    }
+    this.fases.update(1 - k);
+    // último segundo: la cúpula avisa con un parpadeo suave
+    if (this.shield) this.shield.mesh.visible = resta >= 1 || Math.floor(resta * 10) % 3 !== 0;
     for (const t of this.combat.inCircle(p.pos.x, p.pos.z, d.radius)) {
       this.combat.slow(t, d.slowF, 0.5);
-      this.dot(t, d.damage, dt);
+      if (!t.prop && Math.random() < 0.12) this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.9, r1: 0.4, dur: 0.45, color: 0x1a0c3a, additive: false, opacity: 0.65 }); // sombra que lo frena
       if (!t.heavy) { const { dx, dz } = this.awayFrom(t, p.pos.x, p.pos.z); this.shove(t, dx, dz, d.force, dt); }
     }
     this.waveT -= dt;

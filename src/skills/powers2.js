@@ -14,6 +14,7 @@ import { makeSaturnStaffSkill, speedVoya } from './voya.js';
 import { installRemates } from './remates.js';
 import { installComboJago } from './combo_jago.js';
 import { installElementos } from './vfx_elementos.js';
+import { Ojos, Vigia, Onda, Silueta, marcador, etiqueta, recortarVelo, TIPOS } from './dona_tapetum.js';
 
 // ACTUALIZACIÓN DE BOTONES: animaciones de VELOCIDAD (botón 1), ARMAS (7), Tornados y Garras de Ámbar, Visión de Lira.
 // Números en skills/config.js (HERO_SKILLS / HERO_BUTTONS).
@@ -1802,61 +1803,43 @@ export class WindClawsSkill extends WeaponSkill {
 /*  Ve a través del entorno: enemigos, trampas, personas y animales        */
 /*  ocultos y los puntos débiles del jefe (que recibe +50 % de daño).      */
 /* ====================================================================== */
-const iconCache = {};
-function iconTex(emoji, ring) {
-  const key = emoji + ring;
-  if (iconCache[key]) return iconCache[key];
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.beginPath(); g.arc(64, 64, 54, 0, TAU);
-  g.fillStyle = 'rgba(8,16,24,0.55)'; g.fill();
-  g.lineWidth = 8; g.strokeStyle = ring; g.stroke();
-  g.font = '64px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(emoji, 64, 70);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  iconCache[key] = t;
-  return t;
-}
 export class VisionSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
     const d = this.def, pose = this.pose;
     return [
-      { name: 'activar-ojos', dur: d.prep, enter: () => { this.sfx('shimmer'); }, tick: (dt, k) => { pose.rx = -0.15 * k; this.eyes(k); } },
+      { name: 'activar-ojos', dur: d.prep, enter: () => { this.ojos = new Ojos(this); this.vigia = new Vigia(this); this.sfx('tapetumCarga'); }, tick: (dt, k) => {
+        pose.rx = -0.15 * k; this.ojos.set('uLid', Math.min(1, k / 0.55)); this.vigia.update(dt, null, 0); // un instante con los ojos cerrados
+      } },
       { name: 'vision', dur: d.exec, enter: this.enterVision, tick: this.tickVision },
-      { name: 'recuperacion', dur: d.recover, enter: () => { if (this.amb) this.amb.end(); }, tick: (dt, k) => { this.eyes(1 - k); } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { if (this.amb) this.amb.end(); }, tick: (dt, k) => {
+        this.ojos.set('uGlow', 0); this.ojos.set('uLid', Math.sin(Math.PI * k)); this.ojos.update(dt, this.t, 0); this.vigia.update(dt, null, 1 - k);
+      } },
     ];
-  }
-  // los ojos brillan con luz verde-dorada
-  eyes(k) {
-    const p = this.p, f = this.fwd, h = boneWorld(this, 'head') || V(p.pos.x, p.pos.y + p.H * 0.9, p.pos.z);
-    const sx = -f.z, sz = f.x;
-    for (const s of [-1, 1]) this.vfx.orb(V(h.x + f.x * p.H * 0.09 + sx * s * p.H * 0.045, h.y + p.H * 0.03, h.z + f.z * p.H * 0.09 + sz * s * p.H * 0.045), { r: 0.03 + 0.06 * k, color: 0xb8ff6a, life: 0.06 });
   }
   enterVision() {
     const d = this.def;
-    this.amb = this.v2.ambience({ color: '#1a3a2a', alpha: 0.45, blend: 'multiply', exposure: 0.85, dur: d.exec + d.recover + 0.2, fin: 0.25, fout: 0.35 });
+    this.amb = this.v2.ambience({ color: '#1a3a2a', alpha: 0.3, blend: 'multiply', exposure: 0.88, dur: d.exec + d.recover + 0.2, fin: 1.1, fout: 0.9 });
     // al abrir los ojos, el tiempo del entorno se detiene (5 s fijos, game.startTimeStop); el cronómetro sigue
     if (d.timeStop) this.g.startTimeStop(d.timeStop, this.p.pos);
-    this.marks = new Map(); // objeto observado → sprite
+    this.marks = new Map(); // objeto observado → marcador
     this.scanT = 0;
-    this.pulse = 0;
+    this.radio = 0;
+    this.latidoT = 0.6;
+    this.onda = new Onda(this);
+    this.sfx('tapetum');
     this.scan(true);
   }
-  sprite(key, emoji, ring, size) {
-    if (this.marks.has(key)) return this.marks.get(key);
-    const mat = new THREE.SpriteMaterial({ map: iconTex(emoji, ring), depthTest: false, depthWrite: false, transparent: true, opacity: 0 });
-    const s = new THREE.Sprite(mat);
-    s.userData.own = true;
-    s.renderOrder = 20;
-    s.scale.setScalar(size);
-    const it = this.vfx.add(s, 0);
-    const h = { s, it, size, kill: () => this.vfx.kill(it), seen: true };
-    this.track(h);
-    this.marks.set(key, h);
+  // marcador CATAC 7: hexágono del color de su tipo, silueta a través de las paredes y distancia en los más cercanos
+  marca(key, tipo, obj, at, size) {
+    let h = this.marks.get(key);
+    if (!h) {
+      const s = marcador(tipo), it = this.vfx.add(s, 0), dist = etiqueta(), it2 = this.vfx.add(dist, 0);
+      h = { s, dist, size, tipo, obj, visto: 0, kill: () => { if (h.muerta) return; h.muerta = true; if (h.silueta) h.silueta.fin(); this.vfx.kill(it); this.vfx.kill(it2); dist.soltar(); } };
+      this.track(h);
+      this.marks.set(key, h);
+    }
+    h.seen = true; h.at = at;
     return h;
   }
   // busca todo lo que hay alrededor (a través de las paredes)
@@ -1868,47 +1851,93 @@ export class VisionSkill extends Skill {
     for (const t of this.combat.enemies()) {
       if (!near(t.pos.x, t.pos.z)) continue;
       ne++;
-      const h = this.sprite(t, t.heavy ? '👹' : '👾', '#ff4a4a', t.heavy ? 1.6 : 0.9);
-      h.seen = true; h.at = () => V(t.pos.x, t.pos.y + (t.heavy ? t.S.height + (t.flyHeight || 0) + 0.8 : 1.6), t.pos.z);
-      if (t.heavy) { // punto débil del jefe
-        const w = this.sprite('weak' + t.kind, '🎯', '#ffd24a', 1.1);
-        w.seen = true; w.at = () => V(t.pos.x, t.pos.y + t.S.height * 0.55 + (t.flyHeight || 0), t.pos.z); w.pulse = true;
-      }
+      this.marca(t, 'enemigo', t.group || (t.model && t.model.root), () => V(t.pos.x, t.pos.y + (t.heavy ? t.S.height + (t.flyHeight || 0) + 0.8 : 1.7), t.pos.z), t.heavy ? 1.3 : 0.8);
+      if (t.heavy) this.marca('weak' + t.kind, 'debil', null, () => V(t.pos.x, t.pos.y + t.S.height * 0.55 + (t.flyHeight || 0), t.pos.z), 1.1); // punto débil del jefe
     }
     for (const o of g.world.obstacles || []) { // trampas y obstáculos
       if (!o.alive || !near(o.x, o.z)) continue;
       nt++;
-      const h = this.sprite(o, '⚠️', '#ffb02a', 0.9);
-      h.seen = true; h.at = () => V(o.x, terrainH(o.x, o.z) + 2.2, o.z);
+      this.marca(o, 'trampa', o.g, () => V(o.x, terrainH(o.x, o.z) + 2.2, o.z), 0.75);
     }
     const hz = g.hazards;
     if (hz) {
-      for (const z of hz.zones || []) if (z.state === 'burn' && near(z.x, z.z)) { nt++; const h = this.sprite(z, '🔥', '#ff6a1a', 0.8); h.seen = true; h.at = () => V(z.x, terrainH(z.x, z.z) + 1.6, z.z); }
-      for (const q of hz.pools || []) if (q.state === 'hot' && near(q.x, q.z)) { nt++; const h = this.sprite(q, '🌋', '#ff6a1a', 0.8); h.seen = true; h.at = () => V(q.x, terrainH(q.x, q.z) + 1.4, q.z); }
+      for (const z of hz.zones || []) if (z.state === 'burn' && near(z.x, z.z)) { nt++; this.marca(z, 'fuego', null, () => V(z.x, terrainH(z.x, z.z) + 1.6, z.z), 0.7); }
+      for (const q of hz.pools || []) if (q.state === 'hot' && near(q.x, q.z)) { nt++; this.marca(q, 'fuego', null, () => V(q.x, terrainH(q.x, q.z) + 1.4, q.z), 0.7); }
     }
     for (const v of g.victims || []) { // personas y animales escondidos
       if (v.state !== 'waiting' || !v.wpos || !near(v.wpos.x, v.wpos.z)) continue;
       nv++;
-      const h = this.sprite(v, v.info && v.info.icon ? v.info.icon : '🧍', '#6aff9a', 1);
-      h.seen = true; h.at = () => V(v.wpos.x, v.wpos.y + (v.height || 1.6) + 0.9, v.wpos.z);
+      this.marca(v, 'rescate', v.root, () => V(v.wpos.x, v.wpos.y + (v.height || 1.6) + 0.9, v.wpos.z), 0.85);
     }
     for (const [key, h] of this.marks) if (!h.seen) { h.kill(); this.marks.delete(key); }
     if (first) ui.banner('find', '👁️', `Visión: ${ne} enemigos · ${nt} trampas · ${nv} por rescatar`);
   }
   tickVision(dt, k) {
-    const d = this.def;
-    this.eyes(1);
+    const d = this.def, p = this.p, t = this.t, resta = d.exec - t;
     this.scanT -= dt;
     if (this.scanT <= 0) { this.scanT = 0.5; this.scan(false); }
-    this.pulse += dt;
-    const fade = Math.min(1, this.t / 0.3) * (k > 0.9 ? (1 - k) / 0.1 : 1);
-    for (const h of this.marks.values()) {
-      if (!h.at) continue;
-      h.s.position.copy(h.at());
-      h.s.material.opacity = 0.95 * fade;
-      const s = h.pulse ? h.size * (1 + 0.18 * Math.sin(this.pulse * 8)) : h.size * (1 + 0.05 * Math.sin(this.pulse * 4));
-      h.s.scale.setScalar(s);
+    // OJOS: se abren de golpe, la luz crece desde el centro y en el último segundo se apaga poco a poco
+    const brillo = Math.min(1, t / 0.3) * (resta < 1 ? 0.25 + 0.75 * Math.max(0, resta) : 1);
+    this.ojos.set('uLid', resta < 0.16 ? Math.sin(Math.PI * (1 - resta / 0.16)) : Math.max(0, 1 - t / 0.09));
+    this.ojos.set('uGlow', brillo);
+    this.ojos.set('uGrow', Math.min(1, t / 0.45));
+    // ONDA: sale de sus ojos; al final regresa hacia ella
+    const ida = 1.35, R = d.range;
+    this.radio = R * Math.pow(Math.min(1, t / ida), 1.8);
+    if (t < ida + 0.3) this.onda.set(p.pos.x, p.pos.y, p.pos.z, this.radio, 0.55 * clamp(1 - this.radio / 48, 0, 1), t);   // lejos se desvanece: no cruza la pantalla como una raya
+    else if (resta < 0.7) this.onda.set(p.pos.x, p.pos.y, p.pos.z, 34 * Math.max(0, resta / 0.7), 0.4 * Math.min(1, (0.7 - resta) * 4), t);
+    else this.onda.set(0, 0, 0, 0, 0, t);
+    recortarVelo(this.g, resta < 0.6 ? 1 : Math.pow(Math.min(1, t / 0.9), 1.6));
+    const dial = this.g.tsDial; // el último segundo, el indicador parpadea
+    if (dial) dial.visible = !(this.g.timeStopT > 0 && this.g.timeStopT < 1 && Math.floor(this.g.timeStopT * 9) % 2);
+    // MARCADORES: cada uno aparece cuando la onda llega; los cercanos mandan
+    const lista = [...this.marks.values()].filter((h) => h.at && !h.muerta);
+    for (const h of lista) { h.pos = h.at(); h.d = Math.hypot(h.pos.x - p.pos.x, h.pos.z - p.pos.z); }
+    lista.sort((a, b) => (a.d + TIPOS[a.tipo].prioridad * 6) - (b.d + TIPOS[b.tipo].prioridad * 6));
+    let siluetas = 0, cerca = 0, nuevas = 0, foco = null;
+    const cam = this.g.chase.camera.position;
+    lista.forEach((h, i) => {
+      const lejania = clamp(cam.distanceTo(h.pos) / 13, 1, 4.5);                // de lejos se ve del mismo tamaño en pantalla
+      const llego = this.radio >= h.d;
+      if (llego && !h.visto) { h.visto = t; nuevas++; }
+      const entra = h.visto ? Math.min(1, (t - h.visto) / 0.22) : 0;
+      const orden = i / Math.max(1, lista.length - 1);                       // al irse: primero los lejanos
+      const sale = clamp((resta - 0.55 * orden) / 0.25, 0, 1);
+      const op = entra * sale * (i < 8 ? 0.96 : 0.55);
+      const lat = h.tipo === 'debil' ? 1 + 0.2 * Math.sin(t * 8) : 1;
+      h.s.position.copy(h.pos);
+      h.s.material.opacity = op;
+      h.s.scale.setScalar(h.size * lejania * (i < 8 ? 1 : 0.65) * lat * (1 + 0.7 * (1 - entra)));
+      const conDist = op > 0.02 && cerca < 3;
+      if (conDist) cerca++;
+      h.dist.material.opacity = conDist ? op : 0;
+      if (conDist) { h.dist.poner(`${Math.round(h.d)} m`, TIPOS[h.tipo].color); h.dist.position.set(h.pos.x, h.pos.y - h.size * lejania * 0.66, h.pos.z); h.dist.scale.set(h.size * lejania * 1.05, h.size * lejania * 0.39, 1); }
+      if (h.obj && entra > 0 && siluetas < 14) { if (!h.silueta) h.silueta = new Silueta(h.obj, TIPOS[h.tipo].color); h.silueta.set(0.8 * entra * sale); siluetas++; } else if (h.silueta) h.silueta.set(0);
+      if (!foco && h.visto && (h.tipo === 'enemigo' || h.tipo === 'debil' || h.tipo === 'rescate')) foco = h;
+    });
+    if (nuevas) this.sfx('tapetumEco');
+    // MIRADA: recorre uno a uno los objetivos principales (primero los ojos, luego la cabeza y al final el torso)
+    const vistos = lista.filter((h) => h.visto).slice(0, 4);
+    const mira = vistos.length && t > 0.5 ? vistos[Math.floor((t - 0.5) / 1.1) % vistos.length] : foco;
+    this.vigia.update(dt, t < 0.45 || resta < 0.5 ? null : mira && mira.pos, Math.min(1, t / 0.3));
+    this.ojos.set('uLook', this.vigia.mirada);
+    this.ojos.update(dt, t, t > 0.4 ? (t - 0.4) / 0.55 : 0);
+    // latido y motas suspendidas, como luciérnagas detenidas
+    this.latidoT -= dt;
+    if (this.latidoT <= 0 && resta > 0.6) { this.latidoT = 0.95; this.sfx('latido'); }
+    if (t < 2.5 && Math.random() < 0.6) {
+      const a = Math.random() * TAU, r = 1.2 + Math.random() * 7;
+      this.g.fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + 0.3 + Math.random() * 2.6, p.pos.z + Math.sin(a) * r, 0, 0.02, 0, resta, 0.05, 0.02, Math.random() < 0.5 ? 0x8affc0 : 0x8ad0ff, 0x1a5a40, 0.85, 0, 0, 1);
     }
+    if (resta < 0.05 && !this.liberado) { this.liberado = true; this.sfx('tapetumFin'); }
+  }
+  cleanup() {
+    if (this.ojos) { this.ojos.fin(); this.ojos = null; }
+    if (this.vigia) { this.vigia.fin(); this.vigia = null; }
+    if (this.onda) { this.onda.fin(); this.onda = null; }
+    if (this.marks) for (const h of this.marks.values()) h.kill();
+    if (this.g.tsDial) this.g.tsDial.visible = true;
+    for (const L of this.g.tsLayers || []) { L.el.style.maskImage = ''; L.el.style.webkitMaskImage = ''; }
   }
 }
 

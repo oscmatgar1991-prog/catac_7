@@ -195,12 +195,12 @@ const G = {
     return null;
   },
 
-  // DONA · TAPETUM: la cazadora se agazapa, lleva las garras junto a los ojos y barre el entorno con la mirada
-  'lira:vision': (et, k, t) => {
-    const ojos = P({ ...piernas(0.7, 1.1, 0.4), incl: 0.3, cab: 0.3, ...brazos(1.55, 0.3, 0.6, 2.1) });
-    const acecha = P({ ...piernas(0.95, 1.4, 0.5, 0.5, 1.0), incl: 0.45, cab: -0.55, ...R(0.6, 0.6, 0.15, 1.5), ...L(0.35, 0.7, 0, 1.4) });
-    if (et === 'activar-ojos') return mezcla({}, ojos, golpe(k));
-    if (et === 'vision') { const s = Math.sin(t * 1.5), q = mezcla(ojos, acecha, golpe(t / 0.45)); return { ...q, giro: 0.3 * s * sat(t - 0.4), cabY: 0.45 * s * sat(t - 0.4) }; }
+  // DONA · TAPETUM: la cazadora baja el cuerpo sobre las patas delanteras y vigila (la cabeza la mueve su mirada)
+  'lira:vision': (et, k) => {
+    const instinto = P({ ...piernas(0.75, 1.2, 0.42), incl: 0.36, cab: 0.16, ...brazos(0.75, 0.3, 0.25, 1.25), orejas: 0.3, cola: 0.35 });
+    const acecha = P({ ...piernas(0.9, 1.35, 0.48, 0.55, 1.05), incl: 0.34, cab: -0.3, ...R(0.55, 0.55, 0.15, 1.35), ...L(0.4, 0.65, 0, 1.3), orejas: 0.2, cola: 0.2 });
+    if (et === 'activar-ojos') return mezcla({}, instinto, golpe(k));
+    if (et === 'vision') return mezcla(instinto, acecha, suave(k / 0.12));
     if (et === 'recuperacion') return mezcla(acecha, {}, suave(k));
     return null;
   },

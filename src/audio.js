@@ -146,6 +146,12 @@ function playSample(name, vol = 1, rate = 1) {
 }
 let blobN = 0;
 const SFX = {
+  // DONA · TAPETUM LUCIDUM: carga, apertura de los ojos (grave), eco al revelar, latido y regreso del tiempo
+  tapetumCarga: () => { osc({ f0: 220, f1: 660, dur: 0.25, vol: 0.1, type: 'triangle' }); },
+  tapetum: () => { osc({ f0: 110, f1: 38, dur: 1.4, vol: 0.34 }); osc({ f0: 880, f1: 1320, dur: 0.35, vol: 0.08, type: 'triangle' }); noise({ dur: 0.6, f0: 300, f1: 2400, type: 'bandpass', vol: 0.1 }); },
+  tapetumEco: () => { osc({ f0: 1400, f1: 1050, dur: 0.14, vol: 0.05 }); },
+  latido: () => { osc({ f0: 74, f1: 40, dur: 0.16, vol: 0.3 }); osc({ f0: 66, f1: 36, dur: 0.18, vol: 0.2, delay: 0.21 }); },
+  tapetumFin: () => { osc({ f0: 420, f1: 990, dur: 0.5, vol: 0.09, type: 'triangle' }); noise({ dur: 0.45, f0: 2600, f1: 500, type: 'bandpass', vol: 0.08 }); },
   // GAME OVER por caída al vacío (una sola vez): tono grave descendente que se hunde, golpe cinematográfico a 1,7 s con su eco,
   // cierre descendente en acorde menor grave y, después, un silencio de casi un segundo antes de «MISIÓN FALLIDA»
   // ZEPPELIN CISTERNA: golpe mecánico de las compuertas (abrir = grave y pesado, cerrar = seco) y chorro de vapor a presión
