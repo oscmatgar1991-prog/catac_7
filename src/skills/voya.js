@@ -731,7 +731,7 @@ export class SaturnCrownSkill extends Skill {
     const d = this.def, p = this.p, c = this.hub();
     this.sfx('blast'); this.shake(0.5);
     this.g.chase.fovKick = Math.max(this.g.chase.fovKick || 0, 10);
-    this.vfx.orb(c.clone(), { r: 2.5, color: ETHER.white, opacity: 0.9, life: 0.35, grow: 2.2 });
+    this.vfx.orb(c.clone(), { r: 0.8, color: 0x9a6aff, opacity: 0.45, life: 0.3, grow: 2.5 }); // sin destello blanco
     if (this.v2) this.v2.shell(c.clone(), { r: d.radius * 0.6, color: ETHER.blue, rim: ETHER.white, opacity: 0.6, life: 0.5 });
     for (let i = 0; i < 3; i++) this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 0.5, r1: d.radius * (0.7 + 0.2 * i), dur: 0.5 + 0.15 * i, color: [ETHER.sky, ETHER.gold, ETHER.white][i], opacity: 0.8 });
     for (const t of this.combat.inCircle(p.pos.x, p.pos.z, d.radius)) {

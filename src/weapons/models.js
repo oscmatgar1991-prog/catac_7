@@ -492,6 +492,32 @@ function axeGLB(L) {
 // ahora mide ≈1,05 m, sigue imponente y la hoja queda por encima del hombro, sin tocar la cabeza
 const GUADANA = { pommel: [-0.36, 0.06, 0.09], head: [-0.12, 0.88, -0.05], grip: [-0.3, 0.27, 0.05], tb: [0.02, 0.84, -0.05], tt: [0.3, 0.16, 0], size: 0.92 };
 const BACULO = { pommel: [0, 0.02, 0], head: [0, 0.8, 0], grip: [0, 0.36, 0], tb: [0, 0.68, 0], tt: [0, 0.98, 0], size: 1.6 };
+// CETRO DE VOYA: el mismo modelo con mejor acabado (relieve más marcado, dorado más pulido, textura nítida y
+// luz propia en sus zonas azules). No cambia la forma.
+let _luzCetro = null;
+function acabadoCetro(w, src, inner) {
+  src.traverse((o) => {
+    const m = o.isMesh && o.material;
+    if (!m || !m.map) return;
+    m.map.anisotropy = 8;
+    if (m.normalMap) m.normalScale.multiplyScalar(1.35);
+    m.roughness *= 0.72; m.envMapIntensity = 1.4;
+    if (!_luzCetro) {
+      const img = m.map.image, cv = document.createElement('canvas'); cv.width = cv.height = 512;
+      const g = cv.getContext('2d'); g.drawImage(img, 0, 0, 512, 512);
+      const d = g.getImageData(0, 0, 512, 512), p = d.data;
+      for (let i = 0; i < p.length; i += 4) {
+        const k = Math.min(1, Math.max(0, (p[i + 2] - p[i] * 1.15 - 20) / 90)); // solo lo azul
+        p[i] *= k * 0.7; p[i + 1] *= k; p[i + 2] *= k;
+      }
+      g.putImageData(d, 0, 0);
+      _luzCetro = new THREE.CanvasTexture(cv);
+      _luzCetro.flipY = m.map.flipY; _luzCetro.colorSpace = m.map.colorSpace; _luzCetro.wrapS = m.map.wrapS; _luzCetro.wrapT = m.map.wrapT;
+    }
+    m.emissiveMap = _luzCetro; m.emissive.set(0xffffff); m.emissiveIntensity = 0.85; m.needsUpdate = true;
+  });
+  sprite(0x6aa8ff, 0.3, inner, new THREE.Vector3(0, 0.84, 0), 0.35); // halo suave de la esfera
+}
 function glbWeapon(model, P, name, color, color2, fallback) {
   const src = propModel(model);
   if (!src) return fallback();
@@ -505,6 +531,7 @@ function glbWeapon(model, P, name, color, color2, fallback) {
   inner.add(src);
   rot.add(inner);
   w.group.add(rot);
+  if (model === 'baculo') acabadoCetro(w, src, inner);
   w.trail = { base: marker(inner, ...P.tb), tip: marker(inner, ...P.tt), color, color2, width: 1 };
   collect(w);
   w.group.scale.setScalar(P.size);

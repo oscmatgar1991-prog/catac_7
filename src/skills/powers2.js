@@ -11,6 +11,7 @@ import { Trail } from '../weapons/system.js';
 import { SPEED2 } from './speedfx2.js';
 import { propsNear, captureProp, dropFlung } from './envreact.js';
 import { makeSaturnStaffSkill, speedVoya } from './voya.js';
+import { cetro } from './voyacetro.js';
 import { installRemates } from './remates.js';
 import { installComboJago } from './combo_jago.js';
 import { installElementos } from './vfx_elementos.js';
@@ -1988,5 +1989,5 @@ SpeedFxSkill.prototype.voya = speedVoya;
 export const POWER2_CLASSES = {
   speedfx: SpeedFxSkill, katana: KatanaSkill, hammer: HammerSkill, spear: SpearSkill, boomerang: BoomerangSkill,
   axe: AxeSkill, scythe: ScytheSkill, disc: DiscSkill, tornado: TornadoShieldSkill, claws: WindClawsSkill, vision: VisionSkill,
-  saturnstaff: SaturnStaffSkill,
+  saturnstaff: cetro(SaturnStaffSkill),
 };
