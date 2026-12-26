@@ -3,8 +3,10 @@ import { Save } from '../save.js';
 import { porId, casilla } from './catalogo.js';
 
 const S = () => Save.shop;
-export const creditos = () => Math.max(0, Math.floor((Save.data.score || 0) - S().spent));
-export const tiene = (id) => S().owned.includes(id);
+// aspectos y diseños de arma retirados: lo que se pagó por ellos se devuelve (se calcula, no se borra nada)
+const devuelto = () => S().log.reduce((t, c) => t + (/^(asp_[a-z]+_\d$|arm_)/.test(c.id) ? c.precio : 0), 0);
+export const creditos = () => Math.max(0, Math.floor((Save.data.score || 0) - S().spent + devuelto()));
+export const tiene = (id) => !!porId(id)?.incluido || S().owned.includes(id);
 export const equipado = (slot) => { const id = S().equipped[slot]; return id && tiene(id) ? porId(id) : null; };
 export const estaEquipado = (a) => S().equipped[casilla(a)] === a.id;
 

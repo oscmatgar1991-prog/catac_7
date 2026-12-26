@@ -5,9 +5,8 @@ import { heroTheme } from '../herothemes.js';
 import { WEAPONS } from '../weapons/models.js';
 import { RAREZAS, CATEGORIAS, ARTICULOS, COLECCIONES, porId, casilla } from './catalogo.js';
 import { creditos, tiene, equipado, estaEquipado, comprar, equipar, retirar } from './inventario.js';
-import { CLIPS, Coreografia, pintar, cuerpo, mallasDe, avanzarReloj } from './efectos.js';
-import { Aura, Estela, Vfx } from './vfx.js';
-import { vestir } from './accesorios.js';
+import { CLIPS, Coreografia, avanzarReloj } from './efectos.js';
+import { Estela, Vfx, crearAura } from './vfx.js';
 import './tienda.css';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +19,7 @@ export class Tienda {
   constructor({ stage, audio, onSalir }) {
     this.stage = stage; this.audio = audio; this.onSalir = onSalir;
     this.cat = 'aspecto'; this.hero = 'jago'; this.coleccion = COLECCIONES[0].id; this.mios = false; this.sel = null;
-    this.coreo = new Coreografia(); this.deco = null; this.aura = null; this.estela = null; this.vfx = null; this.destello = null; this.arma = null; this.model = null;
+    this.coreo = new Coreografia(); this.deco = null; this.aura = null; this.estela = null; this.vfx = null; this.huevo = null; this.jefe = null; this.destello = null; this.arma = null; this.model = null;
     this.t = 0;
     this.dom();
   }
@@ -92,7 +91,6 @@ export class Tienda {
   cerrar() {
     this.abierta = false;
     this.limpiarVista();
-    for (const h of HEROES) { const m = getHeroModel(h.id), a = equipado(`aspecto:${h.id}`); pintar(cuerpo(m), a?.piel || null); vestir(m, a); }
     this.vista = null; this.vistaHeroe = null;
     if (this.deco) { this.deco.removeFromParent(); this.deco = null; this.lujo = null; }
     const st = this.stage(); st.zoom = 1;
@@ -130,7 +128,7 @@ export class Tienda {
   /* ---------- lista y ficha ---------- */
   articulos() {
     return ARTICULOS.filter((a) => {
-      if (this.mios && !tiene(a.id)) return false;
+      if (this.mios && (a.incluido || !tiene(a.id))) return false;
       if (this.cat === 'mundos') return COLECCIONES.find((c) => c.id === this.coleccion).piezas.includes(a.id);
       if (a.cat !== this.cat) return false;
       return !a.hero || a.hero === this.hero;
@@ -153,7 +151,7 @@ export class Tienda {
     if (!this.sel || !l.some((a) => a.id === this.sel)) this.sel = l[0]?.id || null;
     $('nx-lista').innerHTML = l.length ? l.map((a, i) => {
       const r = RAREZAS[a.rareza];
-      const estado = estaEquipado(a) ? '✔ Equipado' : tiene(a.id) ? 'En inventario' : `◈ ${fmt(a.precio)}`;
+      const estado = a.incluido ? 'Incluido' : estaEquipado(a) ? '✔ Equipado' : tiene(a.id) ? 'En inventario' : `◈ ${fmt(a.precio)}`;
       return `<button type="button" data-id="${a.id}" class="nx-item r-${a.rareza}${a.id === this.sel ? ' on' : ''}" style="--r:${r.color};--i:${i}">
         ${premium && a.img ? `<span class="nx-foto"><img src="${a.img}" alt="" loading="lazy" decoding="async"></span>` : `<span class="nx-ico">${a.emblema || ICONO_CAT[a.cat]}</span>`}<b>${a.nombre}</b><small>${r.nombre}</small><em>${estado}</em></button>`;
     }).join('') : '<p class="nx-vacio">Aún no tienes artículos en esta sección.</p>';
@@ -171,11 +169,10 @@ export class Tienda {
     f.className = `nx-ficha r-${a.rareza}`;
     f.innerHTML = `<small class="nx-rareza">${r.nombre}</small><h2>${a.nombre}</h2>
       ${a.hero ? `<p class="nx-para">Para ${nombreHeroe(a.hero)}</p>` : CLASICAS.includes(a.cat) ? '' : '<p class="nx-para">Compatible con los 8 héroes</p>'}<p>${a.desc}</p>
-      ${a.piel ? `<div class="nx-colores">${[a.piel.a, a.piel.b, a.piel.c].map((c) => `<i style="background:${c}"></i>`).join('')}<span>${a.piel.iris ? 'Iridiscente' : a.piel.brillo ? 'Con brillo de borde' : 'Acabado mate'}</span></div>` : ''}
       <p class="nx-nota">Solo estético: no cambia vida, daño, velocidad, energía ni enfriamientos.</p>
-      <div class="nx-precio">${mio ? 'Adquirido' : `◈ ${fmt(a.precio)}`}</div>
+      <div class="nx-precio">${a.incluido ? 'Incluido' : mio ? 'Adquirido' : `◈ ${fmt(a.precio)}`}</div>
       ${a.clip ? '<button type="button" class="nx-btn" id="nx-anim">▶ Reproducir animación</button>' : ''}
-      ${!mio ? `<button type="button" class="nx-btn main" id="nx-comprar" ${falta > 0 ? 'disabled' : ''}>${falta > 0 ? `Te faltan ${fmt(falta)}` : 'Comprar'}</button>`
+      ${a.incluido ? '' : !mio ? `<button type="button" class="nx-btn main" id="nx-comprar" ${falta > 0 ? 'disabled' : ''}>${falta > 0 ? `Te faltan ${fmt(falta)}` : 'Comprar'}</button>`
         : puesto ? '<button type="button" class="nx-btn" id="nx-retirar">Retirar</button>' : '<button type="button" class="nx-btn main" id="nx-equipar">Equipar</button>'}`;
     const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => { this.audio.click(); fn(); }; };
     on('nx-comprar', () => { this.pendiente = a; $('nx-modal-texto').innerHTML = `¿Comprar <b>${a.nombre}</b> por <b>◈ ${fmt(a.precio)}</b>?<br>Te quedarán ◈ ${fmt(creditos() - a.precio)}.`; $('nx-modal').classList.add('on'); });
@@ -191,6 +188,8 @@ export class Tienda {
     if (this.aura) { this.aura.dispose(); this.aura = null; }
     if (this.estela) { this.estela.dispose(); this.estela = null; }
     if (this.vfx) { this.vfx.dispose(); this.vfx = null; }
+    if (this.huevo) { this.huevo.dispose(); this.huevo = null; }
+    if (this.jefe) { this.jefe.dispose(); this.jefe = null; }
     if (this.destello) { this.destello.dispose(); this.destello = null; }
     if (this.arma) { this.arma.removeFromParent(); this.arma = null; }
   }
@@ -207,7 +206,6 @@ export class Tienda {
     if (a?.cat === 'arma') { // el arma sola, sobre la plataforma
       st.release(); this.model = null; this.vistaHeroe = null;
       const w = WEAPONS[a.hero].build();
-      pintar(mallasDe(w.group), a.piel);
       const caja = new THREE.Box3().setFromObject(w.group), t = caja.getSize(new THREE.Vector3()), c = caja.getCenter(new THREE.Vector3());
       const k = 1.3 / Math.max(t.x, t.y, t.z, 0.01);
       w.group.position.sub(c);
@@ -225,11 +223,13 @@ export class Tienda {
     this.model = model; this.vistaHeroe = def.id;
     // lo equipado + lo que se está probando
     const de = (slot) => (a && casilla(a) === slot ? a : equipado(slot));
-    const aspecto = de(`aspecto:${def.id}`);
-    pintar(cuerpo(model), aspecto?.piel || null); vestir(model, aspecto);
     const aura = de('aura'), estela = a?.cat === 'estela' ? a : null, vfx = de('vfx');
     if (vfx) { this.vfx = new Vfx(vfx.fx); st.scene.add(this.vfx.g); }
-    if (aura) { this.aura = new Aura(aura.fx); st.scene.add(this.aura.g); }
+    const huevo = de('huevo');
+    if (huevo) { this.huevo = new Vfx(huevo.fx); st.scene.add(this.huevo.g); }
+    const jefe = de('jefe');
+    if (jefe) { this.jefe = new Vfx(jefe.fx); st.scene.add(this.jefe.g); }
+    if (aura) { this.aura = crearAura(aura.fx); st.scene.add(this.aura.g); }
     if (estela) { this.estela = new Estela(estela.fx); st.scene.add(this.estela.g); }
     if (a?.clip) this.coreo.iniciar(model, a.clip);
   }
@@ -257,6 +257,8 @@ export class Tienda {
     }
     const art = porId(this.sel);
     if (this.vfx) this.vfx.update(dt, m.root.position, alto, m.root.rotation.y, true);
+    if (this.huevo) this.huevo.update(dt, m.root.position, alto, m.root.rotation.y, true);
+    if (this.jefe) this.jefe.update(dt, m.root.position, alto, m.root.rotation.y, true);
     this.coreo.aplicar(dt);
     const brilla = art?.cat === 'pose' && this.coreo.activa && this.coreo.clip === CLIPS[art.clip];
     if (brilla && !this.destello) { this.destello = new Vfx({ tipo: 'explosion', color: art.destello, color2: '#ffffff' }); st.scene.add(this.destello.g); }

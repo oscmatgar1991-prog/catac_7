@@ -6,8 +6,6 @@ import { heroTheme } from './herothemes.js';
 import { Tienda } from './tienda/tienda.js';
 import { CosmeticosPartida, identidadHUD } from './tienda/partida.js';
 import { equipado } from './tienda/inventario.js';
-import { pintar, cuerpo } from './tienda/efectos.js';
-import { vestir } from './tienda/accesorios.js';
 import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -174,8 +172,6 @@ function showHero(i, burst = true) {
   showcase = getHeroModel(def.id);
   showcase.resetToRest(); // la partida pudo dejarlo aplastado, agrandado o con huesos movidos: el menú siempre lo muestra intacto
   stage3D().setHero(showcase, ELEMENTS[def.element].color, { entrance: burst, theme: heroTheme(def.id) });
-  const asp = equipado(`aspecto:${def.id}`);
-  pintar(cuerpo(showcase), asp?.piel || null); vestir(showcase, asp);
   ui.fillSelect(selected);
   if (burst) {
     const fl = document.getElementById('hs-flash');

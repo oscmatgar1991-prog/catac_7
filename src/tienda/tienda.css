@@ -24,9 +24,9 @@
 .nx-btn.main { background: linear-gradient(90deg, #1877c9, #7a3fd6); border-color: #9fe4ff; }
 .nx-btn.on { border-color: #ffd86a; color: #ffd86a; }
 .nx-btn:disabled { opacity: .5; cursor: default; filter: none; }
-.nx-cats { grid-area: cats; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; }
-.nx-cats button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: rgba(12, 20, 40, .72); border: 1px solid rgba(100, 170, 240, .25); border-left: 3px solid transparent; transition: background .2s, border-color .2s, transform .2s; }
-.nx-cats button span { font-size: 21px; }
+.nx-cats { grid-area: cats; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.nx-cats button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px; background: rgba(12, 20, 40, .72); border: 1px solid rgba(100, 170, 240, .25); border-left: 3px solid transparent; transition: background .2s, border-color .2s, transform .2s; }
+.nx-cats button span { font-size: 17px; }
 .nx-cats button em { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .04em; }
 .nx-cats button.on { background: linear-gradient(90deg, rgba(54, 214, 255, .28), rgba(12, 20, 40, .72)); border-left-color: var(--c); transform: translateX(3px); }
 .nx-visor { grid-area: visor; position: relative; z-index: 1; touch-action: none; cursor: grab; min-height: 0; }
