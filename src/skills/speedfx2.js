@@ -463,9 +463,11 @@ export const SPEED2 = {
     }
     if (W.ph !== 'out') W.clava = false;
     W.crouch = crouch; W.legs = legs;
-    // zancada: su frecuencia sigue a la velocidad del giro, con un tope para que se siga leyendo
+    // zancada LARGA: la cadencia sigue a la velocidad real; parada, no corre en el sitio
     const antes = W.paso;
-    W.paso += dt * TAU * (legs > 0 ? clamp(W.rate * 0.45, 1.8, 9) : 0);
+    W.mov = damp(W.mov || 0, p.grounded === false ? 0.35 : clamp((sp - 0.4) / 4, 0, 1), 7, dt);
+    W.freno = damp(W.freno || 0, W.ph === 'out' && sp > 0.8 ? 1 : 0, 9, dt);
+    W.paso += dt * TAU * (legs > 0 && sp > 0.4 ? clamp(sp / 6.5, 0.9, 2.7) : 0);
     if (legs > 0.5 && p.grounded !== false && Math.floor(W.paso / Math.PI) !== Math.floor(antes / Math.PI)) { // cada apoyo levanta polvo
       const a = p.facing + (Math.floor(W.paso / Math.PI) % 2 ? 1.6 : -1.6), x = p.pos.x + Math.sin(a) * 0.32, z = p.pos.z + Math.cos(a) * 0.32;
       fx.dust.emit(x, p.pos.y + 0.05, z, Math.cos(a) * 1.6, rnd(0.3, 0.8), -Math.sin(a) * 1.6, rnd(0.3, 0.55), 0.12, 0.4, 0xd8d0c0, 0xb8b0a0, 0.5, 0, 0, 1);
@@ -480,8 +482,7 @@ export const SPEED2 = {
       if (cerca) { const a = Math.atan2(cerca.pos.x - p.pos.x, cerca.pos.z - p.pos.z); p.facing += Math.atan2(Math.sin(a - p.facing), Math.cos(a - p.facing)) * Math.min(1, dt * 6); }
     }
     pose.rx = Math.max(pose.rx, 0.1 * W.k + 0.2 * W.crouch);
-    pose.rz = (pose.rz || 0) + 0.025 * W.legs * Math.sin(this.t * 9); // apenas un balanceo
-    pose.dy = (pose.dy || 0) - 0.11 * W.crouch + 0.05 * W.legs * Math.abs(Math.sin(W.paso));
+        pose.dy = (pose.dy || 0) - 0.11 * W.crouch + 0.13 * W.legs * (W.mov || 0) * Math.abs(Math.cos(W.paso)); // impulso y recepción suave
     this.ambarWings(wingFold, wingOpen, W);
     // EMBUDO: posición, inclinación hacia la marcha (suavizada) y tamaño de la heroína
     const H = p.H * 1.6, R = p.H * 0.62;
@@ -491,10 +492,10 @@ export const SPEED2 = {
     T.group.scale.set(R, H, R);
     T.spin += dt * W.rate * 0.5;
     T.bands.forEach((b, i) => { b.rotation.y = T.spin * b.userData.sp; });
-    if (T.shells) T.shells.forEach((s) => { s.rotation.y = T.spin * s.userData.sp; s.material.uniforms.uT.value = this.t; s.material.uniforms.uOp.value = s.userData.op * W.k * (1 - spread); s.material.uniforms.uSpread.value = spread * 0.6; });
+    if (T.shells) T.shells.forEach((s) => { s.rotation.y = T.spin * s.userData.sp; s.material.uniforms.uT.value = this.t; s.material.uniforms.uOp.value = s.userData.op * W.k * (1 - spread) * (1 - 0.75 * (W.mov || 0)); s.material.uniforms.uSpread.value = spread * 0.6; });
     T.base.rotation.z = -T.spin * 0.6;
     T.base.scale.setScalar(1 + spread * 0.9);
-    T.U.uT.value = this.t; T.U.uK.value = W.k; T.U.uGrow.value = grow; T.U.uSpread.value = spread;
+    T.U.uT.value = this.t; T.U.uK.value = W.k * (1 - 0.65 * (W.mov || 0)); // al correr el viento se aclara: se ve su zancada T.U.uGrow.value = grow; T.U.uSpread.value = spread;
     // ONDAS DE VIENTO EN EL SUELO bajo sus pies: remolino dorado y azul eléctrico que se expande suave mientras dura el poder
     if (!T.sw) T.sw = new GroundSwirl(this.g.scene, p.pos.x, p.pos.z, { r: p.H * 1.5, colors: [0x16408a, 0xffc84a, 0xdff0ff], flow: 1, spin: 1, arms: 3, shape: 'dot', n: 40, rise: 0.9, strength: 0.85, hf: (x, z) => terrainH(x, z) });
     const viento = clamp(Math.max(W.k, W.rate / 30) , 0, 1); // el remolino nace de sus patas antes de envolverla
@@ -588,24 +589,42 @@ export const SPEED2 = {
     if (!W.tail) W.tail = Object.keys(m.bones).filter((n) => /^tail_\d+$/.test(n)).sort((a, b) => a.slice(5) - b.slice(5)).map((n) => m.bones[n]);
     // capa de huesos propia; solo se instala si ninguna otra habilidad está moviendo los huesos en ese momento
     if (!W.fx) {
+      // CARRERA AERODINÁMICA: zancadas largas y ligeras, torso estable, brazos suaves y alas que acompañan el aire
       W.fx = (bones, dt, t, tools) => {
-        const amp = W.legs || 0, c = W.crouch || 0, mezcla = Math.min(1, Math.max(amp, c));
-        for (const lado of ['L', 'R']) { // PATAS: carrera circular alterna, separadas para que no se crucen
+        const amp = (W.legs || 0) * (W.mov || 0), c = W.crouch || 0, mezcla = Math.min(1, Math.max(amp, c)), freno = W.freno || 0;
+        for (const lado of ['L', 'R']) { // PIERNAS
           const th = bones['thigh_' + lado], sh = bones['shin_' + lado], ft = bones['foot_' + lado];
           if (!th || !sh || mezcla <= 0) continue;
           th.quaternion.slerp(Q0, mezcla); sh.quaternion.slerp(Q0, mezcla); if (ft) ft.quaternion.slerp(Q0, mezcla);
           const fase = W.paso + (lado === 'L' ? 0 : Math.PI), sg = lado === 'L' ? 1 : -1;
-          const zancada = Math.sin(fase) * amp, alza = Math.max(0, Math.cos(fase)) * amp;
-          const tx = -0.45 * c - 0.62 * zancada - 0.45 * alza, sx = 0.85 * c + 1.15 * alza;
-          tools.rot(th, 1, 0, 0, tx); tools.rot(th, 0, 0, 1, sg * (0.14 * c + 0.18 * amp + 0.2 * alza));
+          const s = Math.sin(fase), recobro = Math.pow(Math.max(0, Math.cos(fase)), 1.3), empuje = Math.max(0, -s);
+          let tx = -0.45 * c - amp * (0.12 + 0.82 * s), sx = 0.85 * c + amp * (0.14 + 1.35 * recobro);
+          if (freno) { tx = lerp(tx, sg > 0 ? -0.7 : 0.15, freno); sx = lerp(sx, sg > 0 ? 0.25 : 0.7, freno); } // paso de apoyo
+          tools.rot(th, 1, 0, 0, tx); tools.rot(th, 0, 0, 1, sg * (0.1 * c + 0.03 * amp));
           tools.rot(sh, 1, 0, 0, sx);
-          if (ft) tools.rot(ft, 1, 0, 0, -(tx + sx) * (1 - alza));
+          if (ft) tools.rot(ft, 1, 0, 0, -(tx + sx) * (1 - recobro * amp) + 0.45 * empuje * amp);
         }
-        const giro = Math.min(1, (W.rate || 0) / 18);
-        (W.tail || []).forEach((b, i) => { const w = (i + 1) / W.tail.length; tools.rot(b, 0, 1, 0, -0.4 * giro * w + Math.sin(W.paso - i * 0.6) * 0.1 * amp); tools.rot(b, 1, 0, 0, 0.12 * giro); });
-        const f = W.fold || 0, o = W.open || 0, flut = Math.sin(t * 38) * 0.05 * o; // vibración de las plumas con el viento
-        W.wings.L.forEach((b, i) => { tools.rot(b, 0, 0, 1, (-0.5 * f + 0.25 * o) * (i ? 0.5 : 1) + flut); tools.rot(b, 0, 1, 0, (0.55 * f - 0.25 * o) * (i ? 0.6 : 1)); });
-        W.wings.R.forEach((b, i) => { tools.rot(b, 0, 0, 1, -((-0.5 * f + 0.25 * o) * (i ? 0.5 : 1) + flut)); tools.rot(b, 0, 1, 0, -(0.55 * f - 0.25 * o) * (i ? 0.6 : 1)); });
+        const libre = !this.p.model.armFx; // con los discos en la mano, los brazos son de su lanzamiento
+        for (const lado of ['L', 'R']) { // BRAZOS en oposición a las piernas
+          if (!libre || amp <= 0) break;
+          const ua = bones['upper_arm_' + lado], fa = bones['forearm_' + lado];
+          if (!ua || !fa) continue;
+          const s = Math.sin(W.paso + (lado === 'L' ? 0 : Math.PI));
+          ua.quaternion.slerp(ua.userData.q0, amp * 0.6); fa.quaternion.slerp(fa.userData.q0, amp * 0.6);
+          tools.rot(ua, 1, 0, 0, (0.55 * s + 0.12) * amp);
+          tools.rot(fa, 1, 0, 0, -(0.75 - 0.25 * s) * amp);
+        }
+        tools.rot(bones.spine, 1, 0, 0, 0.02 * amp - 0.14 * freno); tools.rot(bones.chest, 1, 0, 0, -0.03 * amp - 0.1 * freno); // erguida: apenas inclinada
+        tools.rot(bones.chest, 0, 1, 0, 0.09 * Math.sin(W.paso) * amp);
+        tools.rot(bones.neck, 1, 0, 0, -0.08 * amp); tools.rot(bones.head, 1, 0, 0, -0.11 * amp + 0.1 * freno);
+        (W.tail || []).forEach((b, i) => { const w = (i + 1) / W.tail.length; tools.rot(b, 0, 1, 0, Math.sin(W.paso - i * 0.6) * 0.09 * amp); tools.rot(b, 1, 0, 0, 0.16 * amp * w); });
+        const f = W.fold || 0, o = W.open || 0, aire = Math.sin(W.paso * 2 - 0.8) * 0.07 * amp;
+        const plumas = (lista, sg) => lista.forEach((b, i) => {
+          const pluma = Math.sin(t * 9 - i * 0.7) * 0.018 * (i / lista.length) * (o + amp);
+          tools.rot(b, 0, 0, 1, sg * ((-0.5 * f + 0.25 * o + aire) * (i ? 0.5 : 1) + pluma));
+          tools.rot(b, 0, 1, 0, sg * (0.55 * f - 0.25 * o + 0.14 * amp) * (i ? 0.6 : 1));
+        });
+        plumas(W.wings.L, 1); plumas(W.wings.R, -1);
       };
     }
     W.fold = fold; W.open = open;

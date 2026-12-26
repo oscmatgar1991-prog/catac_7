@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { rnd, TAU } from './attack.js';
 import { V, ease, lerp, clamp, boneWorld } from './base.js';
 import { poser } from './kyrapose.js';
+import { aurora } from './kyraaurora.js';
+import { guardiana } from './kyraguardia.js';
 import { HIELO, TURQUESA, VIOLETA, FRIO, movil, vivo, chispa, lluvia, rayo, onda, medialuna, cristales, grietasHielo, escarcha, anilloHielo, liana, flor, viento, coronaFuego } from './kyrafx.js';
 
 const inOut = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
@@ -175,7 +177,8 @@ const primavera = (Base) => class PrimaveraKyra extends Base {
       });
       if (s.name === 'ejecucion') return con(s, {
         enter: () => { self.kp.ir('florecer', 16); self.jardin(); },
-        tick: (dt, k) => { if (k > 0.3) self.kp.soltar(6); self.animaJardin(dt, k); piernas(self); },
+        tick: (dt, k) => { const t = k * self.s.duration; if (t > 0.3) self.kp.soltar(10); if (t > 0.65) self.kp.fin(); // desde aquí manda la postura de guardiana
+        self.animaJardin(dt, k); piernas(self); },
       });
       return con(s, { enter: () => self.kp.soltar(10), exit: () => { self.kp.fin(); if (self.g.onShieldBlock === self.alGolpe) self.g.onShieldBlock = null; } });
     });
@@ -192,6 +195,7 @@ const primavera = (Base) => class PrimaveraKyra extends Base {
   }
   jardin() {
     const R = this.s.radius, w = this.ward;
+    guardiana(this);
     // la vegetación del juego brota por etapas: primero raíces, luego ramas y por último las flores
     for (const q of w.plants) q.delay += q.kind === 'flower' ? 0.55 : q.kind === 'tree' ? 0.25 : 0.2;
     const g = new THREE.Group(); w.group.add(g);
@@ -510,5 +514,5 @@ const estaciones = (Base) => class EstacionesKyra extends Base {
 };
 
 export function vestirKyra(SKILLS) {
-  return { axe: hacha(SKILLS.axe), seasons: primavera(SKILLS.seasons), solstice: solsticio(SKILLS.solstice), fusion: estaciones(SKILLS.fusion) };
+  return { axe: hacha(SKILLS.axe), seasons: primavera(SKILLS.seasons), solstice: solsticio(SKILLS.solstice), fusion: estaciones(SKILLS.fusion), aurora: aurora(SKILLS.aurora) };
 }

@@ -30,6 +30,13 @@ export const POSES = {
   liberar:   { crouch: 0.25, lean: -0.22, hx: -0.12, stance: 0.22, lf: 0.2, lo: 1.0, lb: 0.35, rf: 0.2, ro: 1.0, rb: 0.35, up: 0.55, open: 1.0 },
   // LAS CUATRO ESTACIONES: cuatro siluetas distintas
   concentrar: { crouch: 0.4, lean: 0.15, hx: 0.15, stance: 0.1, lf: 0.7, lb: 1.3, rf: 0.7, rb: 1.3 },
+  // Aurora Polar: invocar el iceberg → alzarlo → tomar impulso → lanzarlo → dominio → cerrar
+  invocarHielo: { crouch: 1, lean: 0.35, hx: 0.2, stance: 0.22, lf: 0.75, lo: 0.45, lb: 0.35, rf: 0.75, ro: 0.45, rb: 0.35, up: 0.15, open: 0.4 },
+  alzarHielo:   { crouch: 0.25, lean: -0.3, hx: -0.4, stance: 0.18, lf: 1.5, lo: 0.6, lb: 0.5, rf: 1.5, ro: 0.6, rb: 0.5, up: 0.8, open: 1, vib: 0.5 },
+  impulsoHielo: { crouch: 0.55, lean: -0.45, hx: -0.15, stance: 0.22, lf: -0.5, lo: 0.7, lb: 1.3, rf: -0.5, ro: 0.7, rb: 1.3, up: 0.9, open: 0.7, arc: 0.5 },
+  lanzarHielo:  { crouch: 0.6, lean: 0.6, hx: -0.15, stance: 0.26, lf: 1.6, lo: 0.15, lb: 0.05, rf: 1.6, ro: 0.15, rb: 0.05, up: 0.1, open: 0.5, back: 1 },
+  dominio:      { crouch: 0.1, lean: -0.22, hx: -0.45, stance: 0.14, lf: 0.35, lo: 1.15, lb: 0.35, rf: 0.35, ro: 1.15, rb: 0.35, up: 0.9, open: 1, arc: 0.25 },
+  cerrarHielo:  { crouch: 0.2, lean: -0.15, hx: -0.2, stance: 0.18, lf: 1.35, lo: 1.1, lb: 0.6, rf: 1.35, ro: 1.1, rb: 0.6, up: 0.6, open: 0.3 },
   aurora:    { crouch: 0.1, lean: -0.25, hx: -0.35, stance: 0.14, lo: 1.5, lb: 0.2, ro: 1.5, rb: 0.2, up: 0.85, open: 0.7 },
   primavera: { crouch: 0.85, lean: 0.5, twist: 0.25, hx: -0.15, stance: 0.26, lf: 1.05, lo: 0.3, rf: -0.3, ro: 1.2, rb: 0.5, open: 0.9, up: 0.1, arc: -0.15 },
   verano:    { crouch: 0.15, lean: -0.3, hx: -0.4, stance: 0.2, lf: 0.25, lo: 2.35, lb: 0.25, rf: 0.25, ro: 2.35, rb: 0.25, up: 1.15, open: 0.25, arc: 0.3 },

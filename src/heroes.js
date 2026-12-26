@@ -1573,7 +1573,7 @@ class GLBHero {
       else if (air && (C.jump || C.fall)) name = (s.vy < -1.5 && C.fall) || !C.jump ? 'fall' : 'jump';
       else if (this.landT > 0 && C.land) name = 'land';
       else if (s.dashing && C.dodge) name = 'dodge';
-      else if (s.role === 'escudo' && C.shield && !this.poseFx) name = 'shield';
+      else if (s.role === 'escudo' && C.shield && !this.poseFx && !this.guardiana) name = 'shield';
       else if (s.role === 'especial' && C.special) name = 'special';
       else if (s.role === 'arma' && C.attack) name = 'attack';
       else if (s.power > 0.2 && C.power && !this.poseFx) name = 'power';
