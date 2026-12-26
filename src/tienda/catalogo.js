@@ -101,7 +101,7 @@ for (const [id, nombre, rareza, c1, c2, desc] of [
   ['nieve', 'Huevo de Nieve', 'comun', '#bfeaff', '#ffffff', 'Cubierto de carámbanos.'],
   ['roca', 'Huevo de Roca', 'comun', '#8ad84a', '#e8ffb0', 'Piedra con vetas verdes.'],
   ['agua', 'Huevo de Marea', 'raro', '#4ac8ff', '#e0f8ff', 'Olas de agua viva.'],
-  ['desierto', 'Huevo del Desierto', 'raro', '#e8b860', '#fff0c0', 'Escamas de arena sobre su peana.'],
+  ['desierto', 'Huevo del Desierto', 'raro', '#e8b860', '#fff0c0', 'Escamas de arena del desierto.'],
   ['hoja', 'Huevo del Bosque', 'raro', '#7ad83a', '#f0ffd0', 'Envuelto en brotes nuevos.'],
   ['fuego', 'Huevo de Hoguera', 'epico', '#ff6a20', '#ffd070', 'Lleva una llama encendida.'],
   ['trueno', 'Huevo del Trueno', 'epico', '#4ae0e0', '#b08aff', 'Placas con energía dentro.'],
@@ -109,7 +109,7 @@ for (const [id, nombre, rareza, c1, c2, desc] of [
   ['infernal', 'Huevo Infernal', 'legendario', '#ff7a1a', '#ffd070', 'Coraza negra con espinas.'],
   ['eter', 'Huevo de Éter', 'mitico', '#b45cff', '#e8d8ff', 'Grietas de energía violeta.'],
 ]) G('huevo', `huevo_${id}`, nombre, rareza, { fx: fx('mascota', c1, c2, { modelo: `huevo_${id}`, lado: -1 }) }, desc);
-// jefes de zona en miniatura: te acompañan (solo estética; no combaten)
+// jefes de zona: se compran para jugar siendo ellos (cambia lo que se ve; poderes y estadísticas, los del héroe)
 for (const [id, nombre, rareza, zona, c1, c2] of [
   ['fenix', 'Fénix Oscuro', 'legendario', 'Camp Fire', '#ff3a10', '#ffb02a'],
   ['grifo', 'Grifo', 'legendario', 'Dust Storm', '#e0b830', '#fff0b0'],
@@ -120,7 +120,7 @@ for (const [id, nombre, rareza, zona, c1, c2] of [
   ['kerberos', 'Kerberos', 'legendario', 'Volcano', '#ff5a1a', '#ffc060'],
   ['fenrir', 'Fenrir', 'legendario', 'Glacier', '#9ad8ff', '#ffffff'],
   ['leviatan', 'Leviatán', 'mitico', 'Apocalia', '#6a80ff', '#c0a0ff'],
-]) G('jefe', `jefe_${id}`, nombre, rareza, { fx: fx('mascota', c1, c2, { modelo: `jefe_${id}`, alto: 1.1 }) }, `Jefe de zona de ${zona}, en miniatura: te acompaña, no combate.`);
+]) G('jefe', `jefe_${id}`, nombre, rareza, { fx: fx('jefe', c1, c2, { modelo: `jefe_${id}` }) }, `Jefe de zona de ${zona}. Equípalo y juega siendo él, con los poderes del héroe que elijas.`);
 G('gesto', 'ges_saludo', 'Saludo Galáctico', 'comun', { clip: 'saludo' }, 'Saluda con todo el cuerpo. En partida: tecla Y o el botón de gesto.');
 G('gesto', 'ges_baile', 'Baile Antigravedad', 'raro', { clip: 'baile' }, 'Ritmo de la estación. Tecla Y o botón de gesto.');
 G('gesto', 'ges_giro', 'Tornado de Alegría', 'epico', { clip: 'salto' }, 'Salto con giro completo. Tecla Y o botón de gesto.');

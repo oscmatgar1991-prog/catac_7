@@ -7,6 +7,7 @@ import { RAREZAS, CATEGORIAS, ARTICULOS, COLECCIONES, porId, casilla } from './c
 import { creditos, tiene, equipado, estaEquipado, comprar, equipar, retirar } from './inventario.js';
 import { CLIPS, Coreografia, avanzarReloj } from './efectos.js';
 import { Estela, Vfx, crearAura } from './vfx.js';
+import { pieza, liberar } from './modelos.js';
 import './tienda.css';
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +20,7 @@ export class Tienda {
   constructor({ stage, audio, onSalir }) {
     this.stage = stage; this.audio = audio; this.onSalir = onSalir;
     this.cat = 'aspecto'; this.hero = 'jago'; this.coleccion = COLECCIONES[0].id; this.mios = false; this.sel = null;
-    this.coreo = new Coreografia(); this.deco = null; this.aura = null; this.estela = null; this.vfx = null; this.huevo = null; this.jefe = null; this.destello = null; this.arma = null; this.model = null;
+    this.coreo = new Coreografia(); this.deco = null; this.aura = null; this.estela = null; this.vfx = null; this.huevo = null; this.jefeVista = null; this.destello = null; this.arma = null; this.model = null;
     this.t = 0;
     this.dom();
   }
@@ -189,7 +190,7 @@ export class Tienda {
     if (this.estela) { this.estela.dispose(); this.estela = null; }
     if (this.vfx) { this.vfx.dispose(); this.vfx = null; }
     if (this.huevo) { this.huevo.dispose(); this.huevo = null; }
-    if (this.jefe) { this.jefe.dispose(); this.jefe = null; }
+    if (this.jefeVista) { this.jefeVista.removeFromParent(); liberar(this.jefeVista.userData.nxPieza); this.jefeVista = null; }
     if (this.destello) { this.destello.dispose(); this.destello = null; }
     if (this.arma) { this.arma.removeFromParent(); this.arma = null; }
   }
@@ -214,6 +215,12 @@ export class Tienda {
       st.setColor(ELEMENTS[HEROES.find((h) => h.id === a.hero).element].color);
       return;
     }
+    if (a?.cat === 'jefe') { // el jefe de zona, en el centro de la plataforma, en lugar del héroe
+      st.release(); this.model = null; this.vistaHeroe = null;
+      this.jefeVista = pieza(a.fx.modelo, 1.95); this.jefeVista.position.y = 1.22; st.scene.add(this.jefeVista);
+      st.setColor(a.fx.color);
+      return;
+    }
     const def = HEROES.find((h) => h.id === heroId);
     const model = getHeroModel(def.id);
     if (antes !== def.id || !this.model) {
@@ -227,8 +234,6 @@ export class Tienda {
     if (vfx) { this.vfx = new Vfx(vfx.fx); st.scene.add(this.vfx.g); }
     const huevo = de('huevo');
     if (huevo) { this.huevo = new Vfx(huevo.fx); st.scene.add(this.huevo.g); }
-    const jefe = de('jefe');
-    if (jefe) { this.jefe = new Vfx(jefe.fx); st.scene.add(this.jefe.g); }
     if (aura) { this.aura = crearAura(aura.fx); st.scene.add(this.aura.g); }
     if (estela) { this.estela = new Estela(estela.fx); st.scene.add(this.estela.g); }
     if (a?.clip) this.coreo.iniciar(model, a.clip);
@@ -247,6 +252,8 @@ export class Tienda {
     if (this.anillos) this.anillos.forEach((r, i) => { r.rotation.z += dt * (i ? -0.35 : 0.5); });
     if (this.lujo?.visible) this.lujoAros.forEach((r, i) => { r.rotation.z += dt * (i % 2 ? -0.5 : 0.25); });
     if (this.arma) { this.arma.rotation.y = st.yaw + this.t * 0.6; this.arma.position.y = 1.25 + Math.sin(this.t * 1.4) * 0.05; }
+    const j = this.jefeVista;
+    if (j?.children.length) { j.userData.mixer?.update(dt); j.rotation.y = st.yaw; j.position.y = 0.26 + j.userData.alto / 2; }
     const m = this.model;
     if (!m) return;
     const alto = m.height || 1.8;
@@ -258,7 +265,6 @@ export class Tienda {
     const art = porId(this.sel);
     if (this.vfx) this.vfx.update(dt, m.root.position, alto, m.root.rotation.y, true);
     if (this.huevo) this.huevo.update(dt, m.root.position, alto, m.root.rotation.y, true);
-    if (this.jefe) this.jefe.update(dt, m.root.position, alto, m.root.rotation.y, true);
     this.coreo.aplicar(dt);
     const brilla = art?.cat === 'pose' && this.coreo.activa && this.coreo.clip === CLIPS[art.clip];
     if (brilla && !this.destello) { this.destello = new Vfx({ tipo: 'explosion', color: art.destello, color2: '#ffffff' }); st.scene.add(this.destello.g); }

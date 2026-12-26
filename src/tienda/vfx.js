@@ -1,6 +1,6 @@
 // AURAS, ESTELAS, MASCOTAS Y DESTELLOS. Solo adorno: no colisionan, no dañan y son independientes de los poderes.
 import * as THREE from 'three';
-import { pieza, liberar } from './modelos.js';
+import { pieza } from './modelos.js';
 
 const PI2 = Math.PI * 2;
 const texturas = new Map();
@@ -133,7 +133,7 @@ export class Vfx {
   constructor(fx) {
     this.fx = fx; this.g = new THREE.Group(); this.t = 0; this.pos = null;
     const propio = (o) => { o.userData.propio = true; this.g.add(o); return o; };
-    if (fx.tipo === 'mascota') { this.mascota = pieza(fx.modelo, fx.alto || 0.46); this.g.add(this.mascota); this.sombra = propio(new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), luz(textura('punto'), fx.color, 0.45))); this.sombra.rotation.x = -Math.PI / 2; }
+    if (fx.tipo === 'mascota') { this.mascota = pieza(fx.modelo, 0.46); this.g.add(this.mascota); this.sombra = propio(new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), luz(textura('punto'), fx.color, 0.45))); this.sombra.rotation.x = -Math.PI / 2; }
     const n = fx.tipo === 'mascota' ? 12 : fx.tipo === 'fragmentos' ? 16 : 40;
     this.p = Array.from({ length: n }, (_, i) => propio(sprite(fx.forma || 'estrella', i % 2 ? fx.color : fx.color2, fx.tipo !== 'fragmentos')));
     if (fx.tipo === 'portal') this.aros = [0, 1, 2].map(() => { const a = propio(new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.018, 6, 48), luz(null, fx.color, 0.8))); a.rotation.x = Math.PI / 2; return a; });
@@ -142,18 +142,6 @@ export class Vfx {
   update(dt, pos, alto = 1.8, yaw = 0, escaparate = false) {
     const t = (this.t += dt), tipo = this.fx.tipo;
     this.g.position.set(0, 0, 0);
-    if (tipo === 'mascota' && this.fx.alto) { // miniatura de jefe: de pie en el suelo, detrás y a un lado
-      const lx = escaparate ? -0.95 : -1.5, lz = escaparate ? -1.1 : -0.8, m = this.mascota;
-      const dx = pos.x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, dz = pos.z - Math.sin(yaw) * lx + Math.cos(yaw) * lz;
-      const d = { x: dx, y: pos.y + this.fx.alto / 2 + 0.02, z: dz };
-      if (!this.pos || this.pos.distanceToSquared(d) > 36) this.pos = new THREE.Vector3(d.x, d.y, d.z);
-      else this.pos.lerp(d, Math.min(1, dt * 5));
-      m.userData.mixer?.update(dt);
-      m.position.copy(this.pos); m.scale.setScalar(Math.min(1, t / 0.6)); m.rotation.set(0, escaparate ? 0.45 : yaw, 0);
-      this.sombra.position.set(this.pos.x, pos.y + 0.03, this.pos.z); this.sombra.scale.setScalar(2);
-      this.p.forEach((s, i) => { const v = (t * 0.5 + i / this.p.length) % 1, a = i * 2.4; s.position.set(this.pos.x + Math.cos(a) * 0.5, pos.y + v * this.fx.alto, this.pos.z + Math.sin(a) * 0.5); s.scale.setScalar(0.09 * Math.sin(v * Math.PI)); });
-      return;
-    }
     if (tipo === 'mascota') {
       const lado = this.fx.lado || 1; // los huevos van al otro lado
       const lx = (escaparate ? 0.92 : -0.75) * lado, lz = escaparate ? 0.15 : -0.45;
@@ -181,5 +169,5 @@ export class Vfx {
     });
     this.aros?.forEach((a, i) => { const v = (t * 0.55 + i / 3) % 1; a.position.set(pos.x, pos.y + v * alto * 1.1, pos.z); a.scale.setScalar(1 - 0.3 * v); a.material.opacity = 0.7 * Math.sin(v * Math.PI); });
   }
-  dispose() { soltar(this.g); if (this.fx.alto) liberar(this.fx.modelo); }
+  dispose() { soltar(this.g); }
 }

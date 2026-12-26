@@ -3,6 +3,7 @@
 import { CLIPS, Coreografia, avanzarReloj } from './efectos.js';
 import { Estela, Vfx, crearAura } from './vfx.js';
 import { equipado } from './inventario.js';
+import { JefeJugable } from './jefe.js';
 
 export class CosmeticosPartida {
   constructor({ getModel }) {
@@ -37,8 +38,10 @@ export class CosmeticosPartida {
     this.huevo = this.cambiar(this.huevo, equipado('huevo'), (fx) => new Vfx(fx), escena);
     if (this.huevo) { this.huevo.g.visible = !!visible; if (visible) this.huevo.update(dt, m.root.position, m.height || 1.8, m.root.rotation.y); }
 
-    this.jefe = this.cambiar(this.jefe, equipado('jefe'), (fx) => new Vfx(fx), escena);
-    if (this.jefe) { this.jefe.g.visible = !!visible; if (visible) this.jefe.update(dt, m.root.position, m.height || 1.8, m.root.rotation.y); }
+    const jefe = equipado('jefe'); // el jugador se ve como el jefe equipado
+    if (this.jefe && (!jefe || jefe.id !== this.jefe.id || this.jefe.model !== m || this.jefe.g.parent !== escena)) { this.jefe.dispose(); this.jefe = null; }
+    if (!this.jefe && jefe && escena) this.jefe = new JefeJugable(jefe, m, escena);
+    this.jefe?.update(dt, game, m.root.visible && m.root.parent);
 
     // presentación al empezar, pose de victoria y gestos
     const gesto = equipado('gesto'), pose = equipado(`pose:${id}`);

@@ -57,7 +57,9 @@ export function cuerpo(model) {
 export function mallasDe(grupo) { const l = []; grupo.traverse((o) => { if (o.isMesh) l.push(o); }); return l; }
 
 /* ---------- COREOGRAFÍAS (cuerpo entero: piernas, torso, brazos y cabeza) ----------
-   Cada una devuelve giros que se SUMAN a la pose del momento. L/R: brazo estirado hacia arriba = z -2.6 / +2.6. */
+   Piernas, torso y cabeza son giros que se SUMAN a la pose del momento.
+   Los brazos se dan por DIRECCIÓN [hacia fuera, arriba, delante] del brazo y del antebrazo: así salen igual en los ocho
+   héroes y no se meten en el cuerpo ni en la cara (cada rig tiene otra postura de partida y sumar giros los cruzaba). */
 const S = Math.sin, PI = Math.PI;
 const suave = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 const agachado = (k) => ({ thigh_L: [-0.55 * k, 0, 0], thigh_R: [-0.55 * k, 0, 0], shin_L: [1.0 * k, 0, 0], shin_R: [1.0 * k, 0, 0], foot_L: [-0.42 * k, 0, 0], foot_R: [-0.42 * k, 0, 0], spine: [0.22 * k, 0, 0] });
@@ -66,89 +68,119 @@ function mezclar(...partes) {
   for (const p of partes) for (const k in p) { const v = p[k]; o[k] = o[k] ? o[k].map((a, i) => a + v[i]) : v.slice(); }
   return o;
 }
+// un brazo: varias posturas [peso, brazo, antebrazo] que se funden según su peso
+function brazo(...capas) {
+  const u = [0, 0, 0], f = [0, 0, 0]; let w = 0;
+  for (const [p, a, b] of capas) { if (p <= 0) continue; w += p; for (let i = 0; i < 3; i++) { u[i] += a[i] * p; f[i] += b[i] * p; } }
+  return w > 0 ? { w: Math.min(1, w), u: u.map((v) => v / w), f: f.map((v) => v / w) } : null;
+}
+const dos = (...capas) => ({ L: brazo(...capas), R: brazo(...capas) });
+// posturas base
+const ALTO = [[0.8, 0.6, 0.1], [0.4, 0.92, 0.12]], ABIERTO = [[1, -0.05, 0.1], [0.95, 0.12, 0.25]];
+const CADERA = [[0.8, -0.6, -0.1], [0.12, -0.6, 0.55]], ATRAS = [[0.45, -0.75, -0.5], [0.4, -0.85, -0.2]];
+const con = (p, b) => [p, b[0], b[1]];
+
 export const CLIPS = {
   saludo: { dur: 2.6, f(k) {
     const e = suave(0, 0.18, k) * (1 - suave(0.82, 1, k)), w = S(k * PI * 9) * e;
-    return { dy: Math.abs(S(k * PI * 4)) * 0.06 * e, huesos: mezclar(agachado(0.12 * e * Math.abs(S(k * PI * 4))),
-      { upper_arm_R: [-0.3 * e, 0, 2.3 * e], forearm_R: [-0.5 * e, 0, 0.45 * w], upper_arm_L: [0, 0, -0.35 * e], spine: [0, 0, 0.08 * e], head: [0, 0.15 * w, -0.12 * e] }) };
+    return { dy: Math.abs(S(k * PI * 4)) * 0.04 * e, huesos: mezclar(agachado(0.12 * e * Math.abs(S(k * PI * 4))), { spine: [0, 0, 0.08 * e], head: [0, 0.15 * w, -0.12 * e] }),
+      brazos: { R: brazo([e, [0.88, 0.45, 0.2], [0.4 + 0.45 * w, 0.9, 0.2]]), L: brazo(con(e, CADERA)) } };
   } },
   baile: { dur: 4.2, f(k) {
     const e = suave(0, 0.12, k) * (1 - suave(0.88, 1, k)), a = k * PI * 8, l = S(a) * e, r = S(a + PI) * e;
-    return { dy: Math.abs(S(a)) * 0.09 * e, yaw: S(a * 0.5) * 0.45 * e, huesos: mezclar(agachado(0.18 * e + 0.14 * Math.abs(l)), {
-      upper_arm_L: [-0.6 * e, 0, (-1.2 - 0.9 * l) * e], upper_arm_R: [-0.6 * e, 0, (1.2 + 0.9 * r) * e], forearm_L: [-0.9 * e, 0, 0], forearm_R: [-0.9 * e, 0, 0],
-      spine: [0, 0.22 * l, 0.14 * l], chest: [0, -0.12 * l, 0], head: [0, 0, -0.14 * l], thigh_L: [-0.3 * Math.max(0, l), 0, 0.1 * e], thigh_R: [-0.3 * Math.max(0, r), 0, -0.1 * e] }) };
+    const paso = (v) => [e, [0.85, -0.3 + 0.45 * v, 0.2], [0.45, 0.25 + 0.6 * v, 0.75]];
+    return { dy: Math.abs(S(a)) * 0.07 * e, yaw: S(a * 0.5) * 0.45 * e, huesos: mezclar(agachado(0.18 * e + 0.14 * Math.abs(l)), {
+      spine: [0, 0.22 * l, 0.14 * l], chest: [0, -0.12 * l, 0], head: [0, 0, -0.14 * l], thigh_L: [-0.3 * Math.max(0, l), 0, 0.1 * e], thigh_R: [-0.3 * Math.max(0, r), 0, -0.1 * e] }),
+      brazos: { L: brazo(paso(l)), R: brazo(paso(r)) } };
   } },
   salto: { dur: 2.2, f(k) {
     const carga = suave(0, 0.22, k) * (1 - suave(0.22, 0.34, k)), aire = suave(0.24, 0.34, k) * (1 - suave(0.7, 0.8, k)), caida = suave(0.72, 0.82, k) * (1 - suave(0.86, 1, k));
     const h = k > 0.26 && k < 0.78 ? S(((k - 0.26) / 0.52) * PI) : 0;
-    return { dy: h * 0.85, yaw: suave(0.28, 0.76, k) * PI * 2, huesos: mezclar(agachado(carga + caida * 0.8), {
-      upper_arm_L: [0.5 * carga, 0, -2.5 * aire - 0.4 * caida], upper_arm_R: [0.5 * carga, 0, 2.5 * aire + 0.4 * caida],
-      thigh_L: [-0.7 * aire, 0, 0], shin_L: [1.2 * aire, 0, 0], thigh_R: [0.25 * aire, 0, 0], shin_R: [0.5 * aire, 0, 0], head: [-0.2 * aire, 0, 0] }) };
+    return { dy: h * 0.35, yaw: suave(0.28, 0.76, k) * PI * 2, huesos: mezclar(agachado(carga + caida * 0.8), { thigh_L: [-0.7 * aire, 0, 0], shin_L: [1.2 * aire, 0, 0], thigh_R: [0.25 * aire, 0, 0], shin_R: [0.5 * aire, 0, 0], head: [-0.2 * aire, 0, 0] }),
+      brazos: dos(con(carga, ATRAS), con(aire, ALTO), con(caida * 0.7, ABIERTO)) };
   } },
   triunfo: { dur: 3, f(k) {
     const e = suave(0.08, 0.22, k) * (1 - suave(0.86, 1, k)), carga = suave(0, 0.08, k) * (1 - suave(0.08, 0.2, k)), salto = Math.abs(S(k * PI * 5)) * e;
-    return { dy: salto * 0.28, huesos: mezclar(agachado(carga + (1 - Math.abs(S(k * PI * 5))) * 0.3 * e), {
-      upper_arm_L: [-0.2 * e, 0, -2.55 * e], upper_arm_R: [-0.2 * e, 0, 2.55 * e], forearm_L: [-0.3 * salto, 0, 0], forearm_R: [-0.3 * salto, 0, 0], chest: [-0.14 * e, 0, 0], head: [-0.22 * e, 0, 0] }) };
+    return { dy: salto * 0.18, huesos: mezclar(agachado(carga + (1 - Math.abs(S(k * PI * 5))) * 0.3 * e), { chest: [-0.14 * e, 0, 0], head: [-0.22 * e, 0, 0] }),
+      brazos: dos(con(e, ALTO), [salto * 0.3, [0.95, 0.3, 0.2], [0.7, 0.7, 0.2]]) };
   } },
   reverencia: { dur: 2.8, f(k) {
     const e = suave(0.1, 0.38, k) * (1 - suave(0.66, 0.9, k));
-    return { dy: -0.04 * e, huesos: { spine: [0.5 * e, 0, 0], chest: [0.28 * e, 0, 0], head: [0.2 * e, 0, 0], upper_arm_R: [-0.9 * e, 0, -0.35 * e], forearm_R: [-1.1 * e, 0, 0],
-      upper_arm_L: [0.35 * e, 0, -1.0 * e], thigh_L: [-0.35 * e, 0, 0], shin_L: [0.4 * e, 0, 0], thigh_R: [0.3 * e, 0, -0.08 * e], shin_R: [0.15 * e, 0, 0] } };
+    return { dy: -0.04 * e, huesos: { spine: [0.42 * e, 0, 0], chest: [0.22 * e, 0, 0], head: [0.15 * e, 0, 0], thigh_L: [-0.35 * e, 0, 0], shin_L: [0.4 * e, 0, 0], thigh_R: [0.3 * e, 0, -0.08 * e], shin_R: [0.15 * e, 0, 0] },
+      brazos: { R: brazo([e, [0.55, -0.6, 0.6], [-0.3, 0.15, 0.95]]), L: brazo([e, [0.85, -0.45, -0.25], [0.9, -0.35, -0.2]]) } };
   } },
   // poses de exhibición: una distinta por héroe (las de arriba las usan los gestos)
   jaguar: { dur: 3.6, f(k) { // acecha agazapado, salta al frente y ruge
     const acecho = suave(0, 0.2, k) * (1 - suave(0.34, 0.42, k)), rugido = suave(0.4, 0.5, k) * (1 - suave(0.84, 1, k)), t = S(k * PI * 26) * rugido;
-    return { dy: -0.2 * acecho + 0.45 * S(Math.min(1, Math.max(0, (k - 0.36) / 0.14)) * PI), huesos: mezclar(agachado(1.1 * acecho + 0.35 * rugido),
-      { spine: [0.35 * acecho - 0.1 * rugido, 0.2 * S(k * PI * 8) * acecho, 0], head: [-0.25 * acecho - 0.45 * rugido, 0.03 * t, 0], chest: [-0.2 * rugido, 0, 0],
-        upper_arm_L: [-0.9 * acecho - 0.5 * rugido, 0, -0.35 * acecho - 1.15 * rugido], upper_arm_R: [-0.5 * acecho - 0.5 * rugido, 0, 0.35 * acecho + 1.15 * rugido], forearm_L: [-0.9 * acecho - 1.1 * rugido, 0, 0.05 * t], forearm_R: [-0.9 * acecho - 1.1 * rugido, 0, -0.05 * t] }) };
+    const zarpas = [acecho, [0.6, -0.55, 0.65], [0.3, -0.15, 1]], ruge = [rugido, [0.9, -0.2, 0.2], [0.6, 0.7 + 0.08 * t, 0.45]];
+    return { dy: -0.2 * acecho + 0.22 * S(Math.min(1, Math.max(0, (k - 0.36) / 0.14)) * PI), huesos: mezclar(agachado(1.1 * acecho + 0.35 * rugido),
+      { spine: [0.3 * acecho - 0.1 * rugido, 0.2 * S(k * PI * 8) * acecho, 0], head: [-0.25 * acecho - 0.4 * rugido, 0.03 * t, 0], chest: [-0.2 * rugido, 0, 0] }),
+      brazos: dos(zarpas, ruge) };
   } },
   invierno: { dur: 3.4, f(k) { // pirueta sobre hielo y pose con una pierna atrás
-    const giro = suave(0.08, 0.55, k), e = suave(0.05, 0.2, k) * (1 - suave(0.86, 1, k)), pose = suave(0.55, 0.66, k) * (1 - suave(0.86, 1, k));
-    return { dy: 0.18 * S(giro * PI), yaw: giro * PI * 4, huesos: { upper_arm_L: [0, 0, -1.5 * e - 0.5 * pose], upper_arm_R: [-0.6 * pose, 0, 1.2 * e], forearm_R: [-1.2 * pose, 0, 0],
-      thigh_R: [0.85 * pose + 0.3 * e, 0, -0.1 * e], shin_R: [0.5 * pose + 0.6 * e * (1 - pose), 0, 0], spine: [0.12 * pose, 0, 0.1 * pose], head: [-0.2 * pose, 0.25 * pose, -0.12 * pose] } };
+    const giro = suave(0.08, 0.55, k), e = suave(0.05, 0.2, k) * (1 - suave(0.86, 1, k)), pose = suave(0.55, 0.66, k) * (1 - suave(0.86, 1, k)), g = Math.max(0, e - pose);
+    return { dy: 0.1 * S(giro * PI), yaw: giro * PI * 4, huesos: { thigh_R: [0.85 * pose + 0.3 * e, 0, -0.1 * e], shin_R: [0.5 * pose + 0.6 * e * (1 - pose), 0, 0], spine: [0.12 * pose, 0, 0.1 * pose], head: [-0.2 * pose, 0.25 * pose, -0.12 * pose] },
+      brazos: { L: brazo(con(g, ABIERTO), [pose, [0.9, 0.4, -0.3], [0.85, 0.5, -0.3]]), R: brazo(con(g, ABIERTO), [pose, [0.65, -0.35, 0.7], [0.25, 0.35, 0.9]]) } };
   } },
   titan: { dur: 3.8, f(k) { // dos pisotones y golpes en el pecho
     const p1 = suave(0.02, 0.16, k) * (1 - suave(0.16, 0.22, k)), p2 = suave(0.22, 0.34, k) * (1 - suave(0.34, 0.4, k)), e = suave(0.42, 0.5, k) * (1 - suave(0.86, 1, k)), g = Math.max(0, S(k * PI * 22)) * e, g2 = Math.max(0, -S(k * PI * 22)) * e;
-    return { dy: -0.08 * e, huesos: mezclar(agachado(0.45 * e), { thigh_L: [-1.1 * p1, 0, 0.1 * p1], shin_L: [1.3 * p1, 0, 0], thigh_R: [-1.1 * p2, 0, -0.1 * p2], shin_R: [1.3 * p2, 0, 0], chest: [-0.22 * e, 0.12 * (g - g2), 0], head: [-0.35 * e, 0, 0],
-      upper_arm_L: [-0.5 * e - 0.45 * g, 0, -0.75 * e + 0.35 * g], upper_arm_R: [-0.5 * e - 0.45 * g2, 0, 0.75 * e - 0.35 * g2], forearm_L: [-1.5 * e - 0.4 * g, 0, 0], forearm_R: [-1.5 * e - 0.4 * g2, 0, 0] }) };
+    const puno = (v) => [e, [0.85, -0.35, 0.4], [0.3 - 0.45 * v, 0.25, 0.9]];
+    return { dy: -0.08 * e, huesos: mezclar(agachado(0.45 * e), { thigh_L: [-1.1 * p1, 0, 0.1 * p1], shin_L: [1.3 * p1, 0, 0], thigh_R: [-1.1 * p2, 0, -0.1 * p2], shin_R: [1.3 * p2, 0, 0], chest: [-0.2 * e, 0.12 * (g - g2), 0], head: [-0.3 * e, 0, 0] }),
+      brazos: { L: brazo(puno(g), [p1 + p2, [0.8, -0.5, 0.15], [0.6, -0.4, 0.6]]), R: brazo(puno(g2), [p1 + p2, [0.8, -0.5, 0.15], [0.6, -0.4, 0.6]]) } };
   } },
   vuelo: { dur: 4.2, f(k) { // toma impulso, se eleva batiendo los brazos y planea
     const carga = suave(0, 0.14, k) * (1 - suave(0.14, 0.24, k)), aire = suave(0.16, 0.34, k) * (1 - suave(0.8, 0.94, k)), bat = S(k * PI * 14) * aire * (1 - suave(0.55, 0.62, k));
-    return { dy: 0.38 * aire + 0.05 * bat - 0.1 * carga, yaw: 0.5 * S(k * PI * 2) * aire, huesos: mezclar(agachado(carga), { upper_arm_L: [0.2 * aire, 0, -1.55 * aire - 0.6 * bat], upper_arm_R: [0.2 * aire, 0, 1.55 * aire + 0.6 * bat], forearm_L: [0, 0, -0.35 * bat], forearm_R: [0, 0, 0.35 * bat],
-      chest: [-0.2 * aire, 0, 0], head: [-0.22 * aire, 0, 0], thigh_L: [-0.3 * aire, 0, 0], shin_L: [0.7 * aire, 0, 0], thigh_R: [0.2 * aire, 0, 0], shin_R: [0.35 * aire, 0, 0] }) };
+    return { dy: 0.2 * aire + 0.03 * bat - 0.1 * carga, yaw: 0.5 * S(k * PI * 2) * aire, huesos: mezclar(agachado(carga), { chest: [-0.2 * aire, 0, 0], head: [-0.22 * aire, 0, 0], thigh_L: [-0.3 * aire, 0, 0], shin_L: [0.7 * aire, 0, 0], thigh_R: [0.2 * aire, 0, 0], shin_R: [0.35 * aire, 0, 0] }),
+      brazos: dos(con(carga, ATRAS), [aire, [1, 0.1 + 0.4 * bat, -0.1], [1, 0.15 + 0.55 * bat, -0.05]]) };
   } },
   lince: { dur: 3.6, f(k) { // se estira como un felino, zarpazo y reverencia
     const estira = suave(0, 0.18, k) * (1 - suave(0.28, 0.38, k)), z1 = suave(0.38, 0.46, k) * (1 - suave(0.46, 0.56, k)), z2 = suave(0.54, 0.62, k) * (1 - suave(0.62, 0.72, k)), r = suave(0.72, 0.8, k) * (1 - suave(0.9, 1, k));
-    return { dy: -0.06 * (z1 + z2), huesos: mezclar(agachado(0.5 * (z1 + z2)), { spine: [-0.28 * estira + 0.5 * r, 0.35 * (z1 - z2), 0], head: [-0.2 * estira + 0.2 * r, -0.2 * (z1 - z2), 0.15 * estira],
-      upper_arm_L: [-0.2 * estira - 1.5 * z2, 0, -2.4 * estira - 0.6 * r], upper_arm_R: [-0.2 * estira - 1.5 * z1, 0, 2.4 * estira + 0.4 * r], forearm_L: [-0.6 * z2 - 0.9 * r, 0, 0], forearm_R: [-0.6 * z1 - 0.9 * r, 0, 0], thigh_R: [0.3 * r, 0, 0] }) };
+    const zarpazo = [[0.55, -0.05, 0.85], [0.25, -0.1, 1]], listo = [[0.75, -0.55, 0.25], [0.45, 0.2, 0.85]], saluda = [[0.85, -0.35, 0.2], [0.75, 0.1, 0.6]];
+    return { dy: -0.06 * (z1 + z2), huesos: mezclar(agachado(0.5 * (z1 + z2)), { spine: [-0.28 * estira + 0.45 * r, 0.35 * (z1 - z2), 0], head: [-0.2 * estira + 0.2 * r, -0.2 * (z1 - z2), 0.15 * estira], thigh_R: [0.3 * r, 0, 0] }),
+      brazos: { L: brazo(con(estira, ALTO), con(z2, zarpazo), con(z1, listo), con(r, saluda)), R: brazo(con(estira, ALTO), con(z1, zarpazo), con(z2, listo), con(r, saluda)) } };
   } },
   zambullida: { dur: 3.8, f(k) { // nada en el aire y sale con un salto en barril
     const n = suave(0, 0.1, k) * (1 - suave(0.5, 0.6, k)), a = k * PI * 12, salto = k > 0.6 && k < 0.82 ? S(((k - 0.6) / 0.22) * PI) : 0, fin = suave(0.8, 0.86, k) * (1 - suave(0.92, 1, k));
-    return { dy: 0.05 * S(a) * n + 0.38 * salto, yaw: suave(0.6, 0.82, k) * PI * 2, huesos: mezclar(agachado(fin * 0.6), { spine: [0.3 * n, 0.25 * S(a * 0.5) * n, 0], head: [-0.3 * n, 0, 0.1 * S(a * 0.5) * n],
-      upper_arm_L: [(-1.2 - S(a) * 1.0) * n, 0, -0.6 * n - 2.4 * salto - 0.9 * fin], upper_arm_R: [(-1.2 + S(a) * 1.0) * n, 0, 0.6 * n + 2.4 * salto + 0.9 * fin], thigh_L: [0.3 * S(a) * n, 0, 0], thigh_R: [-0.3 * S(a) * n, 0, 0], shin_L: [0.3 * n + 0.8 * salto, 0, 0], shin_R: [0.3 * n + 0.8 * salto, 0, 0] }) };
+    const brazada = (v) => [n, [0.6, 0.65 * v, 0.65], [0.35, 0.65 * v, 0.9]];
+    return { dy: 0.04 * S(a) * n + 0.22 * salto, yaw: suave(0.6, 0.82, k) * PI * 2, huesos: mezclar(agachado(fin * 0.6), { spine: [0.25 * n, 0.25 * S(a * 0.5) * n, 0], head: [-0.3 * n, 0, 0.1 * S(a * 0.5) * n], thigh_L: [0.3 * S(a) * n, 0, 0], thigh_R: [-0.3 * S(a) * n, 0, 0], shin_L: [0.3 * n + 0.8 * salto, 0, 0], shin_R: [0.3 * n + 0.8 * salto, 0, 0] }),
+      brazos: { L: brazo(brazada(S(a)), con(salto, ALTO), con(fin, ABIERTO)), R: brazo(brazada(-S(a)), con(salto, ALTO), con(fin, ABIERTO)) } };
   } },
   fenec: { dur: 4, f(k) { // danza de las dunas: cadera, manos en alto y media vuelta
     const e = suave(0, 0.12, k) * (1 - suave(0.88, 1, k)), a = k * PI * 7, l = S(a) * e;
-    return { dy: (Math.abs(S(a)) * 0.05 - 0.05) * e, yaw: suave(0.3, 0.5, k) * PI * 2 + 0.35 * S(a * 0.5) * e, huesos: mezclar(agachado(0.2 * e), { spine: [0, 0.18 * l, 0.24 * l], chest: [0, -0.1 * l, -0.18 * l], head: [0, 0, -0.2 * l],
-      upper_arm_L: [-0.3 * e, 0, (-1.9 - 0.45 * S(a)) * e], upper_arm_R: [-0.3 * e, 0, (1.9 - 0.45 * S(a)) * e], forearm_L: [-0.5 * e, 0, (-0.6 + 0.5 * S(a + 1)) * e], forearm_R: [-0.5 * e, 0, (0.6 + 0.5 * S(a + 1)) * e], thigh_L: [-0.35 * Math.max(0, l), 0, 0.12 * e], shin_L: [0.4 * Math.max(0, l), 0, 0] }) };
+    const duna = (v) => [e, [0.92, 0.3 + 0.2 * v, 0.1], [0.35 + 0.25 * S(a + 1), 0.95, 0.15]];
+    return { dy: (Math.abs(S(a)) * 0.05 - 0.05) * e, yaw: suave(0.3, 0.5, k) * PI * 2 + 0.35 * S(a * 0.5) * e, huesos: mezclar(agachado(0.2 * e), { spine: [0, 0.18 * l, 0.2 * l], chest: [0, -0.1 * l, -0.14 * l], head: [0, 0, -0.18 * l], thigh_L: [-0.35 * Math.max(0, l), 0, 0.12 * e], shin_L: [0.4 * Math.max(0, l), 0, 0] }),
+      brazos: { L: brazo(duna(S(a))), R: brazo(duna(-S(a))) } };
   } },
   estelar: { dur: 4.4, f(k) { // ascensión lenta, brazos abiertos y aterrizaje de rodilla
     const sube = suave(0.08, 0.42, k) * (1 - suave(0.66, 0.78, k)), rod = suave(0.76, 0.82, k) * (1 - suave(0.9, 1, k));
-    return { dy: 0.42 * sube + 0.03 * S(k * PI * 8) * sube - 0.22 * rod, huesos: mezclar(agachado(rod), { upper_arm_L: [-0.3 * sube, 0, -1.25 * sube], upper_arm_R: [-0.3 * sube - 0.9 * rod, 0, 1.25 * sube], forearm_L: [-0.5 * sube, 0, -0.5 * sube], forearm_R: [-0.5 * sube - 0.6 * rod, 0, 0.5 * sube],
-      chest: [-0.3 * sube, 0, 0], head: [-0.35 * sube + 0.3 * rod, 0, 0], thigh_L: [-0.5 * sube, 0, 0], shin_L: [0.9 * sube, 0, 0], thigh_R: [0.15 * sube, 0, 0], shin_R: [0.25 * sube, 0, 0] }) };
+    const abre = [sube, [0.92, -0.2, 0.2], [0.8, 0.35, 0.4]];
+    return { dy: 0.22 * sube + 0.02 * S(k * PI * 8) * sube - 0.22 * rod, huesos: mezclar(agachado(rod), { chest: [-0.25 * sube, 0, 0], head: [-0.3 * sube + 0.3 * rod, 0, 0], thigh_L: [-0.5 * sube, 0, 0], shin_L: [0.9 * sube, 0, 0], thigh_R: [0.15 * sube, 0, 0], shin_R: [0.25 * sube, 0, 0] }),
+      brazos: { L: brazo(abre, [rod, [0.85, -0.45, -0.2], [0.8, -0.5, 0]]), R: brazo(abre, [rod, [0.55, -0.65, 0.55], [0.2, -0.55, 0.8]]) } };
   } },
   guerrero: { dur: 3, f(k) {
     const e = suave(0.08, 0.3, k) * (1 - suave(0.8, 1, k)), golpe = suave(0.3, 0.4, k) * (1 - suave(0.6, 0.8, k));
     return { dy: -0.14 * e, yaw: -0.35 * e, huesos: { thigh_L: [-0.95 * e, 0, 0.15 * e], shin_L: [1.05 * e, 0, 0], thigh_R: [0.45 * e, 0, -0.2 * e], shin_R: [0.4 * e, 0, 0],
-      spine: [0.16 * e, 0.25 * e, 0], chest: [-0.2 * golpe, 0, 0], head: [-0.3 * golpe - 0.05 * e, -0.25 * e, 0],
-      upper_arm_L: [-1.35 * e, 0, -0.35 * e - 0.6 * golpe], forearm_L: [-0.4 * e, 0, 0], upper_arm_R: [0.55 * e, 0, 0.7 * e + 0.8 * golpe], forearm_R: [-1.2 * e, 0, 0] } };
+      spine: [0.16 * e, 0.25 * e, 0], chest: [-0.2 * golpe, 0, 0], head: [-0.3 * golpe - 0.05 * e, -0.25 * e, 0] },
+      brazos: { L: brazo([Math.max(0, e - golpe), [0.5, -0.1, 0.85], [0.3, 0.05, 0.95]], [golpe, [0.9, 0.25, 0.35], [0.8, 0.45, 0.4]]),
+        R: brazo([Math.max(0, e - golpe), [0.85, -0.2, -0.45], [0.4, 0.55, 0.6]], [golpe, [0.85, 0.35, -0.35], [0.55, 0.8, 0.2]]) } };
   } },
   heroica: { dur: 3.2, f(k) {
     const rodilla = suave(0, 0.2, k) * (1 - suave(0.3, 0.5, k)), alto = suave(0.34, 0.52, k) * (1 - suave(0.85, 1, k));
-    return { dy: -0.22 * rodilla + 0.12 * alto + S(k * PI * 6) * 0.02 * alto, huesos: mezclar(agachado(rodilla * 1.15), {
-      upper_arm_R: [-0.15 * alto, 0, 2.7 * alto], upper_arm_L: [-0.5 * rodilla, 0, -0.55 * alto], forearm_L: [-1.3 * alto, 0, 0], chest: [-0.18 * alto, 0, 0], head: [0.2 * rodilla - 0.28 * alto, 0, 0], thigh_R: [-0.35 * alto, 0, 0], shin_R: [0.55 * alto, 0, 0] }) };
+    return { dy: -0.22 * rodilla + 0.08 * alto + S(k * PI * 6) * 0.015 * alto, huesos: mezclar(agachado(rodilla * 1.15), { chest: [-0.18 * alto, 0, 0], head: [0.2 * rodilla - 0.28 * alto, 0, 0], thigh_R: [-0.35 * alto, 0, 0], shin_R: [0.55 * alto, 0, 0] }),
+      brazos: { R: brazo(con(alto, ALTO), [rodilla, [0.75, -0.6, 0.25], [0.35, -0.4, 0.85]]), L: brazo(con(alto, CADERA), [rodilla, [0.8, -0.55, 0.15], [0.55, -0.45, 0.6]]) } };
   } },
 };
+
+// lleva un hueso a apuntar (desde él hasta su hijo) en la dirección pedida, mezclado con la que ya tenía
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion();
+function apuntar(hueso, hijo, destino, peso) {
+  hueso.updateWorldMatrix(true, true);
+  _d.subVectors(hijo.getWorldPosition(_b), hueso.getWorldPosition(_a)).normalize();
+  const meta = _b.copy(_d).lerp(destino, peso).normalize();
+  _q.setFromUnitVectors(_d, meta).multiply(hueso.getWorldQuaternion(_qw));
+  hueso.quaternion.copy(hueso.parent.getWorldQuaternion(_qp).invert().multiply(_q));
+  hueso.updateWorldMatrix(false, true);
+}
 
 // aplica una coreografía encima de la animación del fotograma y permite deshacerlo exactamente
 export class Coreografia {
@@ -171,5 +203,24 @@ export class Coreografia {
     const r = this.model.root;
     this.raiz = [r, r.position.y, r.rotation.y];
     r.position.y += p.dy || 0; r.rotation.y += p.yaw || 0;
+    this.brazos(p, B, r);
+  }
+  brazos(p, B, r) {
+    if (!p.brazos) return;
+    r.updateWorldMatrix(true, true);
+    const giro = r.getWorldQuaternion(new THREE.Quaternion());
+    // el torso se inclina y gira: los brazos le acompañan
+    const sp = p.huesos.spine || [0, 0, 0], ch = p.huesos.chest || [0, 0, 0];
+    const torso = new THREE.Euler(sp[0] + ch[0], sp[1] + ch[1], sp[2] + ch[2]), t = new THREE.Vector3();
+    for (const s of ['L', 'R']) {
+      const a = p.brazos[s], u = B['upper_arm_' + s], f = B['forearm_' + s], m = B['hand_' + s];
+      if (!a || !u || !f || !m) continue;
+      // hacia qué lado queda «fuera» en este héroe
+      const lado = Math.sign(r.worldToLocal(u.getWorldPosition(t)).x) || (s === 'L' ? 1 : -1);
+      for (const [hueso, hijo, d] of [[u, f, a.u], [f, m, a.f]]) {
+        this.guardado.push([hueso, hueso.quaternion.clone()]);
+        apuntar(hueso, hijo, t.set(d[0] * lado, d[1], d[2]).normalize().applyEuler(torso).applyQuaternion(giro), a.w);
+      }
+    }
   }
 }

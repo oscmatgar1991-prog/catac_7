@@ -34,6 +34,9 @@ export function liberar(nombre) {
   })).catch(() => {});
 }
 
+// Murci: las alas son la medida mayor (se iguala por el cuerpo, como en el juego). Mellizos: son dos y cada uno quedaba pequeño
+const AJUSTE = { blob_quake: 1.75, blob_campfire: 1.6 };
+
 // copia centrada y de tamaño `lado` (metros) dentro de un grupo; se rellena cuando el archivo llega
 export function pieza(nombre, lado) {
   const g = new THREE.Group(); g.userData.nxPieza = nombre;
@@ -42,10 +45,10 @@ export function pieza(nombre, lado) {
     const caja = new THREE.Box3().setFromObject(o), t = caja.getSize(new THREE.Vector3()), c = caja.getCenter(new THREE.Vector3());
     // jefes: `lado` es la altura (los muy anchos o alargados se recortan)
     const jefe = nombre.startsWith('jefe_');
-    // Murci: sus alas son la medida mayor, se iguala por el cuerpo (igual que en el juego)
-    const k = (nombre === 'blob_quake' ? 1.75 : 1) * lado / Math.max(t.y, t.x * (jefe ? 0.7 : 1), t.z * (jefe ? 0.7 : 1), 1e-4);
+    const k = (AJUSTE[nombre] || 1) * lado / Math.max(t.y, t.x * (jefe ? 0.7 : 1), t.z * (jefe ? 0.7 : 1), 1e-4);
     o.traverse((m) => { if (m.isSkinnedMesh) m.frustumCulled = false; });
     const w = new THREE.Group(); w.scale.setScalar(k); o.position.sub(c); w.add(o); g.add(w);
+    g.userData.alto = t.y * k; g.userData.clips = src.userData.clips || [];
     const reposo = jefe && src.userData.clips?.find((a) => a.name === 'idle');
     if (reposo) { g.userData.mixer = new THREE.AnimationMixer(o); g.userData.mixer.clipAction(reposo).play(); }
   }).catch(() => {});
