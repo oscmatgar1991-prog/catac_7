@@ -11,16 +11,17 @@ export const RAREZAS = {
 
 export const CATEGORIAS = [
   { id: 'aspecto',  nombre: 'Aspectos',   icono: '🧬' },
-  { id: 'arma',     nombre: 'Armas',      icono: '⚔️' },
-  { id: 'vfx',      nombre: 'Mascotas',   icono: '🐾' },
-  { id: 'huevo',    nombre: 'Huevos',     icono: '🥚' },
-  { id: 'jefe',     nombre: 'Jefes',      icono: '👑' },
+  { id: 'efecto',   nombre: 'VFX',        icono: '💥' },
   { id: 'aura',     nombre: 'Auras',      icono: '✨' },
   { id: 'estela',   nombre: 'Estelas',    icono: '☄️' },
   { id: 'pose',     nombre: 'Poses',      icono: '🏆' },
-  { id: 'gesto',    nombre: 'Gestos',     icono: '👋' },
   { id: 'identidad', nombre: 'Identidad', icono: '🎖️' },
   { id: 'mundos',   nombre: 'Colecciones', icono: '🪐' },
+  { id: 'vfx',      nombre: 'Compañeros', icono: '🐾' }, // Compañeros Nexus (el id se conserva por las compras ya hechas)
+  { id: 'huevo',    nombre: 'Huevos',     icono: '🥚' },
+  { id: 'jefe',     nombre: 'Jefes',      icono: '👑' },
+  { id: 'arma',     nombre: 'Armas',      icono: '⚔️' },
+  { id: 'gesto',    nombre: 'Gestos',     icono: '👋' },
 ];
 
 export const MUNDOS = [
@@ -92,10 +93,10 @@ for (const [id, nombre, rareza, modelo, c1, c2, desc] of [
   ['campfire', 'Mellizos', 'comun', 'blob_campfire', '#5ae8d0', '#d8fff4', 'Dos gotitas inseparables.'],
   ['extreme', 'Engranaje', 'mitico', 'blob_extreme', '#c060ff', '#ffd060', 'La criatura mecánica de Apocalia.'],
 ]) G('vfx', `vfx_${id}`, nombre, rareza, { fx: masc(modelo, c1, c2), img: miniatura(`vfx_${id}`) }, desc);
-G('aura', 'vfx_destellos', 'Destellos Cósmicos', 'comun', { fx: fx('destellos', '#8ad8ff', '#ffe08a') }, 'Estrellas que aparecen y desaparecen.');
-G('aura', 'vfx_explosiones', 'Pequeñas Novas', 'epico', { fx: fx('explosion', '#ff5ab0', '#6affd8') }, 'Estallidos de partículas en miniatura.');
-G('aura', 'vfx_portal', 'Portal de Aparición', 'legendario', { fx: fx('portal', '#5ad0ff', '#c08aff') }, 'Anillos de teletransporte recorren tu cuerpo.');
-G('aura', 'vfx_fragmentos', 'Fragmentos Elementales', 'raro', { fx: fx('fragmentos', '#6affb0', '#b08aff', { forma: 'cristal' }) }, 'Cristales luminosos en órbita.');
+G('efecto', 'vfx_destellos', 'Destellos Cósmicos', 'comun', { fx: fx('destellos', '#8ad8ff', '#ffe08a') }, 'Estrellas que aparecen y desaparecen.');
+G('efecto', 'vfx_explosiones', 'Pequeñas Novas', 'epico', { fx: fx('explosion', '#ff5ab0', '#6affd8') }, 'Estallidos de partículas en miniatura.');
+G('efecto', 'vfx_portal', 'Portal de Aparición', 'legendario', { fx: fx('portal', '#5ad0ff', '#c08aff') }, 'Anillos de teletransporte recorren tu cuerpo.');
+G('efecto', 'vfx_fragmentos', 'Fragmentos Elementales', 'raro', { fx: fx('fragmentos', '#6affb0', '#b08aff', { forma: 'cristal' }) }, 'Cristales luminosos en órbita.');
 // huevos de la carpeta EGGS: flotan al otro lado de la mascota (casilla propia)
 for (const [id, nombre, rareza, c1, c2, desc] of [
   ['nieve', 'Huevo de Nieve', 'comun', '#bfeaff', '#ffffff', 'Cubierto de carámbanos.'],

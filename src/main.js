@@ -5,6 +5,7 @@ import { crearLuces } from './luces.js';
 import { heroTheme } from './herothemes.js';
 import { Tienda } from './tienda/tienda.js';
 import { CosmeticosPartida, identidadHUD } from './tienda/partida.js';
+import * as aventura from './aventura/panel.js';
 import { equipado } from './tienda/inventario.js';
 import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
@@ -804,9 +805,14 @@ function bindUi() {
     Save.reset();
     location.reload();
   };
-  $('btn-inv-m').onclick = () => ui.showInventory(curHero || HEROES[selected]);
-  $('btn-inv-end').onclick = () => ui.showInventory(curHero || HEROES[selected]);
-  $('btn-inv-close').onclick = () => ui.showOverlay('inventory', false);
+  const abrirAventura = () => {
+    audio.init(); audio.click();
+    aventura.abrir({ onNexus: () => { ui.showOverlay('inventory', false); if (mode !== 'title') enterTitle(); enterNexus(); } });
+    ui.showOverlay('inventory', true);
+  };
+  $('btn-aventura').onclick = abrirAventura;
+  $('btn-inv-m').onclick = abrirAventura;
+  $('btn-inv-end').onclick = abrirAventura;
   $('btn-how').onclick = () => { audio.init(); audio.click(); ui.showOverlay('how', true); };
   $('btn-how-close').onclick = () => ui.showOverlay('how', false);
   $('btn-quality').onclick = () => setQuality(quality === 'high' ? 'low' : 'high');

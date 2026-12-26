@@ -1788,3 +1788,7 @@ html.touch .prem-hud { top: 128px; left: 10px; transform: scale(.72); transform-
 #reveal-title:not(.on) .hl-t, #reveal-title:not(.on) .hl-fx { visibility: hidden; }
 #reveal-title:not(.on) * { animation: none !important; }
 @keyframes rv-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Estación Nexus e Inventario de Aventura comparten fila en la portada */
+#title .menu .tt-duo { display: flex; gap: 10px; }
+#title .menu .tt-duo .btn { flex: 1 1 0; min-width: 0; }

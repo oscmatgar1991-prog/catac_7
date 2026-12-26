@@ -1,3 +1,4 @@
+import { Save } from '../save.js';
 import { CANOPIES, heroOutline } from '../canopy.js';
 import { propModel } from '../props.js';
 import * as THREE from 'three';
@@ -507,6 +508,7 @@ export class CampFireRuntime {
     for (let i = 0; i < 8; i++) g.fx.sparkle(x, y, z, it.kind === 'medal' ? (it.egg ? it.egg.neon : 0x7ae0ff) : this.blobFx.color, 3);
     if (it.kind === 'medal') {
       this.medals++;
+      Save.markEgg(this.levelId);
       g.addScore(250);
       g.fx.confetti(x, y + 0.5, z);
       ui.banner('good', it.egg ? '🥚 ¡Huevo secreto!' : '🏅 ¡Medalla secreta!', `${this.medals}/${this.totalMedals} · +250 puntos`);
@@ -514,6 +516,7 @@ export class CampFireRuntime {
       g.evaluate(); // el huevo puede ser lo último que faltaba
     } else {
       this.got++;
+      Save.countBlob(this.levelId);
       g.addScore(10);
       audio.sfx('blob');
       // ENERGÍA: cada Blob devuelve 20 puntos; una estela de luz vuela del Blob al héroe

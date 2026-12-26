@@ -172,9 +172,9 @@ export class Tienda {
       ${a.hero ? `<p class="nx-para">Para ${nombreHeroe(a.hero)}</p>` : CLASICAS.includes(a.cat) ? '' : '<p class="nx-para">Compatible con los 8 héroes</p>'}<p>${a.desc}</p>
       <p class="nx-nota">Solo estético: no cambia vida, daño, velocidad, energía ni enfriamientos.</p>
       <div class="nx-precio">${a.incluido ? 'Incluido' : mio ? 'Adquirido' : `◈ ${fmt(a.precio)}`}</div>
-      ${a.clip ? '<button type="button" class="nx-btn" id="nx-anim">▶ Reproducir animación</button>' : ''}
+      <div class="nx-acciones">${a.clip ? '<button type="button" class="nx-btn" id="nx-anim">▶ Reproducir animación</button>' : ''}
       ${a.incluido ? '' : !mio ? `<button type="button" class="nx-btn main" id="nx-comprar" ${falta > 0 ? 'disabled' : ''}>${falta > 0 ? `Te faltan ${fmt(falta)}` : 'Comprar'}</button>`
-        : puesto ? '<button type="button" class="nx-btn" id="nx-retirar">Retirar</button>' : '<button type="button" class="nx-btn main" id="nx-equipar">Equipar</button>'}`;
+        : puesto ? '<button type="button" class="nx-btn" id="nx-retirar">Retirar</button>' : '<button type="button" class="nx-btn main" id="nx-equipar">Equipar</button>'}</div>`;
     const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => { this.audio.click(); fn(); }; };
     on('nx-comprar', () => { this.pendiente = a; $('nx-modal-texto').innerHTML = `¿Comprar <b>${a.nombre}</b> por <b>◈ ${fmt(a.precio)}</b>?<br>Te quedarán ◈ ${fmt(creditos() - a.precio)}.`; $('nx-modal').classList.add('on'); });
     on('nx-equipar', () => { equipar(a.id); this.render(); });
@@ -187,6 +187,7 @@ export class Tienda {
   limpiarVista() {
     this.coreo.parar();
     if (this.aura) { this.aura.dispose(); this.aura = null; }
+    if (this.efecto) { this.efecto.dispose(); this.efecto = null; }
     if (this.estela) { this.estela.dispose(); this.estela = null; }
     if (this.vfx) { this.vfx.dispose(); this.vfx = null; }
     if (this.huevo) { this.huevo.dispose(); this.huevo = null; }
@@ -230,11 +231,12 @@ export class Tienda {
     this.model = model; this.vistaHeroe = def.id;
     // lo equipado + lo que se está probando
     const de = (slot) => (a && casilla(a) === slot ? a : equipado(slot));
-    const aura = de('aura'), estela = a?.cat === 'estela' ? a : null, vfx = de('vfx');
+    const aura = de('aura'), efecto = de('efecto'), estela = a?.cat === 'estela' ? a : null, vfx = de('vfx');
     if (vfx) { this.vfx = new Vfx(vfx.fx); st.scene.add(this.vfx.g); }
     const huevo = de('huevo');
     if (huevo) { this.huevo = new Vfx(huevo.fx); st.scene.add(this.huevo.g); }
     if (aura) { this.aura = crearAura(aura.fx); st.scene.add(this.aura.g); }
+    if (efecto) { this.efecto = crearAura(efecto.fx); st.scene.add(this.efecto.g); }
     if (estela) { this.estela = new Estela(estela.fx); st.scene.add(this.estela.g); }
     if (a?.clip) this.coreo.iniciar(model, a.clip);
   }
@@ -258,6 +260,7 @@ export class Tienda {
     if (!m) return;
     const alto = m.height || 1.8;
     if (this.aura) this.aura.update(dt, m.root.position, alto);
+    if (this.efecto) this.efecto.update(dt, m.root.position, alto);
     if (this.estela) { // en la tienda la estela se enseña dando vueltas alrededor del héroe
       const a = this.t * 3.4, p = { x: Math.cos(a) * 0.95, y: m.root.position.y, z: Math.sin(a) * 0.95 };
       this.estela.update(dt, p, 6, alto);

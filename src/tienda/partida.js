@@ -9,7 +9,7 @@ export class CosmeticosPartida {
   constructor({ getModel }) {
     this.getModel = getModel;
     this.coreo = new Coreografia();
-    this.aura = null; this.estela = null; this.vfx = null; this.huevo = null; this.jefe = null; this.destello = null; this.prev = null; this.estado = '';
+    this.aura = null; this.efecto = null; this.estela = null; this.vfx = null; this.huevo = null; this.jefe = null; this.destello = null; this.prev = null; this.estado = '';
     this.quiereGesto = false;
     this.boton = document.createElement('button');
     this.boton.id = 'nx-gesto'; this.boton.type = 'button'; this.boton.textContent = '👋'; this.boton.title = 'Gesto (Y)';
@@ -27,6 +27,8 @@ export class CosmeticosPartida {
     const visible = m.root.visible && m.root.parent && game.state !== 'done' && !p.driving;
     const escena = m.root.parent;
     this.aura = this.cambiar(this.aura, equipado('aura'), crearAura, escena);
+    this.efecto = this.cambiar(this.efecto, equipado('efecto'), crearAura, escena);
+    if (this.efecto) { this.efecto.g.visible = !!visible; if (visible) this.efecto.update(dt, m.root.position, m.height || 1.8); }
     this.estela = this.cambiar(this.estela, equipado('estela'), (fx) => new Estela(fx), escena);
     const vel = this.prev && dt > 0 ? Math.min(40, Math.hypot(p.pos.x - this.prev.x, p.pos.z - this.prev.z) / dt) : 0;
     this.prev = { x: p.pos.x, z: p.pos.z };
@@ -71,6 +73,7 @@ export class CosmeticosPartida {
   salir() {
     this.coreo.parar(); this.estado = ''; this.prev = null;
     if (this.aura) { this.aura.dispose(); this.aura = null; }
+    if (this.efecto) { this.efecto.dispose(); this.efecto = null; }
     if (this.estela) { this.estela.dispose(); this.estela = null; }
     if (this.vfx) { this.vfx.dispose(); this.vfx = null; }
     if (this.destello) { this.destello.dispose(); this.destello = null; }

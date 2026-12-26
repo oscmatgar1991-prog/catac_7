@@ -37,6 +37,8 @@ const DEFAULT = () => ({
   picked: {}, // objetos ya recogidos de cada nivel (nivel → ids) para no duplicarlos
   bosses: [], // jefes derrotados (ids)
   shop: { spent: 0, owned: [], equipped: {}, log: [] }, // Estación Nexus: cosméticos
+  blobs: {}, // Inventario de Aventura: Blobs de éter recogidos en total (mundo → unidades)
+  eggs: [], // mundos cuyo huevo secreto se ha encontrado
   guide: { off: false, plays: 0, taught: {}, tools: [], skips: 0 }, // Xochi, la ajolote guía: ayudas ya enseñadas
 });
 
@@ -81,8 +83,8 @@ function validar(o) {
   const d = { ...DEFAULT(), ...o };
   d.completed = Math.max(0, Math.min(LEVELS.length, Math.floor(num(d.completed))));
   for (const k of ['score', 'people', 'animals', 'eco']) d[k] = Math.max(0, num(d[k]));
-  for (const k of ['stars', 'bestScore', 'health', 'bag', 'picked']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
-  for (const k of ['items', 'prizes', 'badges', 'bosses', 'team']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['stars', 'bestScore', 'health', 'bag', 'picked', 'blobs']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+  for (const k of ['items', 'prizes', 'badges', 'bosses', 'team', 'eggs']) if (!Array.isArray(d[k])) d[k] = [];
   if (typeof d.hero !== 'string') d.hero = 'jago';
   d.shop = sanearTienda(d.shop);
   d.order = o.order === 2 ? 2 : 1; // sin `order`: partida del orden antiguo (se migra después)
@@ -247,6 +249,9 @@ export const Save = {
     if (!l.includes(pid)) { l.push(pid); persist(); }
   },
   bossDefeated(id) { return (data.bosses || []).includes(id); },
+  // solo anotan para el inventario (no dan nada). El Blob no escribe al momento: lo guarda el autoguardado o el final del nivel.
+  countBlob(levelId) { data.blobs = data.blobs || {}; data.blobs[levelId] = (data.blobs[levelId] || 0) + 1; },
+  markEgg(levelId) { data.eggs = data.eggs || []; if (!data.eggs.includes(levelId)) { data.eggs.push(levelId); persist(); } },
   markBoss(id) { data.bosses = data.bosses || []; if (!data.bosses.includes(id)) { data.bosses.push(id); persist(); } },
   toolSet() { return new Set(); },
   // Xochi (guía): qué ha enseñado ya, si las ayudas están desactivadas y cuántas partidas lleva el jugador

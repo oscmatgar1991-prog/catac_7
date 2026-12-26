@@ -2,9 +2,9 @@ import { abilityIcon, miniIcon, itemIcon } from './icons.js';
 import * as THREE from 'three';
 import { HEROES, ELEMENTS } from './heroes.js';
 import { makeCanvas } from './utils.js';
+import { ITEMS } from './items.js';
 import { LEVELS, RECOMMENDED } from './levels.js';
-import { Save, BADGES } from './save.js';
-import { ITEMS, heroPowerItem } from './items.js';
+import { Save } from './save.js';
 import { IS_TOUCH } from './platform.js';
 import { HERO_SCALE } from './scale.js';
 import { fichaHabilidades } from './skills/ficha.js';
@@ -1050,29 +1050,6 @@ export const ui = {
     $('reveal-unlock').textContent = nextLevel ? `🔓 ¡Nuevo nivel desbloqueado! ${nextLevel.icon} ${nextLevel.name}` : '';
     this.showScreen('reveal');
     $('btn-reveal').onclick = () => done();
-  },
-  showInventory(hero) {
-    const grid = $('inv-grid');
-    grid.innerHTML = '';
-    const cards = [];
-    if (hero) cards.push({ it: heroPowerItem(hero), unlocked: true, level: 0 });
-    for (const l of LEVELS) {
-      const it = ITEMS[l.reward];
-      if (it) cards.push({ it, unlocked: Save.hasItem(it.id), level: l.n });
-    }
-    for (const c of cards) {
-      const el = document.createElement('div');
-      el.className = 'inv-card' + (c.unlocked ? '' : ' locked');
-      el.innerHTML = c.unlocked
-        ? `<div class="ic">${c.it.icon}</div><div><b>${c.it.name}</b><p>${c.it.desc}</p><p class="fn">⚙️ ${c.it.func}</p><small>${c.level ? `Desbloqueado al completar el nivel ${c.level}` : 'Poder original del héroe'}</small></div>`
-        : `<div class="ic">🔒</div><div><b>???</b><p>Completa el nivel ${c.level} para obtenerlo.</p></div>`;
-      grid.appendChild(el);
-    }
-    const d = Save.data;
-    $('inv-totals').innerHTML = `❤️ ${d.people} personas · 🐾 ${d.animals} animales · ⭐ ${d.score.toLocaleString('es-ES')} puntos · 🌱 ${d.eco} eco`;
-    $('inv-badges').innerHTML = Object.values(BADGES).map((b) => `<span class="badge${d.badges.includes(b.id) ? ' new' : ' off'}">${b.icon} ${b.name}</span>`).join('');
-    $('inventory').scrollTop = 0;
-    this.showOverlay('inventory', true);
   },
   showLevelIntro(level) {
     const [num, ...rest] = String(level.kicker || '').split(' · ');

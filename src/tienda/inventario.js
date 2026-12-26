@@ -2,7 +2,14 @@
 import { Save } from '../save.js';
 import { porId, casilla } from './catalogo.js';
 
-const S = () => Save.shop;
+// los efectos visuales tienen casilla propia (antes compartían la de las auras): lo que ya estaba equipado se traslada
+const S = () => {
+  const s = Save.shop, a = s.equipped.aura && porId(s.equipped.aura);
+  if (a && a.cat !== 'aura') { s.equipped[casilla(a)] = a.id; delete s.equipped.aura; }
+  return s;
+};
+export const gastado = () => Math.max(0, S().spent - devuelto());
+export const historial = () => S().log.filter((c) => porId(c.id)).map((c) => ({ ...c, nombre: porId(c.id).nombre }));
 // aspectos y diseños de arma retirados: lo que se pagó por ellos se devuelve (se calcula, no se borra nada)
 const devuelto = () => S().log.reduce((t, c) => t + (/^(asp_[a-z]+_\d$|arm_)/.test(c.id) ? c.precio : 0), 0);
 export const creditos = () => Math.max(0, Math.floor((Save.data.score || 0) - S().spent + devuelto()));

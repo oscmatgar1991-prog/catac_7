@@ -100,7 +100,7 @@
   .nx-cats button span { font-size: 16px; }
   .nx-ficha { max-height: 25vh; }
   .nx-ficha p { font-size: 12px; }
-  .nx-ficha .nx-btn { position: sticky; bottom: 0; flex-shrink: 0; }
+  .nx-acciones { flex-direction: row; position: sticky; bottom: 0; flex-shrink: 0; } .nx-acciones .nx-btn { flex: 1 1 0; min-width: 0; }
 }
 /* móvil en horizontal (poca altura) */
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {
@@ -156,3 +156,7 @@
 #hud-hero.nx-marco { border: 2px solid var(--nx-marco); box-shadow: 0 0 14px var(--nx-marco); }
 #nx-avatar img { width: 20px; height: 20px; margin: 0 auto; display: block; }
 #nx-titulo img { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+
+
+.nx-acciones { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+@media (max-width: 860px) and (orientation: portrait) { .nx-acciones { flex-direction: row; } .nx-acciones .nx-btn { flex: 1 1 0; min-width: 0; min-height: 34px; } }
