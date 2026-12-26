@@ -3,21 +3,24 @@ import * as THREE from 'three';
 import { HEROES, ELEMENTS, getHeroModel } from '../heroes.js';
 import { heroTheme } from '../herothemes.js';
 import { WEAPONS } from '../weapons/models.js';
-import { RAREZAS, CATEGORIAS, MUNDOS, ARTICULOS, porId, casilla } from './catalogo.js';
+import { RAREZAS, CATEGORIAS, ARTICULOS, COLECCIONES, porId, casilla } from './catalogo.js';
 import { creditos, tiene, equipado, estaEquipado, comprar, equipar, retirar } from './inventario.js';
-import { Aura, Estela, Coreografia, pintar, cuerpo, mallasDe, avanzarReloj } from './efectos.js';
+import { CLIPS, Coreografia, pintar, cuerpo, mallasDe, avanzarReloj } from './efectos.js';
+import { Aura, Estela, Vfx } from './vfx.js';
+import { vestir } from './accesorios.js';
 import './tienda.css';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('es-ES');
 const nombreHeroe = (id) => HEROES.find((h) => h.id === id)?.name || id;
 const ICONO_CAT = Object.fromEntries(CATEGORIAS.map((c) => [c.id, c.icono]));
+const CLASICAS = ['arma', 'gesto']; // estas dos se quedan exactamente como estaban
 
 export class Tienda {
   constructor({ stage, audio, onSalir }) {
     this.stage = stage; this.audio = audio; this.onSalir = onSalir;
-    this.cat = 'aspecto'; this.hero = 'jago'; this.mundo = 'todos'; this.mios = false; this.sel = null;
-    this.coreo = new Coreografia(); this.deco = null; this.aura = null; this.estela = null; this.arma = null; this.model = null;
+    this.cat = 'aspecto'; this.hero = 'jago'; this.coleccion = COLECCIONES[0].id; this.mios = false; this.sel = null;
+    this.coreo = new Coreografia(); this.deco = null; this.aura = null; this.estela = null; this.vfx = null; this.destello = null; this.arma = null; this.model = null;
     this.t = 0;
     this.dom();
   }
@@ -39,6 +42,7 @@ export class Tienda {
       <aside class="nx-ficha" id="nx-ficha"></aside>
       <footer class="nx-pie">
         <div class="nx-filtros" id="nx-filtros"></div>
+        <div class="nx-progreso" id="nx-progreso"></div>
         <div class="nx-lista" id="nx-lista"></div>
       </footer>
       <div class="nx-modal" id="nx-modal"><div class="nx-dialogo"><h3>Confirmar compra</h3><p id="nx-modal-texto"></p><div><button id="nx-no" class="nx-btn" type="button">Cancelar</button><button id="nx-si" class="nx-btn main" type="button">Comprar</button></div></div></div>`;
@@ -88,8 +92,9 @@ export class Tienda {
   cerrar() {
     this.abierta = false;
     this.limpiarVista();
-    for (const h of HEROES) { const m = getHeroModel(h.id); pintar(cuerpo(m), equipado(`aspecto:${h.id}`)?.piel || null); }
-    if (this.deco) { this.deco.removeFromParent(); this.deco = null; }
+    for (const h of HEROES) { const m = getHeroModel(h.id), a = equipado(`aspecto:${h.id}`); pintar(cuerpo(m), a?.piel || null); vestir(m, a); }
+    this.vista = null; this.vistaHeroe = null;
+    if (this.deco) { this.deco.removeFromParent(); this.deco = null; this.lujo = null; }
     const st = this.stage(); st.zoom = 1;
     $('nx-modal').classList.remove('on');
   }
@@ -112,6 +117,13 @@ export class Tienda {
     for (let i = 0; i < n; i++) pos.set([(Math.random() - 0.5) * 16, Math.random() * 7, -3 - Math.random() * 9], i * 3);
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfe6ff, size: 0.035, transparent: true, opacity: 0.85, depthWrite: false, fog: false })));
+    // plataforma e iluminación de las categorías renovadas
+    const l = new THREE.Group();
+    this.lujoAros = [1.02, 1.3, 1.62].map((r, i) => { const a = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 6, 96, Math.PI * (i === 1 ? 1.3 : 2)), luz(['#8ae8ff', '#c08aff', '#ffd27a'][i], 0.75)); a.rotation.x = Math.PI / 2; a.position.y = 0.02 + i * 0.015; l.add(a); return a; });
+    const haz = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.05, 3.4, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0x3a7aff, transparent: true, opacity: 0.03, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    haz.position.y = 1.7; l.add(haz);
+    for (const [c, x, y, z, f] of [[0xffffff, 1.8, 2.6, 2.4, 4], [0x5ad0ff, -2.4, 1.8, -1.2, 9], [0xc070ff, 2.4, 1.2, -1.4, 8]]) { const p = new THREE.PointLight(c, f, 9, 2); p.position.set(x, y, z); l.add(p); }
+    this.lujo = l; g.add(l);
     this.deco = g; this.stage().scene.add(g);
   }
 
@@ -119,7 +131,7 @@ export class Tienda {
   articulos() {
     return ARTICULOS.filter((a) => {
       if (this.mios && !tiene(a.id)) return false;
-      if (this.cat === 'mundos') return !!a.mundo && (this.mundo === 'todos' || a.mundo === this.mundo);
+      if (this.cat === 'mundos') return COLECCIONES.find((c) => c.id === this.coleccion).piezas.includes(a.id);
       if (a.cat !== this.cat) return false;
       return !a.hero || a.hero === this.hero;
     });
@@ -128,17 +140,22 @@ export class Tienda {
     $('nx-saldo').textContent = fmt(creditos());
     $('nx-inv').classList.toggle('on', this.mios);
     this.el.querySelectorAll('.nx-cats button').forEach((b) => b.classList.toggle('on', b.dataset.cat === this.cat));
-    const porHeroe = ['aspecto', 'arma', 'pose'].includes(this.cat);
-    const chips = porHeroe ? HEROES.map((h) => [h.id, h.name, this.hero]) : this.cat === 'mundos' ? [['todos', 'Los 9 mundos'], ...MUNDOS].map(([i, n]) => [i, n, this.mundo]) : [];
+    const porHeroe = ['aspecto', 'arma', 'pose', 'identidad'].includes(this.cat), premium = !CLASICAS.includes(this.cat);
+    this.el.classList.toggle('premium', premium);
+    if (this.lujo) this.lujo.visible = premium;
+    const chips = porHeroe ? HEROES.map((h) => [h.id, h.name, this.hero]) : this.cat === 'mundos' ? COLECCIONES.map((c) => [c.id, c.nombre, this.coleccion]) : [];
     $('nx-filtros').innerHTML = chips.map(([i, n, act]) => `<button type="button" data-f="${i}" class="${i === act ? 'on' : ''}">${n}</button>`).join('');
-    $('nx-filtros').querySelectorAll('button').forEach((b) => { b.onclick = () => { this.audio.click(); if (porHeroe) this.hero = b.dataset.f; else this.mundo = b.dataset.f; this.sel = null; this.render(); }; });
+    $('nx-filtros').querySelectorAll('button').forEach((b) => { b.onclick = () => { this.audio.click(); if (porHeroe) this.hero = b.dataset.f; else this.coleccion = b.dataset.f; this.sel = null; this.render(); }; });
+    const col = this.cat === 'mundos' ? COLECCIONES.find((c) => c.id === this.coleccion) : null, pr = $('nx-progreso');
+    if (col) { const n = col.piezas.filter(tiene).length; pr.style.setProperty('--col', col.color); pr.innerHTML = `<div><b>${col.nombre}</b><small>${col.desc}</small></div><span><i style="width:${(n / col.piezas.length) * 100}%"></i></span><em>${n} / ${col.piezas.length}</em>`; }
+    pr.classList.toggle('on', !!col);
     const l = this.articulos();
     if (!this.sel || !l.some((a) => a.id === this.sel)) this.sel = l[0]?.id || null;
     $('nx-lista').innerHTML = l.length ? l.map((a, i) => {
       const r = RAREZAS[a.rareza];
       const estado = estaEquipado(a) ? '✔ Equipado' : tiene(a.id) ? 'En inventario' : `◈ ${fmt(a.precio)}`;
       return `<button type="button" data-id="${a.id}" class="nx-item r-${a.rareza}${a.id === this.sel ? ' on' : ''}" style="--r:${r.color};--i:${i}">
-        <span class="nx-ico">${a.emblema || ICONO_CAT[a.cat]}</span><b>${a.nombre}</b><small>${r.nombre}</small><em>${estado}</em></button>`;
+        ${premium && a.img ? `<span class="nx-foto"><img src="${a.img}" alt="" loading="lazy" decoding="async"></span>` : `<span class="nx-ico">${a.emblema || ICONO_CAT[a.cat]}</span>`}<b>${a.nombre}</b><small>${r.nombre}</small><em>${estado}</em></button>`;
     }).join('') : '<p class="nx-vacio">Aún no tienes artículos en esta sección.</p>';
     $('nx-lista').querySelectorAll('.nx-item').forEach((b) => { b.onclick = () => { this.audio.click(); this.sel = b.dataset.id; this.render(); }; });
     this.ficha();
@@ -153,7 +170,7 @@ export class Tienda {
     f.style.setProperty('--r', r.color);
     f.className = `nx-ficha r-${a.rareza}`;
     f.innerHTML = `<small class="nx-rareza">${r.nombre}</small><h2>${a.nombre}</h2>
-      ${a.hero ? `<p class="nx-para">Para ${nombreHeroe(a.hero)}</p>` : ''}<p>${a.desc}</p>
+      ${a.hero ? `<p class="nx-para">Para ${nombreHeroe(a.hero)}</p>` : CLASICAS.includes(a.cat) ? '' : '<p class="nx-para">Compatible con los 8 héroes</p>'}<p>${a.desc}</p>
       ${a.piel ? `<div class="nx-colores">${[a.piel.a, a.piel.b, a.piel.c].map((c) => `<i style="background:${c}"></i>`).join('')}<span>${a.piel.iris ? 'Iridiscente' : a.piel.brillo ? 'Con brillo de borde' : 'Acabado mate'}</span></div>` : ''}
       <p class="nx-nota">Solo estético: no cambia vida, daño, velocidad, energía ni enfriamientos.</p>
       <div class="nx-precio">${mio ? 'Adquirido' : `◈ ${fmt(a.precio)}`}</div>
@@ -173,11 +190,13 @@ export class Tienda {
     this.coreo.parar();
     if (this.aura) { this.aura.dispose(); this.aura = null; }
     if (this.estela) { this.estela.dispose(); this.estela = null; }
+    if (this.vfx) { this.vfx.dispose(); this.vfx = null; }
+    if (this.destello) { this.destello.dispose(); this.destello = null; }
     if (this.arma) { this.arma.removeFromParent(); this.arma = null; }
   }
   mostrar() {
     const a = porId(this.sel), st = this.stage();
-    const heroId = a?.hero || (a ? this.hero : this.hero);
+    const heroId = a?.hero || this.hero;
     const clave = `${a?.id || ''}|${heroId}`;
     $('nx-tarjeta').innerHTML = '';
     if (a?.cat === 'identidad') this.tarjeta(a, heroId);
@@ -206,16 +225,18 @@ export class Tienda {
     this.model = model; this.vistaHeroe = def.id;
     // lo equipado + lo que se está probando
     const de = (slot) => (a && casilla(a) === slot ? a : equipado(slot));
-    pintar(cuerpo(model), de(`aspecto:${def.id}`)?.piel || null);
-    const aura = de('aura'), estela = a?.cat === 'estela' ? a : null;
+    const aspecto = de(`aspecto:${def.id}`);
+    pintar(cuerpo(model), aspecto?.piel || null); vestir(model, aspecto);
+    const aura = de('aura'), estela = a?.cat === 'estela' ? a : null, vfx = de('vfx');
+    if (vfx) { this.vfx = new Vfx(vfx.fx); st.scene.add(this.vfx.g); }
     if (aura) { this.aura = new Aura(aura.fx); st.scene.add(this.aura.g); }
     if (estela) { this.estela = new Estela(estela.fx); st.scene.add(this.estela.g); }
     if (a?.clip) this.coreo.iniciar(model, a.clip);
   }
   tarjeta(a, heroId) {
-    const de = (slot) => (casilla(a) === slot ? a : equipado(slot));
+    const de = (tipo) => (a.tipo === tipo ? a : equipado(`${tipo}:${heroId}`) || equipado(tipo));
     const av = de('avatar'), ins = de('insignia'), mar = de('marco'), tit = de('titulo');
-    $('nx-tarjeta').innerHTML = `<div class="nx-id${mar ? ' marco' : ''}" style="--nx-marco:${mar?.color || '#36d6ff'}"><span>${av?.emblema || '👤'}</span><div><b>${nombreHeroe(heroId)}</b><small>${[ins?.emblema, tit?.nombre].filter(Boolean).join(' ')}</small></div></div>`;
+    $('nx-tarjeta').innerHTML = `<div class="nx-id${mar ? ' marco' : ''}" style="--nx-marco:${mar?.color || '#36d6ff'}"><span>${av ? av.emblema || `<img src="${av.img}" alt="">` : '👤'}</span><div><b>${nombreHeroe(heroId)}</b><small>${ins && !ins.emblema ? `<img src="${ins.img}" alt="">` : ''}${[ins?.emblema, tit?.nombre].filter(Boolean).join(' ')}</small></div></div>`;
   }
 
   /* ---------- fotograma ---------- */
@@ -224,6 +245,7 @@ export class Tienda {
     this.t += dt; avanzarReloj(dt);
     const st = this.stage();
     if (this.anillos) this.anillos.forEach((r, i) => { r.rotation.z += dt * (i ? -0.35 : 0.5); });
+    if (this.lujo?.visible) this.lujoAros.forEach((r, i) => { r.rotation.z += dt * (i % 2 ? -0.5 : 0.25); });
     if (this.arma) { this.arma.rotation.y = st.yaw + this.t * 0.6; this.arma.position.y = 1.25 + Math.sin(this.t * 1.4) * 0.05; }
     const m = this.model;
     if (!m) return;
@@ -234,7 +256,11 @@ export class Tienda {
       this.estela.update(dt, p, 6, alto);
     }
     const art = porId(this.sel);
+    if (this.vfx) this.vfx.update(dt, m.root.position, alto, m.root.rotation.y, true);
     this.coreo.aplicar(dt);
+    const brilla = art?.cat === 'pose' && this.coreo.activa && this.coreo.clip === CLIPS[art.clip];
+    if (brilla && !this.destello) { this.destello = new Vfx({ tipo: 'explosion', color: art.destello, color2: '#ffffff' }); st.scene.add(this.destello.g); }
+    if (this.destello) { this.destello.g.visible = brilla; this.destello.update(dt, m.root.position, alto); }
     if (art?.clip && !this.coreo.activa) { this.espera = (this.espera || 0) + dt; if (this.espera > 1.4) { this.espera = 0; this.coreo.iniciar(m, art.clip); } }
   }
   // hueco libre de la pantalla donde encuadrar al héroe

@@ -124,10 +124,35 @@
   .nx-ficha .nx-btn { position: sticky; bottom: 0; flex-shrink: 0; }
 }
 
+/* ---------- CATEGORÍAS RENOVADAS (.premium): Armas y Gestos no usan nada de esto ---------- */
+.nx-progreso { display: none; align-items: center; gap: 12px; margin-top: 8px; padding: 6px 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--col) 26%, rgba(14, 22, 46, .9)), rgba(14, 22, 46, .6)); border-left: 3px solid var(--col); }
+.nx-progreso.on { display: flex; }
+.nx-progreso b { display: block; font: 700 13px 'Orbitron', sans-serif; }
+.nx-progreso small { display: block; font-size: 11px; opacity: .75; }
+.nx-progreso span { flex: 1; min-width: 60px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.nx-progreso i { display: block; height: 100%; background: var(--col); box-shadow: 0 0 10px var(--col); transition: width .5s; }
+.nx-progreso em { font: 700 14px 'Orbitron', sans-serif; font-style: normal; white-space: nowrap; }
+.nx.premium .nx-escaneo { background: radial-gradient(ellipse at 50% 42%, transparent 62%, rgba(10, 18, 48, .42)); }
+.nx.premium .nx-item { flex-basis: 156px; padding: 0 0 8px; gap: 1px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--r) 75%, transparent); border-bottom: 3px solid var(--r); background: linear-gradient(180deg, rgba(34, 48, 88, .96), rgba(16, 24, 48, .97)); }
+.nx.premium .nx-item.on { box-shadow: 0 0 0 2px var(--r), 0 6px 22px color-mix(in srgb, var(--r) 55%, transparent); }
+.nx-foto { display: block; width: 100%; height: 104px; margin-bottom: 4px; background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--r) 55%, #3a4c80), #141e3c 72%); }
+.nx-foto img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.nx.premium .nx-item b { padding: 0 6px; min-height: 0; font-size: 13px; }
+.nx.premium .nx-item em { color: #ffe08a; }
+.nx.premium .nx-ficha { border-radius: 14px; background: linear-gradient(160deg, rgba(38, 54, 100, .9), rgba(16, 24, 52, .9)); border-color: color-mix(in srgb, var(--r) 70%, transparent); }
+.nx.premium .nx-nota { opacity: .75; }
+.nx-id span img { width: 40px; height: 40px; display: block; }
+.nx-id small img { width: 17px; height: 17px; vertical-align: -3px; margin-right: 4px; }
+@media (max-aspect-ratio: 1/1) { .nx.premium .nx-item { flex-basis: 116px; padding: 0 0 5px; } .nx.premium .nx-foto { height: 66px; } .nx-progreso small { display: none; } }
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) { .nx.premium .nx-item { flex-basis: 112px; padding: 0 0 4px; } .nx.premium .nx-foto { height: 52px; } .nx.premium .nx-item small { display: none; } .nx-progreso { margin-top: 2px; padding: 3px 10px; } .nx-progreso small { display: none; } }
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) { .nx.premium { grid-template-areas: 'top top top' 'cats visor ficha' 'cats pie ficha'; } .nx.premium .nx-ficha { align-self: stretch; justify-content: center; justify-content: safe center; } }
+
 /* adornos en partida */
 #nx-gesto { position: fixed; z-index: 30; right: calc(14px + env(safe-area-inset-right)); top: 45%; width: 46px; height: 46px; border-radius: 50%; font-size: 22px; background: rgba(8, 14, 30, .75); border: 1px solid #36d6ff; display: none; cursor: pointer; }
 #nx-gesto.on { display: block; }
 #hud .hero-badge, #hud-hero .hero-badge { position: relative; }
-#nx-avatar { position: absolute; right: -5px; bottom: -5px; font-size: 19px; filter: drop-shadow(0 0 4px #000); }
+#nx-avatar { position: absolute; left: 50%; margin-left: -12px; bottom: 0; z-index: 2; text-align: center; width: 24px; line-height: 1; font-size: 19px; filter: drop-shadow(0 0 4px #000); }
 #nx-titulo { font-size: 11px; font-weight: 700; color: #ffd86a; }
 #hud-hero.nx-marco { border: 2px solid var(--nx-marco); box-shadow: 0 0 14px var(--nx-marco); }
+#nx-avatar img { width: 20px; height: 20px; margin: 0 auto; display: block; }
+#nx-titulo img { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }

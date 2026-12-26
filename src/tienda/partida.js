@@ -1,13 +1,15 @@
 // COSMÉTICOS EN PARTIDA. Se apoya desde fuera: antes() deshace lo del fotograma anterior, el juego actualiza
 // normal y despues() pinta los adornos encima. game.js no cambia.
-import { Aura, Estela, Coreografia, pintar, cuerpo, mallasDe, avanzarReloj } from './efectos.js';
+import { CLIPS, Coreografia, pintar, cuerpo, mallasDe, avanzarReloj } from './efectos.js';
+import { Aura, Estela, Vfx } from './vfx.js';
+import { vestir } from './accesorios.js';
 import { equipado } from './inventario.js';
 
 export class CosmeticosPartida {
   constructor({ getModel }) {
     this.getModel = getModel;
     this.coreo = new Coreografia();
-    this.aura = null; this.estela = null; this.prev = null; this.estado = ''; this.pintados = new Set();
+    this.aura = null; this.estela = null; this.vfx = null; this.destello = null; this.prev = null; this.estado = ''; this.pintados = new Set();
     this.quiereGesto = false;
     this.boton = document.createElement('button');
     this.boton.id = 'nx-gesto'; this.boton.type = 'button'; this.boton.textContent = '👋'; this.boton.title = 'Gesto (Y)';
@@ -23,9 +25,8 @@ export class CosmeticosPartida {
     if (!m || !game.hero) return;
     const id = game.hero.id;
     // aspecto y arma (también en los compañeros)
-    pintar(cuerpo(m), equipado(`aspecto:${id}`)?.piel || null);
-    this.pintados.add(m);
-    for (const a of (game.allies?.list || [])) if (a.model?.def) pintar(cuerpo(a.model), equipado(`aspecto:${a.model.def.id}`)?.piel || null);
+    this.aspecto(m, id);
+    for (const a of (game.allies?.list || [])) if (a.model?.def) this.aspecto(a.model, a.model.def.id);
     if (game.weapons) for (const [modelo, inst] of game.weapons.inst) {
       const hid = modelo.def && modelo.def.id, piel = hid ? equipado(`arma:${hid}`)?.piel || null : null;
       for (const pt of inst.parts) pintar(pt.mallas || (pt.mallas = mallasDe(pt.w.group)), piel);
@@ -38,6 +39,8 @@ export class CosmeticosPartida {
     this.prev = { x: p.pos.x, z: p.pos.z };
     if (this.aura) { this.aura.g.visible = !!visible; if (visible) this.aura.update(dt, m.root.position, m.height || 1.8); }
     if (this.estela) { this.estela.g.visible = !!visible; if (visible) this.estela.update(dt, m.root.position, vel < 39 ? vel : 0, m.height || 1.8); }
+    this.vfx = this.cambiar(this.vfx, equipado('vfx'), Vfx, escena);
+    if (this.vfx) { this.vfx.g.visible = !!visible; if (visible) this.vfx.update(dt, m.root.position, m.height || 1.8, m.root.rotation.y); }
 
     // presentación al empezar, pose de victoria y gestos
     const gesto = equipado('gesto'), pose = equipado(`pose:${id}`);
@@ -53,6 +56,14 @@ export class CosmeticosPartida {
     if (this.quiereGesto) { this.quiereGesto = false; if (gesto && game.state === 'playing' && vel < 1.5 && !p.driving) this.coreo.iniciar(m, gesto.clip); }
     if (this.coreo.activa && game.state === 'playing' && vel > 2.2) this.coreo.parar(); // moverse siempre manda
     this.coreo.aplicar(dt);
+    // destello del color del héroe mientras dura su pose
+    const brilla = pose && this.coreo.activa && this.coreo.clip === CLIPS[pose.clip];
+    this.destello = this.cambiar(this.destello, brilla && visible ? { id: pose.id, fx: { tipo: 'explosion', color: pose.destello, color2: '#ffffff' } } : null, Vfx, escena);
+    this.destello?.update(dt, m.root.position, m.height || 1.8);
+  }
+  aspecto(modelo, id) {
+    const a = equipado(`aspecto:${id}`);
+    pintar(cuerpo(modelo), a?.piel || null); vestir(modelo, a); this.pintados.add(modelo);
   }
   cambiar(actual, art, Clase, escena) {
     if (actual && (!art || actual.id !== art.id || actual.g.parent !== escena)) { actual.dispose(); actual = null; }
@@ -64,22 +75,27 @@ export class CosmeticosPartida {
     this.coreo.parar(); this.estado = ''; this.prev = null;
     if (this.aura) { this.aura.dispose(); this.aura = null; }
     if (this.estela) { this.estela.dispose(); this.estela = null; }
+    if (this.vfx) { this.vfx.dispose(); this.vfx = null; }
+    if (this.destello) { this.destello.dispose(); this.destello = null; }
+    for (const m of this.pintados) vestir(m, null);
+    this.pintados.clear();
     this.boton.classList.remove('on');
   }
 }
 
 // panel del héroe: avatar, insignia, marco y título (solo adornos de interfaz)
-export function identidadHUD() {
+export function identidadHUD(heroe) {
   const panel = document.getElementById('hud-hero');
   if (!panel) return;
-  const ico = document.getElementById('hud-icon'), av = equipado('avatar'), ins = equipado('insignia'), mar = equipado('marco'), tit = equipado('titulo');
+  const ico = document.getElementById('hud-icon'), av = (heroe && equipado(`avatar:${heroe}`)) || equipado('avatar'), ins = (heroe && equipado(`insignia:${heroe}`)) || equipado('insignia'), mar = equipado('marco'), tit = equipado('titulo');
   let e = document.getElementById('nx-avatar'); // encima del retrato, sin sustituirlo
   if (!e && ico) { e = document.createElement('span'); e.id = 'nx-avatar'; ico.parentElement.appendChild(e); }
-  if (e) { e.textContent = av ? av.emblema : ''; e.style.display = av ? '' : 'none'; }
+  if (e) { const v = av ? av.emblema || av.img : ''; if (e.dataset.v !== v) { e.dataset.v = v; if (av && !av.emblema) { const i = new Image(); i.src = av.img; e.replaceChildren(i); } else e.textContent = v; } e.style.display = av ? '' : 'none'; }
   panel.classList.toggle('nx-marco', !!mar);
   if (mar) panel.style.setProperty('--nx-marco', mar.color);
   let t = document.getElementById('nx-titulo');
   if (!t) { t = document.createElement('div'); t.id = 'nx-titulo'; document.getElementById('hud-el')?.after(t); }
-  t.textContent = [ins && ins.emblema, tit && tit.nombre].filter(Boolean).join(' ');
-  t.style.display = t.textContent ? '' : 'none';
+  const sello = ins && !ins.emblema ? ins.img : '', texto = [ins && ins.emblema, tit && tit.nombre].filter(Boolean).join(' ');
+  if (t.dataset.v !== sello + texto) { t.dataset.v = sello + texto; t.textContent = texto; if (sello) { const i = new Image(); i.src = sello; t.prepend(i); } }
+  t.style.display = sello || texto ? '' : 'none';
 }

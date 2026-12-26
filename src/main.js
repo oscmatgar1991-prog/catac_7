@@ -7,6 +7,7 @@ import { Tienda } from './tienda/tienda.js';
 import { CosmeticosPartida, identidadHUD } from './tienda/partida.js';
 import { equipado } from './tienda/inventario.js';
 import { pintar, cuerpo } from './tienda/efectos.js';
+import { vestir } from './tienda/accesorios.js';
 import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -173,7 +174,8 @@ function showHero(i, burst = true) {
   showcase = getHeroModel(def.id);
   showcase.resetToRest(); // la partida pudo dejarlo aplastado, agrandado o con huesos movidos: el menú siempre lo muestra intacto
   stage3D().setHero(showcase, ELEMENTS[def.element].color, { entrance: burst, theme: heroTheme(def.id) });
-  pintar(cuerpo(showcase), equipado(`aspecto:${def.id}`)?.piel || null);
+  const asp = equipado(`aspecto:${def.id}`);
+  pintar(cuerpo(showcase), asp?.piel || null); vestir(showcase, asp);
   ui.fillSelect(selected);
   if (burst) {
     const fl = document.getElementById('hs-flash');
@@ -486,7 +488,7 @@ function frame(now) {
       adornos().antes();
       game.update(dt);
       adornos().despues(dt, game);
-      if ((hudT -= dt) <= 0) { hudT = 0.5; identidadHUD(); }
+      if ((hudT -= dt) <= 0) { hudT = 0.5; identidadHUD(game.hero?.id); }
       ui.clickHint(!input.locked && input.canLock && game.state === 'playing' && clockT - lastMouseT > 4 && !hintDismissed);
       if (game.state === 'done') mode = 'end';
     } else if (mode === 'paused') {
