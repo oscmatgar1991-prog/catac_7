@@ -147,8 +147,11 @@ export class CrushHazard {
       }
     }
     // sólido: el héroe no lo atraviesa
-    const r = o.rad * 0.8, top = o.gy + o.size * 1.1;
+    // del tamaño de lo que se ve: la roca y el hielo son redondos (se rodean sin meterse en la piedra ni hundirse encima)
+    const bola = o.it.kind === 'rock' || o.it.kind === 'ice';
+    const r = bola ? o.size * 1.05 : o.rad * 0.8, top = o.gy + o.size * (bola ? 1.55 : 1.1);
     o.solid = { x0: o.x - r, x1: o.x + r, y0: o.gy - 1, y1: top, z0: o.z - r, z1: o.z + r, tag: 'rubble', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
+    if (bola) o.solid.round = r;
     ctx.world.dynSolids.push(o.solid);
   }
   dispose() {

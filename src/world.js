@@ -17,6 +17,7 @@ import { createFoliage } from './foliage.js';
 import { crearRoca } from './rocagfx.js';
 import { propPiece } from './props.js';
 import { solidosExtra } from './solidos_extra.js';
+import { solidosForma } from './solidos_forma.js';
 
 export function createWorld(scene, renderer, { quality = 'high', scenario = 'flood' } = {}) {
   const def = SCENARIOS[scenario] || SCENARIOS.flood;
@@ -29,6 +30,8 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   let decorOk = placeFantasyDecor(K, sc, scenario, scene); // cristales mágicos y torre de fantasía con los colores de cada mundo
   if (sc.despues) sc.despues(); // ajustes de colisión que deben esperar a que todo esté repartido (puentes de Terremoto)
   solidosExtra(scene, K, sc); // arbustos, cactus, rocas sueltas, cristales…: lo que se veía y se atravesaba
+  const t0 = performance.now(); const nForma = solidosForma(scene, K, sc); // y lo demás que se ve a la altura del cuerpo
+  if (import.meta.env.DEV) console.log('colisiones por forma', nForma, Math.round(performance.now() - t0) + ' ms');
   const look = cartoonLook(sc.look, scenario); // paleta viva común a todos los escenarios (toon.js)
   sc.look = look;
   const wcfg = sc.water || { mode: 'none' };

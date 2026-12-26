@@ -181,7 +181,7 @@ export class Soldier {
     if (cw && cw.muro && cw.muro(this.pos.x, this.pos.z, terrainH(prev.x, prev.z), this.pos.x - prev.x, this.pos.z - prev.z)) { this.pos.x = prev.x; this.pos.z = prev.z; }
     // árboles, rocas, casas y arbustos (los guardianes del huevo ya controlan su plataforma en guardia.js)
     if (!this.guard && !(this.liftY > 0.01)) {
-      empujar(cw, this.pos, this.radius * 0.8, this.barH);
+      if (!this.destrabar(cw, dt)) empujar(cw, this.pos, this.radius * 0.8, this.barH);
       this.pos.y = apoyo(cw, this.pos.x, this.pos.z, this.radius, this.pos.y, terrainH(this.pos.x, this.pos.z));
     } else this.pos.y = terrainH(this.pos.x, this.pos.z);
     const v = Math.hypot(this.pos.x - prev.x, this.pos.z - prev.z) / Math.max(dt, 1e-4);
@@ -216,6 +216,27 @@ export class Soldier {
     this.ring.material.opacity = 0.45 + 0.3 * Math.sin(this.t * 5);
   }
   setState(s) { this.state = s; this.stateT = 0; }
+  // ENCAJADO entre dos sólidos que lo empujan en sentidos contrarios (una roca que cae, un golpe contra la
+  // ladera): pasado un momento sale andando hasta el hueco libre más cercano. Devuelve true mientras sale.
+  destrabar(cw, dt) {
+    const y = this.pos.y;
+    if (!this.salida) {
+      const ru = this.nav && this.nav.ruta, sinPaso = ru && !ru.llega && !ru.puntos.length && this.speed < 0.2; // la búsqueda no puede dar ni un paso
+      this.trabado = sinPaso || bloquea(cw, this.pos.x, this.pos.z, this.radius * 0.7, y, this.barH) ? (this.trabado || 0) + dt : 0;
+      if (this.trabado < 0.6) return false;
+      this.trabado = 0;
+      busca: for (let d = 0.5; d <= 8; d += 0.5) for (let k = 0; k < 16; k++) {
+        const x = this.pos.x + Math.sin((k * Math.PI) / 8) * d, z = this.pos.z + Math.cos((k * Math.PI) / 8) * d, h = terrainH(x, z);
+        if (Math.abs(h - y) < 2 && !bloquea(cw, x, z, this.radius * 1.2, Math.max(h, y), this.barH)) { this.salida = { x, z, t: 0 }; break busca; }
+      }
+      if (!this.salida) return false;
+    }
+    const s = this.salida, dx = s.x - this.pos.x, dz = s.z - this.pos.z, d = Math.hypot(dx, dz), paso = Math.max(2, this.cat.speed) * dt;
+    s.t += dt;
+    if (d <= paso || s.t > 3) { if (d <= paso) { this.pos.x = s.x; this.pos.z = s.z; } this.salida = null; this.nav = null; }
+    else { this.pos.x += (dx / d) * paso; this.pos.z += (dz / d) * paso; }
+    return true;
+  }
   // meta a la que camina (los guardianes la recortan para no salir de su zona)
   acotar(x, z) { return { x, z }; }
   // un tramo corto a pie desde (x0, z0) a la altura `piso`: devuelve la altura al llegar, o null si no se puede

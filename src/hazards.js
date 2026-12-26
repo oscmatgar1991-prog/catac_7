@@ -500,7 +500,9 @@ class QuakeHazard {
           fx.rock(d.x, gy + 0.5, d.z);
           if (Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 40) audio.noiseBurst(0.25, 200, 0.3, 'lowpass');
           if (d.size > 0.9) {
-            d.solid = { x0: d.x - d.size * 0.6, x1: d.x + d.size * 0.6, y0: gy - 1, y1: gy + d.size * 0.7, z0: d.z - d.size * 0.6, z1: d.z + d.size * 0.6, tag: 'rubble', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
+            const caja = new THREE.Box3().setFromObject(d.mesh); // del tamaño del escombro que se ve
+            const hx = (caja.max.x - caja.min.x) * 0.43, hz = (caja.max.z - caja.min.z) * 0.43;
+            d.solid = { x0: d.x - hx, x1: d.x + hx, y0: gy - 1, y1: caja.max.y - 0.08, z0: d.z - hz, z1: d.z + hz, tag: 'rubble', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
             ctx.world.dynSolids.push(d.solid);
             // escombro destructible con los poderes
             d.prop = ctx.game.combat.addProp({ x: d.x, y: gy, z: d.z, radius: d.size * 0.8, hp: DESTRUCTIBLE.debris, height: d.size, label: 'Escombro', mesh: d.mesh, onBreak: () => this.breakDebris(d) });
