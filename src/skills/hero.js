@@ -1,4 +1,5 @@
 import { Poses } from '../poses.js';
+import { pintorPicado, aura, estela, estallido } from './picadofx.js';
 import { TormentaAzul } from './haboob_azul.js';
 import { Escudos } from './escudos_vfx.js';
 import { TrenzasSkill, Trenza } from './trenzas.js';
@@ -1129,6 +1130,7 @@ const clawEase = (k) => 1 - Math.pow(1 - k, 3);
 class FusionDiveSkill extends DiveSkill {
   begin() {
     if (!super.begin()) return false;
+    this.vfx = pintorPicado(this.vfx); // colores oro/azul del picado (solo dibujo)
     this.clawDef = { ...this.def.claws, electric: true };
     return true;
   }
@@ -1138,7 +1140,7 @@ class FusionDiveSkill extends DiveSkill {
     const wrap = (s, extra) => { const tk = s.tick; s.tick = (dt, k) => { if (tk) tk.call(this, dt, k); extra(dt, k); }; return s; };
     // PREPARACIÓN: aparecen las garras de energía (azules: ya llevan el rayo)
     const prep = by('preparacion'), pe = prep.enter;
-    prep.enter = () => { pe.call(this); this.enterClaws(); if (this.clawMat) this.clawMat.color.set(0xbfe4ff); this.wind = 0; };
+    prep.enter = () => { pe.call(this); this.enterClaws(); if (this.clawMat) this.clawMat.color.set(0xffc21a); this.wind = 0; };
     wrap(prep, (dt, k) => { this.wind = ease(k) * 0.6; });
     // ASCENSO Y DESCENSO DIRIGIDO: el rayo se acumula en las garras (chispas y arcos entre las dos manos)
     const zapClaws = (I) => {
@@ -1146,15 +1148,15 @@ class FusionDiveSkill extends DiveSkill {
       const L = boneWorld(this, 'hand_L'), R = boneWorld(this, 'hand_R');
       if (L && R && Math.random() < 0.35 * I) this.vfx.bolt(L, R, { color: 0x9fd0ff, life: 0.06, jag: 0.15, segs: 6 });
     };
-    wrap(by('ascenso'), (dt, k) => { this.wind = 0.6 + 0.4 * k; zapClaws(0.5 + 0.5 * k); });
-    wrap(by('descenso'), () => { this.wind = 1; zapClaws(1); });
+    wrap(by('ascenso'), (dt, k) => { this.wind = 0.6 + 0.4 * k; zapClaws(0.5 + 0.5 * k); aura(this.g.fx, this.p, k); });
+    wrap(by('descenso'), () => { this.wind = 1; zapClaws(1); aura(this.g.fx, this.p, 0.7); });
     // PICADO: cae con las garras por delante (brazos extendidos) y estelas en las dos manos
     const dive = by('picado'), de = dive.enter;
     dive.enter = () => { de.call(this); if (!this.cancelled) { this.sw = { arm: 'B', tilt: 0, n: 2 }; this.phase = 'corte'; } };
-    wrap(dive, () => { if (!this.cancelled) this.swK = 0.55; });
+    wrap(dive, () => { if (!this.cancelled) { this.swK = 0.55; estela(this.g.fx, this.p); } });
     // IMPACTO: la onda y los rayos del picado; las garras se preparan para el primer zarpazo
     const imp = by('impacto'), ie = imp.enter;
-    imp.enter = () => { ie.call(this); this.phase = 'sigue'; if (!this.cancelled) { const L = this.land; this.vfx.orb(V(L.x, L.y + 0.8, L.z), { r: 1.1, color: 0xbfe4ff, opacity: 0.55, life: 0.18 }); } };
+    imp.enter = () => { ie.call(this); this.phase = 'sigue'; if (!this.cancelled) { const L = this.land; this.vfx.orb(V(L.x, L.y + 0.8, L.z), { r: 1.1, color: 0xbfe4ff, opacity: 0.55, life: 0.18 }); estallido(this.vfx, this.g.fx, L, d.waveRadius); } };
     // ZARPAZOS ELECTRIFICADOS (derecha → abanico, izquierda → abanico, doble → círculo completo)
     const C = d.claws, spread = C.spreadDeg * DEG;
     const SW = [

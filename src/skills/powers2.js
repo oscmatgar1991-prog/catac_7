@@ -1655,7 +1655,8 @@ export class WindClawsSkill extends WeaponSkill {
       this.prop(g); this.claws[S] = g;
     }
     this.clawMat = mat;
-    this.trails = ['L', 'R'].map(() => new Trail(this.g.scene, 0xbfe8ff, 0xffffff, 14, 0.5));
+    const oro = !!(this.clawDef && this.clawDef.electric); // fusión de Ámbar: estelas doradas
+    this.trails = ['L', 'R'].map(() => new Trail(this.g.scene, oro ? 0xff9a00 : 0xbfe8ff, oro ? 0xfff0a0 : 0xffffff, 14, oro ? 0.9 : 0.5));
     this.track({ kill: () => { for (const t of this.trails) t.dispose(); if (this._cgeo) this._cgeo.dispose(); } });
     // brazos: guardia con las garras delante → carga (brazo atrás y arriba) → corte en diagonal hacia el lado contrario
     this.setBones((B, dt, t, fx) => {
@@ -1703,7 +1704,7 @@ export class WindClawsSkill extends WeaponSkill {
   charge(k) {
     for (const S of ['L', 'R']) {
       const h = boneWorld(this, `hand_${S}`);
-      if (h && Math.random() < 0.6) this.g.fx.spark.emit(h.x + rnd(-0.08, 0.08), h.y + rnd(-0.08, 0.08), h.z + rnd(-0.08, 0.08), rnd(-0.6, 0.6), rnd(0, 0.8), rnd(-0.6, 0.6), 0.25, 0.06, 0.02, 0xffffff, 0x8ad0ff, 0.8, 0, 0, 2);
+      if (h && Math.random() < 0.6) this.g.fx.spark.emit(h.x + rnd(-0.08, 0.08), h.y + rnd(-0.08, 0.08), h.z + rnd(-0.08, 0.08), rnd(-0.6, 0.6), rnd(0, 0.8), rnd(-0.6, 0.6), 0.25, this.clawDef ? 0.1 : 0.06, 0.02, this.clawDef ? 0xfff2a0 : 0xffffff, this.clawDef ? 0xff8a00 : 0x8ad0ff, this.clawDef ? 1 : 0.8, 0, 0, 2);
     }
     void k;
   }
@@ -1755,13 +1756,18 @@ export class WindClawsSkill extends WeaponSkill {
       const g = new THREE.Group();
       // filo: media luna estrecha y nítida + halo de aire más ancho y suave (sin deslumbrar)
       const edgeG = new THREE.RingGeometry(0.92, 1.0, 32, 1, -1.0, 2.0), airG = new THREE.RingGeometry(0.62, 1.0, 32, 1, -1.0, 2.0);
-      const edge = new THREE.MeshBasicMaterial({ color: elec ? 0xdff0ff : 0xf2fbff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-      const air = new THREE.MeshBasicMaterial({ color: elec ? 0x5aa8ff : 0x9fd8f8, transparent: true, opacity: elec ? 0.4 : 0.28, depthWrite: false, side: THREE.DoubleSide, blending: elec ? THREE.AdditiveBlending : THREE.NormalBlending });
+      const edge = new THREE.MeshBasicMaterial({ color: elec ? 0xfff2a8 : 0xf2fbff, transparent: true, opacity: elec ? 1 : 0.85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      const air = new THREE.MeshBasicMaterial({ color: elec ? 0xff8c00 : 0x9fd8f8, transparent: true, opacity: elec ? 0.8 : 0.28, depthWrite: false, side: THREE.DoubleSide });
       edge.userData.own = air.userData.own = true;
       const m1 = new THREE.Mesh(edgeG, edge), m2 = new THREE.Mesh(airG, air);
       for (const m of [m1, m2]) { m.rotation.y = Math.PI / 2; m.rotation.z = -0.4; }
       const tiltG = new THREE.Group(); tiltG.rotation.z = s.tilt + off * 0.4; // inclinado como el zarpazo
       tiltG.add(m1, m2); g.add(tiltG);
+      let filoAzul = null; // fusión: borde exterior azul eléctrico que contrasta con el oro
+      if (elec) {
+        const zg = new THREE.RingGeometry(1.0, 1.16, 32, 1, -1.05, 2.1), zm = new THREE.MeshBasicMaterial({ color: 0x2563ff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+        zm.userData.own = true; const m3 = new THREE.Mesh(zg, zm); m3.rotation.y = Math.PI / 2; m3.rotation.z = -0.4; tiltG.add(m3); filoAzul = { g: zg, m: zm };
+      }
       const sx = s.angs ? 0 : s.arm === 'R' ? -0.25 : s.arm === 'L' ? 0.25 : off * 0.5;
       g.position.set(p.pos.x + side.x * sx + dir.x * 0.9, p.pos.y + p.H * 0.6, p.pos.z + side.z * sx + dir.z * 0.9);
       g.rotation.y = ang;
@@ -1769,7 +1775,8 @@ export class WindClawsSkill extends WeaponSkill {
       vfx.add(g, life, (it, dt) => {
         g.position.addScaledVector(dir, d.speed * dt);
         const k = it.t / life;
-        edge.opacity = 0.85 * (1 - k * k); air.opacity = 0.28 * (1 - k);
+        edge.opacity = (elec ? 1 : 0.85) * (1 - k * k); air.opacity = (elec ? 0.8 : 0.28) * (1 - k);
+        if (filoAzul) filoAzul.m.opacity = 0.9 * (1 - k);
         g.scale.setScalar(1 + 0.5 * k);
         tiltG.rotation.x += dt * 2; // gira un poco sobre sí misma (aire en movimiento)
         if (Math.random() < 0.35) this.g.fx.mist(g.position.x - dir.x * 0.5, g.position.y, g.position.z - dir.z * 0.5, 0xeef8ff, 0.35);
@@ -1789,7 +1796,7 @@ export class WindClawsSkill extends WeaponSkill {
             this.sfx('crack');
           }
         }
-        if (it.t >= life - 0.02) { edgeG.dispose(); airG.dispose(); }
+        if (it.t >= life - 0.02) { edgeG.dispose(); airG.dispose(); if (filoAzul) filoAzul.g.dispose(); }
       });
     }
     // corte en el aire junto a la garra (arco blanco breve)
