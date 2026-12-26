@@ -7,6 +7,8 @@ import { Save, BADGES } from './save.js';
 import { ITEMS, heroPowerItem } from './items.js';
 import { IS_TOUCH } from './platform.js';
 import { HERO_SCALE } from './scale.js';
+import { fichaHabilidades } from './skills/ficha.js';
+import { pintaNombre } from './nombre.js';
 import { TEAM, HEAL_ITEMS, HEAL_ORDER, HERO_SKILLS, HERO_BUTTONS, BUTTON_TIMES } from './skills/config.js';
 import { heroTheme } from './herothemes.js';
 import { hpTier } from './health.js';
@@ -291,14 +293,14 @@ export const ui = {
     return { dmg, combat, weapon: wd, special: sd, shield: shd, shieldT: (BUTTON_TIMES.escudo && BUTTON_TIMES.escudo.act) || 0 };
   },
   fillSelect(i) {
+    const ROLE_FICHA = { velocidad: 'Velocidad', poder: 'Poder', escudo: 'Escudo', arma: 'Arma', especial: 'Especial' };
     this.selected = i;
     const h = HEROES[i];
     const el = ELEMENTS[h.element], th = heroTheme(h.id);
     this.setElementColor(th.c);
     document.documentElement.style.setProperty('--el2', th.c2);
     [...$('hero-cards').children].forEach((c) => c.classList.toggle('sel', Number(c.dataset.idx) === i));
-    $('sel-name').textContent = h.name;
-    $('sel-name').dataset.name = h.name;
+    pintaNombre($('sel-name'), h.id, h.name);
     $('hs-ghost').textContent = h.name;
     $('sel-species').textContent = h.species;
     $('sel-element').textContent = `${el.icon} ${el.name}`;
@@ -306,18 +308,10 @@ export const ui = {
     $('hs-lead').hidden = !h.leader;
     $('sel-bio').textContent = h.bio;
     const sh = this.heroSheet(h);
-    // nombres cortos SOLO para la ficha de selección (en la partida cada poder conserva el suyo)
-    const MENU = { obsidian: 'Obsidiana', haboob: 'Haboob', leafward: 'Vórtice de Otoño', fusion: 'Las 4 Estaciones' };
-    const nom = (d) => (d && MENU[d.id]) || (d && d.name);
-    $('hs-combat').innerHTML = `<span>TIPO DE COMBATE</span><b>${sh.combat}</b>${sh.weapon ? `<em>${sh.weapon.icon || '⚔'} ${nom(sh.weapon)}</em>` : ''}`;
-    // habilidades: velocidad (el poder base o su botón propio) + los botones del héroe
-    const btns = HERO_BUTTONS[h.id] || [], defs = HERO_SKILLS[h.id] || {};
-    const ROLE = { velocidad: 'Velocidad', poder: 'Poder', escudo: 'Escudo', arma: 'Arma', especial: 'Especial' };
-    const list = [];
-    if (!btns.some(([, r]) => r === 'velocidad')) list.push({ role: 'velocidad', icon: h.power.icon, name: h.power.name, desc: h.power.desc });
-    for (const [k, r] of btns) { const d = defs[k]; if (d && r !== 'especial') list.push({ role: r, icon: d.icon || '✦', name: nom(d) || k, desc: '' }); }
-    $('hs-skills').innerHTML = list.map((s) => `<div class="hs-skill" title="${(s.desc || s.name).replace(/"/g, '&quot;')}"><span class="ic">${s.icon}</span><span class="tx"><b>${s.name}</b><i>${ROLE[s.role] || s.role}</i></span></div>`).join('');
-    $('hs-special').innerHTML = sh.special ? `<span class="ic">${sh.special.icon || '✦'}</span><span class="tx"><i>HABILIDAD ESPECIAL</i><b>${nom(sh.special)}</b>${sh.special.cd ? `<em>Recarga ${String(sh.special.cd).replace('.', ',')} s</em>` : ''}</span>` : '';
+    $('hs-combat').innerHTML = `<span>TIPO DE COMBATE</span><b>${sh.combat}</b>${sh.weapon ? `<em>${sh.weapon.icon || '⚔'} ${sh.weapon.name}</em>` : ''}`;
+    // habilidades: TODAS las de la partida, agrupadas por botón (skills/ficha.js)
+    $('hs-skills').innerHTML = fichaHabilidades(h).map((b) => `<div class="hs-btngroup"><div class="hs-rol">${ROLE_FICHA[b.rol] || b.rol}${b.acciones.length > 1 ? ' · este botón tiene ' + b.acciones.length + ' poderes' : ''}</div>`
+      + b.acciones.map((a) => `<div class="hs-skill${a.como === '1 clic' ? '' : ' doble'}"><span class="ic">${a.icon}</span><span class="tx"><b>${a.name}</b><em>${a.info}</em></span><span class="como">${a.como}</span></div>`).join('') + '</div>').join('');
     const f1 = (v) => v.toFixed(1).replace('.', ',');
     const stats = [
       ['Velocidad', (h.stats.speed - 5.5) / 2.4, f1(h.stats.speed)],

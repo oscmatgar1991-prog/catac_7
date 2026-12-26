@@ -1,3 +1,4 @@
+import { pintaNombre } from '../nombre.js';
 import * as THREE from 'three';
 import { makeBlink } from '../blink.js';
 import { addExtra } from '../skills/animesp.js';
@@ -99,7 +100,6 @@ const CFG = {
     ],
   },
 };
-const ELEM = { fire: 'Fuego', ice: 'Hielo', water: 'Agua', earth: 'Tierra', air: 'Aire', sand: 'Arena', rock: 'Roca', ether: 'Éter', hielo: 'Hielo', fuego: 'Fuego', agua: 'Agua', tierra: 'Tierra', aire: 'Aire', arena: 'Arena', roca: 'Roca', eter: 'Éter', éter: 'Éter' };
 
 export const hasReveal = (id) => !!CFG[id];
 
@@ -221,9 +221,8 @@ export class HeroReveal {
     const h = this.g.hero || {}, el = document.createElement('div');
     el.id = 'reveal-title';
     el.dataset.hero = this.id; // acabado tipográfico de cada héroe (style.css, «identidad tipográfica»)
-    const elem = ELEM[String(h.element || '').toLowerCase()] || h.element || '', name = h.name || '';
-    el.innerHTML = `<div class="rv-name" data-t="${name}">${name}</div>`
-      + `<div class="rv-sub">${h.species || ''}${elem ? ' · ' + elem : ''}</div>`;
+    el.innerHTML = '<div class="rv-name"></div>'; // solo el nombre: sin especie, elemento ni subtítulos
+    pintaNombre(el.firstChild, this.id, h.name || '');
     document.body.appendChild(el); this.title = el;
     this.fitTitle();
   }
@@ -231,6 +230,7 @@ export class HeroReveal {
   fitTitle() {
     const max = window.innerWidth * 0.9;
     for (const n of this.title.children) {
+      // (las partículas de entrada son absolutas y no cuentan en el ancho)
       n.style.fontSize = '';
       const w = n.offsetWidth;
       if (w > max) n.style.fontSize = (parseFloat(getComputedStyle(n).fontSize) * max / w) + 'px';
