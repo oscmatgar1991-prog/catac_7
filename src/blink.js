@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { parpadosNilo } from './parpados_nilo.js';
 
 /* ======================================================================
    PARPADEO DEL MENÚ (Nilo y Dona; el resto de héroes aún no)
@@ -36,11 +37,12 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function makeBlink(id, headBone, opts = {}) {
   const D = EYES[id];
   if (!D || !headBone) return null;
+  const propios = id === 'nilo' ? parpadosNilo(headBone, D) : null; // Nilo: párpados anatómicos (parpados_nilo.js)
   const sc = D.rx / 0.037; // los grosores se escalan con el tamaño del ojo (Nilo = 1)
   const geo = new THREE.SphereGeometry(1, 20, 14);
   const lidMat = new THREE.MeshStandardMaterial({ color: D.color, roughness: 0.92, metalness: 0 });
   const lashMat = new THREE.MeshStandardMaterial({ color: D.lash, roughness: 0.8, metalness: 0 });
-  const lids = D.eyes.map((e) => {
+  const lids = (propios ? [] : D.eyes).map((e) => {
     const n = new THREE.Vector3().fromArray(e.n).normalize();
     const x = new THREE.Vector3().crossVectors(UP, n).normalize(), y = new THREE.Vector3().crossVectors(n, x).normalize();
     const g = new THREE.Group();
@@ -56,6 +58,7 @@ export function makeBlink(id, headBone, opts = {}) {
   const rz = 0.0085 * sc;
   // set(k) cierra los dos ojos; set(k, i) cierra solo el ojo i (guiño); el otro queda abierto
   const set = (k, only) => {
+    if (propios) return propios.set(k, only);
     for (let i = 0; i < lids.length; i++) {
       const L = lids[i];
       const k_ = only === undefined || only === i ? k : 0;
@@ -102,6 +105,7 @@ export function makeBlink(id, headBone, opts = {}) {
     },
     pose: set, // (pruebas) fuerza un cierre concreto 0..1
     dispose() {
+      propios?.dispose();
       for (const L of lids) headBone.remove(L.g);
       geo.dispose(); lidMat.dispose(); lashMat.dispose();
     },
