@@ -254,7 +254,7 @@ export const HERO_SKILLS = {
       doubleTap: { window: 0.9, double: 'blinkonda', variant: true },
     },
     blinkonda: {
-      id: 'blinkonda', name: 'Blink + Onda Hidráulica', icon: '🫧', cd: 2.5,
+      id: 'blinkonda', name: 'Burbujas', icon: '🫧', cd: 2.5,
       vanishT: 0.2, travelT: 0.12, appearT: 0.3, recover: 0.2, distance: 9.5,
       trailTime: 3.6, trailWidth: 2.0, trailSlowF: 0.5, trailSlowT: 1.6, trailForce: 4, minClear: 0.6,
       chargeT: 0.6, waveT: 0.65, waveR: 8.5,
@@ -310,7 +310,7 @@ export const HERO_SKILLS = {
     // DISTORSIÓN DIMENSIONAL (poder): dobla el espacio sobre el objetivo, eleva y hace girar a los enemigos y las
     // rocas cercanas con su gravedad, lo comprime todo y lo libera en una onda dimensional
     rift: {
-      id: 'gravityrift', name: 'Distorsión Dimensional', icon: '🌀', cd: 9,
+      id: 'gravityrift', name: 'Ananké', icon: '🌀', cd: 9,
       prep: 0.55, exec: 1.6, compressT: 0.35, recover: 0.5, // extender la mano · gravedad · comprimir · onda
       range: 14, ahead: 7, lift: 1.3,         // alcance para buscar objetivo, distancia sin objetivo, altura de la distorsión
       radius: 5.5, liftMax: 1.6, rocks: 12,   // radio de la gravedad, altura a la que eleva, fragmentos de roca
