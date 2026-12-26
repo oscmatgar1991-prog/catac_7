@@ -2,6 +2,7 @@
 // Los originales del usuario no se tocan: public/models/nexus/ son copias aligeradas.
 import * as THREE from 'three';
 import { modelUrl } from '../scale.js';
+import { encenderFenix } from '../fenix_fx.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as clonar } from 'three/examples/jsm/utils/SkeletonUtils.js'; // Murci tiene esqueleto: la copia simple lo dejaba invisible
@@ -9,7 +10,7 @@ import { clone as clonar } from 'three/examples/jsm/utils/SkeletonUtils.js'; // 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 // jefe_<nombre>: el mismo modelo del juego (versión ligera en móvil), en miniatura y con su animación de reposo
-export const urlModelo = (n) => (n.startsWith('jefe_') ? modelUrl(`${n.slice(5)}.glb`) : /^(esfera_|huevo_|fruta_fuego|fruta_tormenta)/.test(n) ? `/models/nexus/${n}.glb` : `/models/props/frutas/${n}.glb`);
+export const urlModelo = (n) => (n.startsWith('jefe_') ? modelUrl(n === 'jefe_fenix' ? 'fenix_v2.glb' : `${n.slice(5)}.glb`) : /^(esfera_|huevo_|fruta_fuego|fruta_tormenta)/.test(n) ? `/models/nexus/${n}.glb` : `/models/props/frutas/${n}.glb`);
 const TINTE = { blueberry: 0x3a55d8 }; // su archivo no trae textura
 
 function cargar(n) {
@@ -47,6 +48,7 @@ export function pieza(nombre, lado) {
     const jefe = nombre.startsWith('jefe_');
     const k = (AJUSTE[nombre] || 1) * lado / Math.max(t.y, t.x * (jefe ? 0.7 : 1), t.z * (jefe ? 0.7 : 1), 1e-4);
     o.traverse((m) => { if (m.isSkinnedMesh) m.frustumCulled = false; });
+    if (nombre === 'jefe_fenix') encenderFenix(o);
     const w = new THREE.Group(); w.scale.setScalar(k); o.position.sub(c); w.add(o); g.add(w);
     g.userData.alto = t.y * k; g.userData.clips = src.userData.clips || [];
     const reposo = jefe && src.userData.clips?.find((a) => a.name === 'idle');

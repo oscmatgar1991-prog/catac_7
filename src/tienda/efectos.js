@@ -75,23 +75,48 @@ function brazo(...capas) {
   return w > 0 ? { w: Math.min(1, w), u: u.map((v) => v / w), f: f.map((v) => v / w) } : null;
 }
 const dos = (...capas) => ({ L: brazo(...capas), R: brazo(...capas) });
+// la cola ondula: cada tramo va un poco por detrás del anterior
+const cola = (fase, amp, alza) => Object.fromEntries([1, 2, 3, 4, 5].map((n) => ['tail_' + n, [alza * 0.5, amp * S(fase - n * 0.6), 0]]));
 // posturas base
 const ALTO = [[0.8, 0.6, 0.1], [0.4, 0.92, 0.12]], ABIERTO = [[1, -0.05, 0.1], [0.95, 0.12, 0.25]];
 const CADERA = [[0.8, -0.6, -0.1], [0.12, -0.6, 0.55]], ATRAS = [[0.45, -0.75, -0.5], [0.4, -0.85, -0.2]];
 const con = (p, b) => [p, b[0], b[1]];
 
 export const CLIPS = {
-  saludo: { dur: 2.6, f(k) {
-    const e = suave(0, 0.18, k) * (1 - suave(0.82, 1, k)), w = S(k * PI * 9) * e;
-    return { dy: Math.abs(S(k * PI * 4)) * 0.04 * e, huesos: mezclar(agachado(0.12 * e * Math.abs(S(k * PI * 4))), { spine: [0, 0, 0.08 * e], head: [0, 0.15 * w, -0.12 * e] }),
-      brazos: { R: brazo([e, [0.88, 0.45, 0.2], [0.4 + 0.45 * w, 0.9, 0.2]]), L: brazo(con(e, CADERA)) } };
+  saludo: { dur: 4.4, f(k) { // respira, levanta la mano, saluda de lado a lado inclinando la cabeza y vuelve al reposo
+    const t = k * 4.4, sube = suave(0.25, 1.05, t) * (1 - suave(3.45, 4.3, t)), toma = suave(0, 0.25, t) * (1 - suave(0.25, 0.7, t));
+    const ola = suave(1.0, 1.35, t) * (1 - suave(3.0, 3.4, t)), w = S((t - 1) * PI * 2.3) * ola, w2 = S((t - 1) * PI * 2.3 - 0.7) * ola;
+    const venia = suave(2.95, 3.25, t) * (1 - suave(3.45, 3.9, t)); // pequeña inclinación de despedida
+    return { dy: 0.012 * S(t * PI * 2) * sube, yaw: -0.14 * sube,
+      huesos: mezclar(agachado(0.1 * toma + 0.04 * sube), { spine: [0.05 * venia, -0.06 * sube, 0.05 * sube + 0.025 * w2], chest: [-0.07 * sube, 0.1 * sube, 0.03 * w2],
+        neck: [0.05 * sube + 0.1 * venia, 0, -0.05 * sube], head: [0.07 * sube + 0.14 * venia, 0.16 * sube, -0.13 * sube - 0.04 * w2] }, cola(t * 2.6, 0.13 * sube, -0.05 * sube)),
+      brazos: { R: brazo([sube, [0.72, -0.5 + 0.05 * w2, 0.48], [0.34 + 0.42 * w, 0.9, 0.26]]), L: brazo([sube, [0.5, -0.86, 0.06], [0.34, -0.9, 0.26]]) },
+      manos: { R: { w: sube, palma: [0.3 * w2, 0, 1] } } };
   } },
-  baile: { dur: 4.2, f(k) {
-    const e = suave(0, 0.12, k) * (1 - suave(0.88, 1, k)), a = k * PI * 8, l = S(a) * e, r = S(a + PI) * e;
-    const paso = (v) => [e, [0.85, -0.3 + 0.45 * v, 0.2], [0.45, 0.25 + 0.6 * v, 0.75]];
-    return { dy: Math.abs(S(a)) * 0.07 * e, yaw: S(a * 0.5) * 0.45 * e, huesos: mezclar(agachado(0.18 * e + 0.14 * Math.abs(l)), {
-      spine: [0, 0.22 * l, 0.14 * l], chest: [0, -0.12 * l, 0], head: [0, 0, -0.14 * l], thigh_L: [-0.3 * Math.max(0, l), 0, 0.1 * e], thigh_R: [-0.3 * Math.max(0, r), 0, -0.1 * e] }),
-      brazos: { L: brazo(paso(l)), R: brazo(paso(r)) } };
+  baile: { dur: 10, f(k) { // vaivén, ondas de brazos, paso lateral, giro, flotada sin gravedad y pose final
+    const t = k * 10, tramo = (a, b, c = 0.35) => suave(a - c, a + c, t) * (1 - suave(b - c, b + c, t));
+    const entra = suave(0, 0.7, t), sale = 1 - suave(9.3, 10, t), e = entra * sale;
+    const ritmo = tramo(0.5, 3.4), paso = tramo(3.4, 4.6, 0.3), giro = tramo(4.6, 5.7, 0.3), flota = tramo(5.9, 7.6, 0.45), pose = tramo(8.0, 9.6, 0.3);
+    const a = t * PI * 1.5, l = S(a), bote = Math.abs(S(a));
+    const toma = tramo(5.6, 5.9, 0.2), cae = tramo(7.6, 7.95, 0.2), lento = t * PI * 0.9;
+    // cada brazo dibuja un círculo, el izquierdo con medio compás de retraso
+    const onda = (q) => [[0.82, -0.12 + 0.55 * S(q), 0.34 + 0.32 * Math.cos(q)], [0.5 + 0.34 * Math.cos(q - 1), 0.18 + 0.72 * S(q - 1), 0.56]];
+    const flor = (q) => [[0.9, 0.12 + 0.28 * S(q), 0.28], [0.72, 0.5 + 0.38 * S(q - 1.2), 0.42]];
+    const dy = 0.035 * bote * ritmo + 0.07 * Math.abs(S((t - 3.4) * PI * 1.65)) * paso + 0.1 * S(PI * suave(4.55, 5.75, t)) + flota * (0.24 + 0.04 * S(lento * 2)) - 0.03 * pose;
+    return { dy, dx: 0.3 * S((t - 3.4) * PI / 1.2) * paso, yaw: PI * 2 * suave(4.5, 5.75, t) + 0.3 * S(a * 0.5) * ritmo + 0.3 * flota * S(lento) - 0.22 * pose,
+      huesos: mezclar(agachado(0.22 * toma + 0.26 * cae + ritmo * (0.1 + 0.12 * bote) + 0.1 * e + 0.08 * paso), {
+        spine: [-0.07 * flota, 0.22 * l * ritmo, 0.13 * l * ritmo + 0.09 * flota * S(lento) - 0.11 * pose],
+        chest: [-0.08 * flota, -0.14 * l * ritmo + 0.08 * flota * S(lento - 1), 0.09 * S(a * 2) * ritmo - 0.06 * pose],
+        neck: [0, 0.08 * l * ritmo, -0.05 * l * ritmo], head: [-0.16 * flota + 0.05 * bote * ritmo, 0.18 * S(a * 0.5) * ritmo + 0.15 * pose, -0.13 * l * ritmo + 0.1 * flota * S(lento) + 0.17 * pose],
+        thigh_L: [-0.3 * Math.max(0, l) * ritmo - 0.6 * paso * Math.max(0, S((t - 3.4) * PI * 1.65)) - 0.62 * flota, 0, 0.06 * e + 0.1 * flota + 0.04 * pose],
+        thigh_R: [-0.3 * Math.max(0, -l) * ritmo - 0.6 * paso * Math.max(0, -S((t - 3.4) * PI * 1.65)) + 0.18 * flota - 0.2 * pose, 0, -0.06 * e - 0.1 * flota - 0.2 * pose],
+        shin_L: [0.3 * Math.max(0, l) * ritmo + 0.95 * flota, 0, 0], shin_R: [0.3 * Math.max(0, -l) * ritmo + 0.4 * flota + 0.18 * pose, 0, 0],
+      }, cola(a, 0.2 * (ritmo + paso) + 0.07 * flota, -0.16 * flota - 0.08 * pose)),
+      brazos: {
+        L: brazo([ritmo * e, ...onda(a * 0.8 + PI)], [paso, ...flor(a + PI)], [giro, ...ABIERTO], [flota, ...flor(lento + 2)], [pose, ...CADERA]),
+        R: brazo([ritmo * e, ...onda(a * 0.8)], [paso, ...flor(a)], [giro, [0.45, 0.88, 0.14], [0.12, 0.99, 0.1]], [flota, ...flor(lento)], [pose, [0.78, 0.5, 0.36], [0.42, 0.86, 0.28]]),
+      },
+      manos: { L: { w: e * 0.85, palma: [-0.35 * S(a * 0.8 + PI), 0.25, 1] }, R: { w: e * 0.85, palma: [-0.35 * S(a * 0.8), 0.25, 1] } } };
   } },
   salto: { dur: 2.2, f(k) {
     const carga = suave(0, 0.22, k) * (1 - suave(0.22, 0.34, k)), aire = suave(0.24, 0.34, k) * (1 - suave(0.7, 0.8, k)), caida = suave(0.72, 0.82, k) * (1 - suave(0.86, 1, k));
@@ -182,6 +207,34 @@ function apuntar(hueso, hijo, destino, peso) {
   hueso.updateWorldMatrix(false, true);
 }
 
+// En la postura de enlace (brazos caídos) las palmas miran al cuerpo: con eso se sabe cuál es la cara de la palma
+// de cada héroe y se rota el antebrazo sobre su propio eje hasta orientarla. No se añade ni se cambia ninguna pieza.
+function palmaLocal(model, s, lado) {
+  const c = (model._nxPalma ||= {});
+  if (c[s] === undefined) {
+    c[s] = null;
+    for (const o of cuerpo(model)) {
+      const i = o.skeleton.bones.indexOf(model.bones['hand_' + s]);
+      if (i < 0) continue;
+      c[s] = new THREE.Vector3(-lado, 0, 0).transformDirection(o.bindMatrixInverse).transformDirection(o.skeleton.boneInverses[i]);
+      break;
+    }
+  }
+  return c[s];
+}
+function girarPalma(model, s, lado, antebrazo, mano, destino, peso) {
+  const local = palmaLocal(model, s, lado);
+  if (!local) return;
+  antebrazo.updateWorldMatrix(true, true);
+  const eje = mano.getWorldPosition(_b).sub(antebrazo.getWorldPosition(_a)).normalize();
+  const hay = local.clone().applyQuaternion(mano.getWorldQuaternion(_qw)).projectOnPlane(eje).normalize();
+  const meta = destino.clone().projectOnPlane(eje).normalize();
+  const ang = Math.atan2(_d.crossVectors(hay, meta).dot(eje), hay.dot(meta));
+  _q.setFromAxisAngle(eje, ang * peso).multiply(antebrazo.getWorldQuaternion(_qw));
+  antebrazo.quaternion.copy(antebrazo.parent.getWorldQuaternion(_qp).invert().multiply(_q));
+  antebrazo.updateWorldMatrix(false, true);
+}
+
 // aplica una coreografía encima de la animación del fotograma y permite deshacerlo exactamente
 export class Coreografia {
   constructor() { this.guardado = []; this.clip = null; this.t = 0; this.model = null; }
@@ -191,7 +244,7 @@ export class Coreografia {
   restaurar() {
     for (const [o, q] of this.guardado) o.quaternion.copy(q);
     this.guardado.length = 0;
-    if (this.raiz) { const [r, y, ry] = this.raiz; r.position.y = y; r.rotation.y = ry; this.raiz = null; }
+    if (this.raiz) { const [r, y, ry, x, z] = this.raiz; r.position.x -= x; r.position.z -= z; r.position.y = y; r.rotation.y = ry; this.raiz = null; }
   }
   aplicar(dt, repetir = false) {
     if (!this.clip || !this.model) return;
@@ -201,8 +254,10 @@ export class Coreografia {
     const p = this.clip.f(k), B = this.model.bones || {}, e = new THREE.Euler(), q = new THREE.Quaternion();
     for (const n in p.huesos) { const b = B[n]; if (!b) continue; const v = p.huesos[n]; this.guardado.push([b, b.quaternion.clone()]); b.quaternion.premultiply(q.setFromEuler(e.set(v[0], v[1], v[2]))); }
     const r = this.model.root;
-    this.raiz = [r, r.position.y, r.rotation.y];
-    r.position.y += p.dy || 0; r.rotation.y += p.yaw || 0;
+    // paso lateral: a la derecha o izquierda del héroe
+    const x = (p.dx || 0) * Math.cos(r.rotation.y), z = -(p.dx || 0) * Math.sin(r.rotation.y);
+    this.raiz = [r, r.position.y, r.rotation.y, x, z];
+    r.position.x += x; r.position.z += z; r.position.y += p.dy || 0; r.rotation.y += p.yaw || 0;
     this.brazos(p, B, r);
   }
   brazos(p, B, r) {
@@ -221,6 +276,9 @@ export class Coreografia {
         this.guardado.push([hueso, hueso.quaternion.clone()]);
         apuntar(hueso, hijo, t.set(d[0] * lado, d[1], d[2]).normalize().applyEuler(torso).applyQuaternion(giro), a.w);
       }
+      // muñeca: se gira el antebrazo del propio héroe para que la palma de SU mano mire hacia donde pide el gesto
+      const mano = p.manos?.[s];
+      if (mano && mano.w > 0) girarPalma(this.model, s, lado, f, m, t.set(mano.palma[0] * lado, mano.palma[1], mano.palma[2]).normalize().applyEuler(torso).applyQuaternion(giro), Math.min(1, mano.w));
     }
   }
 }

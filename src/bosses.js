@@ -3,6 +3,7 @@ import { dialogo } from './voces/director.js';
 import * as THREE from 'three';
 import { LongRig } from './longrig.js';
 import { clamp, damp, TAU } from './utils.js';
+import { encenderFenix } from './fenix_fx.js';
 import { loadGLB, cachedGLB, normalizeModel, prepareMeshes, measure } from './glb.js';
 import { bossScale, ALLY_SCALE, modelUrl } from './scale.js';
 import { newStatus, tickStatus } from './combat.js';
@@ -386,6 +387,7 @@ function glbModel(gltf, S) {
   body.add(yawHolder);
   root.add(body);
   const mats = prepareMeshes(model);
+  if (S.glb === 'fenix_v2.glb') encenderFenix(model); // magma, filo térmico y brasas
   model.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
   // ESQUELETO Y ANIMACIONES (mismo sistema que los héroes: tools/rig.mjs + tools/make_boss_anims.mjs)
   let mixer = null;

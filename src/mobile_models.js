@@ -4,6 +4,7 @@ export const MOBILE_MODELS = new Set([
  "ambar.glb",
  "apocalia/apocalia_mundo.glb",
  "fenix.glb",
+ "fenix_v2.glb",
  "grifo.glb",
  "halley.glb",
  "jago.glb",
