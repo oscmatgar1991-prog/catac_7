@@ -1,0 +1,85 @@
+// COSMÉTICOS EN PARTIDA. Se apoya desde fuera: antes() deshace lo del fotograma anterior, el juego actualiza
+// normal y despues() pinta los adornos encima. game.js no cambia.
+import { Aura, Estela, Coreografia, pintar, cuerpo, mallasDe, avanzarReloj } from './efectos.js';
+import { equipado } from './inventario.js';
+
+export class CosmeticosPartida {
+  constructor({ getModel }) {
+    this.getModel = getModel;
+    this.coreo = new Coreografia();
+    this.aura = null; this.estela = null; this.prev = null; this.estado = ''; this.pintados = new Set();
+    this.quiereGesto = false;
+    this.boton = document.createElement('button');
+    this.boton.id = 'nx-gesto'; this.boton.type = 'button'; this.boton.textContent = '👋'; this.boton.title = 'Gesto (Y)';
+    this.boton.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.quiereGesto = true; });
+    document.body.appendChild(this.boton);
+    addEventListener('keydown', (e) => { if (e.code === 'KeyY' && !e.repeat) this.quiereGesto = true; });
+  }
+  antes() { this.coreo.restaurar(); }
+
+  despues(dt, game) {
+    avanzarReloj(dt);
+    const p = game.player, m = p && p.model;
+    if (!m || !game.hero) return;
+    const id = game.hero.id;
+    // aspecto y arma (también en los compañeros)
+    pintar(cuerpo(m), equipado(`aspecto:${id}`)?.piel || null);
+    this.pintados.add(m);
+    for (const a of (game.allies?.list || [])) if (a.model?.def) pintar(cuerpo(a.model), equipado(`aspecto:${a.model.def.id}`)?.piel || null);
+    if (game.weapons) for (const [modelo, inst] of game.weapons.inst) {
+      const hid = modelo.def && modelo.def.id, piel = hid ? equipado(`arma:${hid}`)?.piel || null : null;
+      for (const pt of inst.parts) pintar(pt.mallas || (pt.mallas = mallasDe(pt.w.group)), piel);
+    }
+    const visible = m.root.visible && m.root.parent && game.state !== 'done' && !p.driving;
+    const escena = m.root.parent;
+    this.aura = this.cambiar(this.aura, equipado('aura'), Aura, escena);
+    this.estela = this.cambiar(this.estela, equipado('estela'), Estela, escena);
+    const vel = this.prev && dt > 0 ? Math.min(40, Math.hypot(p.pos.x - this.prev.x, p.pos.z - this.prev.z) / dt) : 0;
+    this.prev = { x: p.pos.x, z: p.pos.z };
+    if (this.aura) { this.aura.g.visible = !!visible; if (visible) this.aura.update(dt, m.root.position, m.height || 1.8); }
+    if (this.estela) { this.estela.g.visible = !!visible; if (visible) this.estela.update(dt, m.root.position, vel < 39 ? vel : 0, m.height || 1.8); }
+
+    // presentación al empezar, pose de victoria y gestos
+    const gesto = equipado('gesto'), pose = equipado(`pose:${id}`);
+    this.boton.classList.toggle('on', !!gesto && game.state === 'playing');
+    const gana = game.state === 'ending' && game.success;
+    const estado = game.state === 'playing' ? 'playing' : gana ? 'victoria' : game.state;
+    if (estado !== this.estado) {
+      if (estado === 'victoria' && pose) this.coreo.iniciar(m, pose.clip);
+      else if (estado === 'playing' && this.estado === 'intro' && pose) this.coreo.iniciar(m, pose.clip);
+      else if (estado !== 'playing') this.coreo.parar();
+      this.estado = estado;
+    }
+    if (this.quiereGesto) { this.quiereGesto = false; if (gesto && game.state === 'playing' && vel < 1.5 && !p.driving) this.coreo.iniciar(m, gesto.clip); }
+    if (this.coreo.activa && game.state === 'playing' && vel > 2.2) this.coreo.parar(); // moverse siempre manda
+    this.coreo.aplicar(dt);
+  }
+  cambiar(actual, art, Clase, escena) {
+    if (actual && (!art || actual.id !== art.id || actual.g.parent !== escena)) { actual.dispose(); actual = null; }
+    if (!actual && art && escena) { actual = new Clase(art.fx); actual.id = art.id; escena.add(actual.g); }
+    return actual;
+  }
+  // al salir de la partida: los héroes vuelven al menú tal como son (con su aspecto equipado)
+  salir() {
+    this.coreo.parar(); this.estado = ''; this.prev = null;
+    if (this.aura) { this.aura.dispose(); this.aura = null; }
+    if (this.estela) { this.estela.dispose(); this.estela = null; }
+    this.boton.classList.remove('on');
+  }
+}
+
+// panel del héroe: avatar, insignia, marco y título (solo adornos de interfaz)
+export function identidadHUD() {
+  const panel = document.getElementById('hud-hero');
+  if (!panel) return;
+  const ico = document.getElementById('hud-icon'), av = equipado('avatar'), ins = equipado('insignia'), mar = equipado('marco'), tit = equipado('titulo');
+  let e = document.getElementById('nx-avatar'); // encima del retrato, sin sustituirlo
+  if (!e && ico) { e = document.createElement('span'); e.id = 'nx-avatar'; ico.parentElement.appendChild(e); }
+  if (e) { e.textContent = av ? av.emblema : ''; e.style.display = av ? '' : 'none'; }
+  panel.classList.toggle('nx-marco', !!mar);
+  if (mar) panel.style.setProperty('--nx-marco', mar.color);
+  let t = document.getElementById('nx-titulo');
+  if (!t) { t = document.createElement('div'); t.id = 'nx-titulo'; document.getElementById('hud-el')?.after(t); }
+  t.textContent = [ins && ins.emblema, tit && tit.nombre].filter(Boolean).join(' ');
+  t.style.display = t.textContent ? '' : 'none';
+}

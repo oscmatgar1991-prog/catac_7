@@ -36,6 +36,7 @@ const DEFAULT = () => ({
   bag: {}, // mochila: bebidas y botiquines (tipo → unidades)
   picked: {}, // objetos ya recogidos de cada nivel (nivel → ids) para no duplicarlos
   bosses: [], // jefes derrotados (ids)
+  shop: { spent: 0, owned: [], equipped: {}, log: [] }, // Estación Nexus: cosméticos
   guide: { off: false, plays: 0, taught: {}, tools: [], skips: 0 }, // Xochi, la ajolote guía: ayudas ya enseñadas
 });
 
@@ -83,8 +84,13 @@ function validar(o) {
   for (const k of ['stars', 'bestScore', 'health', 'bag', 'picked']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
   for (const k of ['items', 'prizes', 'badges', 'bosses', 'team']) if (!Array.isArray(d[k])) d[k] = [];
   if (typeof d.hero !== 'string') d.hero = 'jago';
+  d.shop = sanearTienda(d.shop);
   d.order = o.order === 2 ? 2 : 1; // sin `order`: partida del orden antiguo (se migra después)
   return d;
+}
+function sanearTienda(s) {
+  const o = s && typeof s === 'object' ? s : {};
+  return { spent: Math.max(0, num(o.spent)), owned: Array.isArray(o.owned) ? [...new Set(o.owned)] : [], equipped: o.equipped && typeof o.equipped === 'object' ? { ...o.equipped } : {}, log: Array.isArray(o.log) ? o.log : [] };
 }
 function leer(key) {
   try {
@@ -212,6 +218,8 @@ export const Save = {
     return data;
   },
   get data() { return data; },
+  get shop() { return data.shop || (data.shop = sanearTienda()); },
+  commit() { persist(); },
   get completed() { return data.completed; },
   // PRUEBAS: todos los mundos abiertos (UNLOCK_ALL). Para volver a la progresión normal, ponerlo a false.
   isUnlocked(n) { return UNLOCK_ALL || n <= 1 || data.completed >= n - 1; },

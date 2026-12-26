@@ -3,6 +3,10 @@ import { abrirManual } from './guia_manual.js';
 import { dialogo } from './voces/director.js';
 import { crearLuces } from './luces.js';
 import { heroTheme } from './herothemes.js';
+import { Tienda } from './tienda/tienda.js';
+import { CosmeticosPartida, identidadHUD } from './tienda/partida.js';
+import { equipado } from './tienda/inventario.js';
+import { pintar, cuerpo } from './tienda/efectos.js';
 import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -169,6 +173,7 @@ function showHero(i, burst = true) {
   showcase = getHeroModel(def.id);
   showcase.resetToRest(); // la partida pudo dejarlo aplastado, agrandado o con huesos movidos: el menú siempre lo muestra intacto
   stage3D().setHero(showcase, ELEMENTS[def.element].color, { entrance: burst, theme: heroTheme(def.id) });
+  pintar(cuerpo(showcase), equipado(`aspecto:${def.id}`)?.piel || null);
   ui.fillSelect(selected);
   if (burst) {
     const fl = document.getElementById('hs-flash');
@@ -177,10 +182,23 @@ function showHero(i, burst = true) {
   }
 }
 
+/* ---------- Estación Nexus (tienda de cosméticos) y adornos en partida ---------- */
+let tienda = null, cosmeticos = null, hudT = 0;
+const adornos = () => (cosmeticos || (cosmeticos = new CosmeticosPartida({ getModel: getHeroModel })));
+function enterNexus() {
+  if (!tienda) tienda = new Tienda({ stage: stage3D, audio, onSalir: () => { tienda.cerrar(); enterTitle(); } });
+  audio.init(); audio.click();
+  leaveStage();
+  mode = 'tienda';
+  ui.showScreen('nexus');
+  tienda.abrir(Save.hero);
+}
+
 /* ---------- modos ---------- */
 // limpieza central al dejar una partida: el menú nunca hereda efectos del mundo (vale para cualquier héroe y poder)
 function salirDelMundo() {
   if (game && player) game.limpiarPartida();
+  if (cosmeticos) cosmeticos.salir();
   resetAllHeroes(); // materiales, escala, huesos y visibilidad originales de los ocho
   ui.clearEdges();
 }
@@ -440,12 +458,14 @@ function frame(now) {
     } catch (e) { console.error(e); }
     return;
   }
-  if (mode === 'select' && heroStage) {
+  if ((mode === 'select' || mode === 'tienda') && heroStage) {
     // selección de héroe: escenario propio con la misma tubería de render (resplandor y color)
     try {
       heroStage.setSize(curW, curH);
-      heroStage.setView(selectView());
+      heroStage.setView(mode === 'tienda' ? tienda.hueco() : selectView());
+      if (mode === 'tienda') tienda.antes();
       heroStage.update(dt);
+      if (mode === 'tienda') tienda.despues(dt);
       renderer.toneMappingExposure = 1.0;
       const sc0 = renderPass.scene, cam0 = renderPass.camera;
       renderPass.scene = heroStage.scene; renderPass.camera = heroStage.camera;
@@ -463,7 +483,10 @@ function frame(now) {
       fx.update(dt, camera, renderer.domElement.height);
     } else if (mode === 'playing') {
       autoQuality(dt);
+      adornos().antes();
       game.update(dt);
+      adornos().despues(dt, game);
+      if ((hudT -= dt) <= 0) { hudT = 0.5; identidadHUD(); }
       ui.clickHint(!input.locked && input.canLock && game.state === 'playing' && clockT - lastMouseT > 4 && !hintDismissed);
       if (game.state === 'done') mode = 'end';
     } else if (mode === 'paused') {
@@ -774,6 +797,7 @@ function bindUi() {
   $('btn-play').onclick = () => { audio.init(); audio.click(); goFullscreen(); enterMissions(); };
   $('btn-back-m').onclick = () => { audio.click(); enterTitle(); };
   $('btn-missions').onclick = () => enterMissions();
+  $('btn-nexus').onclick = () => enterNexus();
   $('btn-missions2').onclick = () => enterMissions();
   $('btn-next').onclick = () => startNextLevel();
   // VOLVER A EMPEZAR: borra el progreso (mundos, estrellas, premios, Voya) tras confirmarlo

@@ -640,7 +640,7 @@ export class HeroStage {
     const needW = Math.max(1.0, hh * 0.8);
     const dH = needH / (2 * tH * bh);
     const dW = needW / (2 * tH * cam.aspect * bw);
-    const d = Math.max(dH, dW, 2.0);
+    const d = Math.max(dH, dW, 2.0) * (this.zoom || 1); // zoom: inspección en la Estación Nexus
     const cy = (PLAT_H * 0.4 + hh * 1.08) * 0.5 + 0.02;
     const sway = Math.sin(this.t * 0.25) * 0.06;
     cam.position.set(Math.sin(sway) * d, cy + d * 0.07, Math.cos(sway) * d);

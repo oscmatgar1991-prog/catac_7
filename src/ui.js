@@ -23,7 +23,7 @@ export const SELECT_ORDER = ['jago', 'kairo', 'ambar', 'halley', 'kyra', 'lira',
 export const selectOrder = () => [...SELECT_ORDER.map((id) => HEROES.findIndex((h) => h.id === id)).filter((i) => i >= 0), ...HEROES.map((h, i) => i).filter((i) => !SELECT_ORDER.includes(HEROES[i].id))]; // ilustración de cuerpo entero para la galería de selección
 export const HERO_FACE = (id) => `/img/heroes/${id}.jpg?v=h30`; // ?v: los retratos nuevos sustituyen a los guardados en caché
 
-const SCREENS = ['loading', 'title', 'missions', 'select', 'team', 'pause', 'how', 'end', 'reveal', 'inventory', 'levelintro'];
+const SCREENS = ['loading', 'title', 'missions', 'select', 'team', 'pause', 'how', 'end', 'reveal', 'inventory', 'levelintro', 'nexus'];
 
 class TipManager {
   constructor() {
@@ -222,7 +222,7 @@ export const ui = {
   },
 
   showScreen(name) {
-    for (const s of SCREENS) $(s).classList.toggle('show', s === name);
+    for (const s of SCREENS) $(s)?.classList.toggle('show', s === name); // (la tienda se crea al abrirla)
     if (name !== 'levelintro' && this._liTimer) { clearInterval(this._liTimer); this._liTimer = null; }
   },
   showOverlay(name, on) {

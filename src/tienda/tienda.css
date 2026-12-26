@@ -1,0 +1,133 @@
+/* ESTACIÓN NEXUS */
+.nx { --c: #36d6ff; --v: #b45cff; display: none; grid-template-columns: 112px minmax(0, 1fr) 320px; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: 'top top top' 'cats visor ficha' 'cats pie pie'; gap: 10px; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); font-family: 'Exo 2', 'Fredoka', sans-serif; color: #e6f2ff; background: transparent; }
+.nx.screen.show { display: grid; animation: nx-entrar .55s cubic-bezier(.2, .8, .2, 1); }
+@keyframes nx-entrar { from { opacity: 0; transform: scale(1.04); filter: brightness(2.2); } }
+.nx-escaneo { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(120, 200, 255, .035) 0 1px, transparent 1px 4px), radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(3, 6, 16, .7)); }
+.nx-marco-pantalla i { position: absolute; width: 46px; height: 46px; border: 2px solid var(--c); pointer-events: none; opacity: .7; }
+.nx-marco-pantalla i:nth-child(1) { top: 5px; left: 5px; border-right: 0; border-bottom: 0; }
+.nx-marco-pantalla i:nth-child(2) { top: 5px; right: 5px; border-left: 0; border-bottom: 0; }
+.nx-marco-pantalla i:nth-child(3) { bottom: 5px; left: 5px; border-right: 0; border-top: 0; }
+.nx-marco-pantalla i:nth-child(4) { bottom: 5px; right: 5px; border-left: 0; border-top: 0; }
+.nx button { font-family: inherit; color: inherit; cursor: pointer; }
+.nx-top, .nx-cats, .nx-ficha, .nx-pie { position: relative; z-index: 1; }
+.nx-top { grid-area: top; display: flex; align-items: center; gap: 12px; }
+.nx-marca { display: flex; align-items: center; gap: 12px; margin-right: auto; min-width: 0; }
+.nx-marca h1 { margin: 0; font: 900 clamp(18px, 2.6vw, 32px) 'Orbitron', sans-serif; letter-spacing: .12em; background: linear-gradient(90deg, #fff, var(--c), var(--v)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nx-marca small, .nx-creditos small { font-size: 10px; letter-spacing: .32em; color: var(--c); }
+.nx-logo { font-size: 34px; color: var(--c); text-shadow: 0 0 16px var(--c); animation: nx-latido 2.4s ease-in-out infinite; }
+@keyframes nx-latido { 50% { text-shadow: 0 0 30px var(--v); color: var(--v); } }
+.nx-creditos { text-align: right; }
+.nx-creditos b { display: block; font: 700 22px 'Orbitron', sans-serif; color: #ffd86a; }
+.nx-btn { padding: 10px 16px; font-weight: 700; font-size: 14px; background: linear-gradient(180deg, rgba(46, 62, 100, .9), rgba(14, 20, 38, .92)); border: 1px solid rgba(120, 190, 255, .45); clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); transition: filter .15s, transform .12s; }
+.nx-btn:hover { filter: brightness(1.35); }
+.nx-btn:active { transform: scale(.96); }
+.nx-btn.main { background: linear-gradient(90deg, #1877c9, #7a3fd6); border-color: #9fe4ff; }
+.nx-btn.on { border-color: #ffd86a; color: #ffd86a; }
+.nx-btn:disabled { opacity: .5; cursor: default; filter: none; }
+.nx-cats { grid-area: cats; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; }
+.nx-cats button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: rgba(12, 20, 40, .72); border: 1px solid rgba(100, 170, 240, .25); border-left: 3px solid transparent; transition: background .2s, border-color .2s, transform .2s; }
+.nx-cats button span { font-size: 21px; }
+.nx-cats button em { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+.nx-cats button.on { background: linear-gradient(90deg, rgba(54, 214, 255, .28), rgba(12, 20, 40, .72)); border-left-color: var(--c); transform: translateX(3px); }
+.nx-visor { grid-area: visor; position: relative; z-index: 1; touch-action: none; cursor: grab; min-height: 0; }
+.nx-visor:active { cursor: grabbing; }
+.nx-pista { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; text-align: center; font-size: 11px; opacity: .55; pointer-events: none; }
+.nx-tarjeta-id { position: absolute; bottom: 30px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+.nx-id { display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 12px; background: rgba(10, 16, 32, .85); border: 1px solid rgba(255, 255, 255, .2); border-radius: 14px; }
+.nx-id.marco { border: 3px solid var(--nx-marco); box-shadow: 0 0 18px var(--nx-marco); }
+.nx-id span { font-size: 30px; }
+.nx-id b, .nx-id small { display: block; }
+.nx-id small { color: #ffd86a; font-size: 12px; }
+.nx-ficha { grid-area: ficha; align-self: center; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; background: linear-gradient(160deg, rgba(20, 30, 58, .93), rgba(8, 12, 26, .9)); border: 1px solid color-mix(in srgb, var(--r) 55%, transparent); border-top: 3px solid var(--r); box-shadow: inset 0 0 34px color-mix(in srgb, var(--r) 16%, transparent); animation: nx-panel .35s ease; }
+.nx-ficha.vacia { visibility: hidden; }
+@keyframes nx-panel { from { opacity: 0; transform: translateX(22px); } }
+.nx-ficha h2 { margin: 0; font: 700 21px 'Orbitron', sans-serif; line-height: 1.15; }
+.nx-ficha p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.nx-ficha > * { flex: 0 0 auto; }
+.nx-rareza { align-self: flex-start; padding: 2px 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: #06101c; background: var(--r); }
+.nx-para { color: var(--c); font-weight: 600; }
+.nx-nota { opacity: .6; font-size: 11.5px !important; }
+.nx-colores { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: .85; }
+.nx-colores i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .45); }
+.nx-precio { font: 700 22px 'Orbitron', sans-serif; color: #ffd86a; }
+.nx-pie { grid-area: pie; min-width: 0; }
+.nx-filtros, .nx-lista { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; }
+.nx-filtros button { flex: 0 0 auto; padding: 5px 13px; font-size: 12.5px; font-weight: 600; background: rgba(12, 20, 40, .8); border: 1px solid rgba(100, 170, 240, .3); border-radius: 20px; }
+.nx-filtros button.on { background: var(--c); color: #04121f; }
+.nx-lista { padding: 9px 2px 4px; }
+.nx-item { position: relative; overflow: hidden; flex: 0 0 148px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px 8px; text-align: center; background: linear-gradient(180deg, color-mix(in srgb, var(--r) 22%, rgba(12, 18, 36, .94)), rgba(8, 12, 26, .95)); border: 1px solid color-mix(in srgb, var(--r) 60%, transparent); border-bottom: 3px solid var(--r); transition: transform .18s; animation: nx-carta .4s ease backwards; animation-delay: calc(var(--i) * 35ms); }
+@keyframes nx-carta { from { opacity: 0; transform: translateY(18px) rotateX(40deg); } }
+.nx-item:hover { transform: translateY(-3px); }
+.nx-item.on { transform: translateY(-6px); box-shadow: 0 0 18px var(--r); }
+.nx-ico { font-size: 27px; filter: drop-shadow(0 0 8px var(--r)); }
+.nx-item b { font-size: 12.5px; line-height: 1.2; min-height: 30px; }
+.nx-item small { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--r); }
+.nx-item em { font-style: normal; font-size: 12px; font-weight: 700; }
+/* rarezas: efectos progresivos */
+.r-epico.nx-item::after, .r-legendario.nx-item::after, .r-mitico.nx-item::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .28) 50%, transparent 65%); transform: translateX(-120%); animation: nx-brillo 3.2s ease-in-out infinite; }
+@keyframes nx-brillo { 55%, 100% { transform: translateX(120%); } }
+.r-legendario.nx-item { box-shadow: inset 0 0 20px rgba(255, 181, 46, .35); }
+.r-mitico.nx-item, .nx-ficha.r-mitico { animation: nx-iris 4s linear infinite; }
+@keyframes nx-iris { 50% { filter: hue-rotate(70deg) brightness(1.18); } }
+.nx-vacio { margin: 24px auto; opacity: .7; }
+.nx-modal { position: absolute; inset: 0; z-index: 5; display: none; place-items: center; background: rgba(3, 6, 16, .75); backdrop-filter: blur(4px); }
+.nx-modal.on { display: grid; }
+.nx-dialogo { width: min(360px, 90vw); padding: 20px; text-align: center; background: linear-gradient(160deg, #17224a, #0a0f22); border: 1px solid var(--c); box-shadow: 0 0 40px rgba(54, 214, 255, .35); animation: nx-panel .25s ease; }
+.nx-dialogo h3 { margin: 0 0 8px; font-family: 'Orbitron', sans-serif; }
+.nx-dialogo div { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+#nx-aviso { position: absolute; z-index: 6; left: 50%; top: 18%; transform: translateX(-50%); padding: 10px 22px; font-weight: 700; background: rgba(8, 14, 30, .95); border: 1px solid #ffd86a; pointer-events: none; opacity: 0; white-space: nowrap; }
+#nx-aviso.on { animation: nx-avisar 2.2s ease forwards; }
+@keyframes nx-avisar { 0% { opacity: 0; transform: translate(-50%, 14px); } 12%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+.nx-compra .nx-escaneo { animation: nx-destello .7s ease; }
+@keyframes nx-destello { 30% { background-color: rgba(120, 220, 255, .3); } }
+
+/* móvil en vertical */
+@media (max-aspect-ratio: 1/1) {
+  .nx { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-template-areas: 'top' 'cats' 'visor' 'ficha' 'pie'; gap: 6px; }
+  .nx-top { flex-wrap: wrap; gap: 6px; }
+  .nx-marca { width: 100%; }
+  .nx-creditos { margin-right: auto; text-align: left; }
+  .nx-cats { flex-direction: row; overflow-x: auto; }
+  .nx-cats button { min-width: 74px; }
+  .nx-cats button.on { transform: none; }
+  .nx-ficha { max-height: 30vh; padding: 10px 12px; gap: 5px; }
+  .nx-ficha h2 { font-size: 17px; }
+  .nx-nota { display: none; }
+  .nx-item { flex-basis: 108px; padding: 6px; }
+  .nx-item b { min-height: 0; }
+  .nx-ico, .nx-pista { display: none; }
+  .nx-cats button { padding: 4px; }
+  .nx-cats button span { font-size: 16px; }
+  .nx-ficha { max-height: 25vh; }
+  .nx-ficha p { font-size: 12px; }
+  .nx-ficha .nx-btn { position: sticky; bottom: 0; flex-shrink: 0; }
+}
+/* móvil en horizontal (poca altura) */
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .nx { grid-template-columns: 78px minmax(0, 1fr) 250px; gap: 6px; }
+  .nx-cats button { padding: 4px 2px; }
+  .nx-cats button span { font-size: 16px; }
+  .nx-marca small, .nx-pista, .nx-nota, .nx-ico { display: none; }
+  .nx-logo { font-size: 24px; }
+  .nx-btn { padding: 6px 10px; font-size: 12px; }
+  .nx-ficha { padding: 8px 10px; gap: 4px; }
+  .nx-ficha h2 { font-size: 15px; }
+  .nx-ficha p { font-size: 12px; }
+  .nx-item { flex-basis: 112px; padding: 6px; }
+  .nx-item b { min-height: 0; }
+  .nx-cats { gap: 2px; min-height: 0; overflow-y: auto; }
+  .nx-cats button { padding: 2px; min-height: 0; flex: 1 1 0; }
+  .nx-cats button span { display: none; }
+  .nx-ficha { max-height: 100%; min-height: 0; }
+  .nx-colores, .nx-para { display: none; }
+  .nx-precio { font-size: 16px; }
+  .nx-ficha .nx-btn { position: sticky; bottom: 0; flex-shrink: 0; }
+}
+
+/* adornos en partida */
+#nx-gesto { position: fixed; z-index: 30; right: calc(14px + env(safe-area-inset-right)); top: 45%; width: 46px; height: 46px; border-radius: 50%; font-size: 22px; background: rgba(8, 14, 30, .75); border: 1px solid #36d6ff; display: none; cursor: pointer; }
+#nx-gesto.on { display: block; }
+#hud .hero-badge, #hud-hero .hero-badge { position: relative; }
+#nx-avatar { position: absolute; right: -5px; bottom: -5px; font-size: 19px; filter: drop-shadow(0 0 4px #000); }
+#nx-titulo { font-size: 11px; font-weight: 700; color: #ffd86a; }
+#hud-hero.nx-marco { border: 2px solid var(--nx-marco); box-shadow: 0 0 14px var(--nx-marco); }
