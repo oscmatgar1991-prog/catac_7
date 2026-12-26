@@ -1525,7 +1525,7 @@ class SolarSun {
           float spots = smoothstep(0.72, 0.9, sfbm(uv * 2.0 + uT * 0.1));
           float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0); float limb = pow(mu, 0.45);
           vec3 c = mix(vec3(0.95, 0.25, 0.02), vec3(1.0, 0.62, 0.16), g) * (0.65 + 0.6 * cells) + vec3(1.0, 0.9, 0.6) * spots * 0.6;
-          c *= mix(0.45, 1.25, limb) * (0.85 + 0.55 * uK); c += uFlash * 2.0;
+          c *= mix(0.45, 1.1, limb) * (0.78 + 0.22 * uK); c += uFlash * 2.0;
           gl_FragColor = vec4(c, 1.0); }` });
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
     // CORONA: dos capas aditivas con fresnel y plasma que fluye hacia fuera
@@ -1535,7 +1535,7 @@ class SolarSun {
         void main(){ vec3 n = normalize(vL); float mu = abs(dot(normalize(vN), normalize(vV)));
           float flow = sfbm(vec2(atan(n.z, n.x) * 2.0 + uS * 3.0, n.y * 3.0 - uT * (0.5 + uS * 0.3)));
           float a = pow(mu, 1.6 + uS) * (0.45 + 0.55 * flow) * (0.5 + 0.5 * uK) * (uS > 0.5 ? 0.45 : 0.85) + uFlash * mu;
-          gl_FragColor = vec4(mix(vec3(1.0, 0.45, 0.05), vec3(1.0, 0.85, 0.4), flow) * a * 1.6, a); }` }));
+          gl_FragColor = vec4(mix(vec3(1.0, 0.45, 0.05), vec3(1.0, 0.85, 0.4), flow) * a * 1.0, a); }` }));
     this.coronas = this.coronaMats.map((m, i) => { const o = new THREE.Mesh(new THREE.SphereGeometry(i ? 1.8 : 1.35, 40, 28), m); o.renderOrder = 8; return o; });
     // LLAMARADAS + FILAMENTOS + rayos (plano que mira a la cámara)
     this.flareMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -1552,14 +1552,14 @@ class SolarSun {
           float halo = exp(-max(r - 0.9, 0.0) * 1.8) * 0.5;
           float v = (tongue * 1.2 + fil * 0.9 + rays + halo) * (0.35 + 0.65 * uK) + uFlash * exp(-r * 0.5) * 1.5;
           v *= smoothstep(4.0, 3.2, r);
-          gl_FragColor = vec4(mix(vec3(1.0, 0.4, 0.05), vec3(1.0, 0.9, 0.55), smoothstep(0.0, 1.2, v)) * v, v); }` });
+          gl_FragColor = vec4(mix(vec3(1.0, 0.4, 0.05), vec3(1.0, 0.68, 0.14), smoothstep(0.0, 1.2, v)) * v * 0.7, v * 0.7); }` });
     this.flare = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), this.flareMat); this.flare.renderOrder = 9;
     // destello de lente: estela anamórfica horizontal
     this.glintMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uK; uniform float uFlash; uniform float uT; varying vec2 vUv;
         void main(){ vec2 q = vUv - 0.5; float s = exp(-pow(q.y * 60.0, 2.0)) * exp(-abs(q.x) * 4.0) + exp(-pow(q.x * 60.0, 2.0)) * exp(-abs(q.y) * 7.0) * 0.5;
-          float v = s * (0.25 + 0.5 * uK + 0.15 * sin(uT * 3.0)) + uFlash * s * 2.0; gl_FragColor = vec4(vec3(1.0, 0.85, 0.6) * v, v); }` });
+          float v = s * (0.25 + 0.5 * uK + 0.15 * sin(uT * 3.0)) + uFlash * s * 2.0; gl_FragColor = vec4(vec3(1.0, 0.66, 0.25) * v * 0.55, v * 0.55); }` });
     this.glint = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), this.glintMat); this.glint.renderOrder = 10;
     // anillos de plasma inclinados que giran (campo magnético del sol)
     this.loopMat = new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -1677,7 +1677,7 @@ export class SolsticeSkill extends Skill {
     this.g.chase.fovKick = 6;
     // CULMINACIÓN: el sol estalla en un destello solar (se hincha y se apaga en un instante) y la pantalla se ilumina
     this.sunFx.flash = 1.2; this.popT = 0;
-    if (this.v2.ambience) this.v2.ambience({ color: '#fff0c0', alpha: 0.45, blend: 'screen', dur: 0.55, fin: 0.03, fout: 0.5 });
+    if (this.v2.ambience) this.v2.ambience({ color: '#ffb040', alpha: 0.24, blend: 'screen', dur: 0.55, fin: 0.03, fout: 0.5 });
     const bc = V(p.x, p.y + 0.8, p.z);
     this.dome = this.track(this.v2.shell(bc, { r: 1, color: 0xff7a10, rim: 0xfff0a0, opacity: 0.7, power: 1.6, core: 0.12, life: d.exec }));
     for (let i = 0; i < d.rays; i++) {

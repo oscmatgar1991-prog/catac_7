@@ -121,7 +121,18 @@ export class FrostFreeze {
     for (const q of overlays) q.parent.add(q.m);
     // cristales de hielo que brotan a los pies
     const crystals = [];
-    const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
+    // el bloque se mide solo con el cuerpo: las marcas y haces transparentes (p. ej. la columna de aviso de un soldado)
+    // lo estiraban decenas de metros y tapaban la pantalla
+    const box = new THREE.Box3(), parte = new THREE.Box3();
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh || !o.visible || o.userData.frost || !o.geometry || (o.material && o.material.transparent)) return;
+      if (o.isSkinnedMesh) { if (!o.boundingBox) o.computeBoundingBox(); parte.copy(o.boundingBox); }
+      else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); parte.copy(o.geometry.boundingBox); }
+      box.union(parte.applyMatrix4(o.matrixWorld));
+    });
+    if (box.isEmpty()) box.setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
     const r = Math.max(0.4, Math.min(1.4, Math.min(size.x, size.z) * 0.6)), h = Math.max(0.6, Math.min(4, size.y));
     for (let i = 0; i < 7; i++) {
       const c = new THREE.Mesh(this.cGeo, this.cMat), a = (i / 7) * Math.PI * 2 + Math.random() * 0.5;

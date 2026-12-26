@@ -426,7 +426,7 @@ function fusionColas(Skill) {
       this.pose.dy = 0.16 + 0.16 * e; this.pose.sy = 1 - 0.06 * e;
     }
     enterCore() {
-      this.vfx.orb(this.core.clone(), { r: 0.9, color: 0xffffff, life: 0.25, opacity: 0.8, grow: 2.5 });
+      this.vfx.orb(this.core.clone(), { r: 0.7, color: 0xc070ff, life: 0.25, opacity: 0.35, grow: 1.4 });
       for (const [, , col] of ESTACIONES) this.vfx.ring(this.core.x, this.core.y, this.core.z, { r0: 0.2, r1: 2.2 + Math.random(), dur: 0.35, color: col });
       this.shake(0.2); this.sfx('chime');
     }
@@ -446,7 +446,7 @@ function fusionColas(Skill) {
       this.sfx('boom');
       this.sfx('aurora');
       this.g.slowT = Math.max(this.g.slowT || 0, 0.08);
-      vfx.orb(core.clone(), { r: 1.3, color: 0xffffff, life: 0.3, opacity: 0.9, grow: 5 });
+      vfx.orb(core.clone(), { r: 1.0, color: 0xd89aff, life: 0.3, opacity: 0.45, grow: 3.5 });
       // ONDA ÚNICA de cuatro colores entrelazados (cúpula que gira)
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,

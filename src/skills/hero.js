@@ -1,5 +1,6 @@
 import { Poses } from '../poses.js';
 import { pintorPicado, aura, estela, estallido } from './picadofx.js';
+import { vestirKyra } from './kyrashow.js';
 import { TormentaAzul } from './haboob_azul.js';
 import { Escudos } from './escudos_vfx.js';
 import { TrenzasSkill, Trenza } from './trenzas.js';
@@ -1544,6 +1545,7 @@ Object.defineProperties(TongueSkill.prototype, Object.getOwnPropertyDescriptors(
 const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, ...ANIMESP_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
 Object.assign(SKILLS, especiales(SKILLS, { BlinkSkill, AuroraSkill: SKILLS.aurora, FlightSkill: SKILLS.ears, Skill }));
 Object.assign(SKILLS, { leafward: LeafWardSkill, trenzas: TrenzasSkill }); // variantes de doble clic (skills/especiales.js)
+Object.assign(SKILLS, vestirKyra(SKILLS)); // Kyra: poses y efectos AAA de hacha, escudo de primavera, solsticio y 4 estaciones
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */
