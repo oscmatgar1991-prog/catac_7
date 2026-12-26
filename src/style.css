@@ -1147,7 +1147,7 @@ html.touch .bag.show { animation: none; }
 .hs-special .ic { flex: 0 0 44px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 22px; background: radial-gradient(circle, color-mix(in srgb, var(--el) 50%, transparent), rgba(0,0,0,.35)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .hs-special .tx { display: flex; flex-direction: column; min-width: 0; }
 .hs-special i { font-style: normal; font-family: var(--f-label); font-size: 9.5px; font-weight: 700; letter-spacing: 2.5px; color: color-mix(in srgb, var(--el) 70%, #fff); }
-.hs-special b { font-family: var(--f-display); font-weight: 600; font-size: 24px; line-height: .95; letter-spacing: .8px; text-transform: uppercase; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-special b { font-family: var(--f-display); font-weight: 600; font-size: 24px; line-height: .95; letter-spacing: .8px; text-transform: uppercase; color: #fff; overflow-wrap: break-word; }
 .hs-special em { font-style: normal; font-family: var(--f-label); font-size: 10.5px; color: #9fb3ca; letter-spacing: 1px; }
 .hs-skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .hs-skill { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 5px; min-width: 0; background: linear-gradient(90deg, rgba(255,255,255,.07), rgba(255,255,255,.015) 75%, transparent);
@@ -1155,7 +1155,7 @@ html.touch .bag.show { animation: none; }
 .hs-skill:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--el) 22%, transparent), transparent); }
 .hs-skill .ic { flex: 0 0 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 16px; background: radial-gradient(circle, color-mix(in srgb, var(--el) 35%, transparent), rgba(0,0,0,.3)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .hs-skill .tx { display: flex; flex-direction: column; min-width: 0; }
-.hs-skill b { font-family: var(--f-label); font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-skill b { font-family: var(--f-label); font-weight: 600; font-size: 12.5px; line-height: 1.12; overflow-wrap: break-word; }
 .hs-skill i { font-style: normal; font-family: var(--f-label); font-weight: 600; font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--el); }
 .hs-bio { margin: 14px 0 0; font-size: 12.5px; line-height: 1.5; color: #b3c2d4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hs-actions { margin-top: auto; padding-top: 16px; display: grid; grid-template-columns: auto 1fr; gap: 10px; }

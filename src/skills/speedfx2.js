@@ -465,25 +465,28 @@ export const SPEED2 = {
     W.crouch = crouch; W.legs = legs;
     // zancada: su frecuencia sigue a la velocidad del giro, con un tope para que se siga leyendo
     const antes = W.paso;
-    W.paso += dt * TAU * (legs > 0 ? clamp(W.rate * 0.3, 1.6, 5.5) : 0);
+    W.paso += dt * TAU * (legs > 0 ? clamp(W.rate * 0.45, 1.8, 9) : 0);
     if (legs > 0.5 && p.grounded !== false && Math.floor(W.paso / Math.PI) !== Math.floor(antes / Math.PI)) { // cada apoyo levanta polvo
-      const a = W.ang + (Math.floor(W.paso / Math.PI) % 2 ? 1.6 : -1.6), x = p.pos.x + Math.sin(a) * 0.32, z = p.pos.z + Math.cos(a) * 0.32;
+      const a = p.facing + (Math.floor(W.paso / Math.PI) % 2 ? 1.6 : -1.6), x = p.pos.x + Math.sin(a) * 0.32, z = p.pos.z + Math.cos(a) * 0.32;
       fx.dust.emit(x, p.pos.y + 0.05, z, Math.cos(a) * 1.6, rnd(0.3, 0.8), -Math.sin(a) * 1.6, rnd(0.3, 0.55), 0.12, 0.4, 0xd8d0c0, 0xb8b0a0, 0.5, 0, 0, 1);
     }
     const target = W.ph === 'out' ? 0 : W.ph === 'tornado' ? 0.6 + 0.4 * Math.min(1, k) : grow * 0.7;
     if (W.ph === 'out') { if (W.k0 == null) W.k0 = W.k; W.k = W.k0 * (1 - spread) * (1 - spread); } else { W.k0 = null; W.k = damp(W.k, target, 8, dt); }
-    // GIRO DEL CUERPO (solo el modelo: la cámara no gira). Al final busca la vuelta completa más cercana: mira al frente
-    W.ang += W.rate * dt;
-    if (W.ph === 'out' && W.rate < 3) W.ang = damp(W.ang, Math.round(W.ang / TAU) * TAU, 6, dt);
-    pose.spin = (pose.spin || 0) + W.ang;
+    // EL CUERPO NO GIRA (sin tocar pose.spin, que rota el nodo raíz): la velocidad está en las patas y en el viento.
+    // Parada, mira al enemigo más cercano.
+    if (sp < 0.6 && on && this.combat) {
+      let cerca = null, d2 = 144;
+      for (const e of this.combat.enemies()) { const q = (e.pos.x - p.pos.x) ** 2 + (e.pos.z - p.pos.z) ** 2; if (!e.dead && !e.prop && q < d2) { d2 = q; cerca = e; } }
+      if (cerca) { const a = Math.atan2(cerca.pos.x - p.pos.x, cerca.pos.z - p.pos.z); p.facing += Math.atan2(Math.sin(a - p.facing), Math.cos(a - p.facing)) * Math.min(1, dt * 6); }
+    }
     pose.rx = Math.max(pose.rx, 0.1 * W.k + 0.2 * W.crouch);
-    pose.rz = (pose.rz || 0) + 0.11 * W.legs * Math.min(1, W.rate / 12);
+    pose.rz = (pose.rz || 0) + 0.025 * W.legs * Math.sin(this.t * 9); // apenas un balanceo
     pose.dy = (pose.dy || 0) - 0.11 * W.crouch + 0.05 * W.legs * Math.abs(Math.sin(W.paso));
     this.ambarWings(wingFold, wingOpen, W);
     // EMBUDO: posición, inclinación hacia la marcha (suavizada) y tamaño de la heroína
     const H = p.H * 1.6, R = p.H * 0.62;
     T.lx = damp(T.lx || 0, -bx * clamp(sp / 18, 0, 0.32), 6, dt); T.lz = damp(T.lz || 0, -bz * clamp(sp / 18, 0, 0.32), 6, dt);
-    T.group.position.set(p.pos.x, p.pos.y, p.pos.z);
+    T.group.position.set(p.pos.x, p.pos.y + spread * 1.1, p.pos.z);
     T.group.rotation.set(T.lz, 0, -T.lx);
     T.group.scale.set(R, H, R);
     T.spin += dt * W.rate * 0.5;
@@ -497,9 +500,16 @@ export const SPEED2 = {
     const viento = clamp(Math.max(W.k, W.rate / 30) , 0, 1); // el remolino nace de sus patas antes de envolverla
     T.sw.moveTo(p.pos.x, p.pos.z); T.sw.update(dt, viento, clamp(0.3 + viento * 0.9, 0.2, 1));
     if (T.shells) T.shells.forEach((s) => { s.position.y = 0.3; s.scale.y = 0.7; }); // la nube empieza por encima de las patas
-    if (W.ph === 'tornado') { // anillos de aire alrededor del cuerpo y aire que distorsiona
+    if (W.legs > 0.2 && W.ph !== 'out') { // estelas circulares a la altura de los pies: las patas 'desaparecen' de rápidas
+      const v = Math.min(1, W.rate / 18);
+      for (let i = 0; i < Math.round(1 + 4 * v); i++) { const a = rnd(0, TAU), r = rnd(0.25, 0.6), tg = 3 + 7 * v; fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + rnd(0.03, p.H * 0.32), p.pos.z + Math.sin(a) * r, -Math.sin(a) * tg, rnd(0.1, 0.8), Math.cos(a) * tg, rnd(0.1, 0.2), 0.05, 0.02, 0xffffff, 0x9fd0ff, 0.9, 0, 0, 2); }
+    }
+    if (W.ph !== 'out' && W.legs > 0.2) { // anillos que suben en espiral desde los pies
       W.aro = (W.aro || 0) - dt;
-      if (W.aro <= 0) { W.aro = 0.16; this.vfx.ring(p.pos.x, p.pos.y + rnd(0.35, p.H * 1.3), p.pos.z, { r0: R * 0.7, r1: R * 1.6, dur: 0.3, color: 0xcfe6ff, opacity: 0.4 }); }
+      W.sube = ((W.sube || 0) + dt * 1.5) % 1;
+      if (W.aro <= 0) { W.aro = W.ph === 'tornado' ? 0.11 : 0.22; this.vfx.ring(p.pos.x, p.pos.y + 0.08 + W.sube * p.H * 1.4 * Math.max(0.2, grow), p.pos.z, { r0: R * (0.45 + W.sube * 0.6), r1: R * (0.9 + W.sube * 0.9), dur: 0.28, color: 0xcfe6ff, opacity: 0.4 }); }
+    }
+    if (W.ph === 'tornado') { // aire que distorsiona
       W.calor = (W.calor || 0) - dt;
       if (W.calor <= 0) { W.calor = 0.3; espejismo({ pos: new THREE.Vector3(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z), r: R * 1.4, crece: R, fuerza: 0.45, vida: 0.4, onda: true, tinte: 0 }); }
     }
@@ -587,7 +597,7 @@ export const SPEED2 = {
           const fase = W.paso + (lado === 'L' ? 0 : Math.PI), sg = lado === 'L' ? 1 : -1;
           const zancada = Math.sin(fase) * amp, alza = Math.max(0, Math.cos(fase)) * amp;
           const tx = -0.45 * c - 0.62 * zancada - 0.45 * alza, sx = 0.85 * c + 1.15 * alza;
-          tools.rot(th, 1, 0, 0, tx); tools.rot(th, 0, 0, 1, sg * (0.14 * c + 0.2 * amp));
+          tools.rot(th, 1, 0, 0, tx); tools.rot(th, 0, 0, 1, sg * (0.14 * c + 0.18 * amp + 0.2 * alza));
           tools.rot(sh, 1, 0, 0, sx);
           if (ft) tools.rot(ft, 1, 0, 0, -(tx + sx) * (1 - alza));
         }

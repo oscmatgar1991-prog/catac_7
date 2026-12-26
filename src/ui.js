@@ -306,15 +306,18 @@ export const ui = {
     $('hs-lead').hidden = !h.leader;
     $('sel-bio').textContent = h.bio;
     const sh = this.heroSheet(h);
-    $('hs-combat').innerHTML = `<span>TIPO DE COMBATE</span><b>${sh.combat}</b>${sh.weapon ? `<em>${sh.weapon.icon || '⚔'} ${sh.weapon.name}</em>` : ''}`;
+    // nombres cortos SOLO para la ficha de selección (en la partida cada poder conserva el suyo)
+    const MENU = { obsidian: 'Obsidiana', haboob: 'Haboob', leafward: 'Vórtice de Otoño', fusion: 'Las 4 Estaciones' };
+    const nom = (d) => (d && MENU[d.id]) || (d && d.name);
+    $('hs-combat').innerHTML = `<span>TIPO DE COMBATE</span><b>${sh.combat}</b>${sh.weapon ? `<em>${sh.weapon.icon || '⚔'} ${nom(sh.weapon)}</em>` : ''}`;
     // habilidades: velocidad (el poder base o su botón propio) + los botones del héroe
     const btns = HERO_BUTTONS[h.id] || [], defs = HERO_SKILLS[h.id] || {};
     const ROLE = { velocidad: 'Velocidad', poder: 'Poder', escudo: 'Escudo', arma: 'Arma', especial: 'Especial' };
     const list = [];
     if (!btns.some(([, r]) => r === 'velocidad')) list.push({ role: 'velocidad', icon: h.power.icon, name: h.power.name, desc: h.power.desc });
-    for (const [k, r] of btns) { const d = defs[k]; if (d && r !== 'especial') list.push({ role: r, icon: d.icon || '✦', name: d.name || k, desc: '' }); }
+    for (const [k, r] of btns) { const d = defs[k]; if (d && r !== 'especial') list.push({ role: r, icon: d.icon || '✦', name: nom(d) || k, desc: '' }); }
     $('hs-skills').innerHTML = list.map((s) => `<div class="hs-skill" title="${(s.desc || s.name).replace(/"/g, '&quot;')}"><span class="ic">${s.icon}</span><span class="tx"><b>${s.name}</b><i>${ROLE[s.role] || s.role}</i></span></div>`).join('');
-    $('hs-special').innerHTML = sh.special ? `<span class="ic">${sh.special.icon || '✦'}</span><span class="tx"><i>HABILIDAD ESPECIAL</i><b>${sh.special.name}</b>${sh.special.cd ? `<em>Recarga ${String(sh.special.cd).replace('.', ',')} s</em>` : ''}</span>` : '';
+    $('hs-special').innerHTML = sh.special ? `<span class="ic">${sh.special.icon || '✦'}</span><span class="tx"><i>HABILIDAD ESPECIAL</i><b>${nom(sh.special)}</b>${sh.special.cd ? `<em>Recarga ${String(sh.special.cd).replace('.', ',')} s</em>` : ''}</span>` : '';
     const f1 = (v) => v.toFixed(1).replace('.', ',');
     const stats = [
       ['Velocidad', (h.stats.speed - 5.5) / 2.4, f1(h.stats.speed)],
