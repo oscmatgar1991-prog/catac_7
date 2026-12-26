@@ -53,7 +53,7 @@ export function colaKairo(skill, N) {
   puas.frustumCulled = false; puas.visible = false; puas.castShadow = true; scene.add(puas);
 
   // ESTELA del azote: copias tenues de la cola unos fotogramas por detrás
-  const eco = v2.tube({ n: N, radial: 6, r0: 0.16, r1: 0.08, color: 0xc8ff7a, emissive: 0x5a9a10 });
+  const eco = v2.tube({ n: N, radial: 6, r0: 0.16, r1: 0.08, color: 0xffa038, emissive: 0xc04000 });
   eco.mat.transparent = true; eco.mat.depthWrite = false; eco.mat.opacity = 0; eco.show(false);
   const rastro = [];
 

@@ -4,6 +4,7 @@ import { geiserNilo } from './geiser_nilo.js';
 import { corrientesNilo, prisionAgua, reventon } from './aguagfx.js';
 import { anticipoAgua } from './anticipo.js';
 import { colaKairo, grietas } from './colafx.js';
+import { fuegoKairo } from './fuegokairo.js';
 import * as THREE from 'three';
 import { OjoDesierto, estallar, polvo } from './ojodesierto.js';
 import { Cinta } from './dona_vfx.js';
@@ -531,81 +532,203 @@ function fusionColas(Skill) {
   };
 }
 
-/* ---------- KOMODO: COLETAZO ATRAPADOR ---------- */
+/* ---------- KOMODO: COMETA DE FUEGO ----------
+   Presión → géiser que lo dispara → equilibrio en la punta → picado en el que la cola ENGANCHA al enemigo, lo levanta,
+   lo arrastra en el giro y lo estrella. Sin enemigo válido, cae y da el coletazo igual. Daño, alcance y recarga: los de siempre. */
+const COMETA = { presion: 0.4, estallido: 0.35, equilibrio: 0.35, lanzar: 0.2, enganche: 0.2, levantar: 0.2, arrastre: 0.65, azotar: 0.2, retraccion: 0.3, final: 0.35 };
+const PICADO = ['lanzar', 'enganche', 'levantar', 'arrastre', 'azotar'];
+const RADIO_ARRASTRE = 2.8;
 function atrapaCola(Skill) {
   const N = 48;
   return class AtrapaColaSkill extends Skill {
     begin() {
       const d = this.def, p = this.p;
       const t = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, d.coneDeg * Math.PI / 180, d.range);
-      if (!t || t.prop || t.held) { ui.banner('find', '🦎', 'No hay ningún enemigo al alcance de la cola'); return false; }
-      this.target = t;
-      this.kind = rango(t);
+      this.target = t && !t.prop && !t.held ? t : null;
+      this.kind = this.target ? rango(this.target) : 'soldado';
       this.start();
       return true;
     }
     build() {
-      const d = this.def;
+      const paso = (name, extra = {}) => ({ name, dur: COMETA[name], ...extra, tick: (dt, k) => this.paso(name, k, dt) });
       return [
-        { name: 'preparar', dur: d.prep, enter: this.enterPrep, tick: this.tickPrep },
-        { name: 'lanzar', dur: d.throwT, enter: () => { audio.whoosh(); this.sfx('flap'); }, tick: (dt, k) => { this.reach = ease(k); this.wrap = 0; this.pose.dy = -0.09 * (1 - ease(k)); this.dibujar(); } },
-        { name: 'atrapar', dur: d.wrapT, enter: this.enterCatch, tick: (dt, k) => { this.tChasquido = k; this.reach = 1; this.wrap = ease(k); this.dibujar(1 - 0.22 * Math.sin(k * Math.PI)); } },
-        { name: 'levantar', dur: d.liftT, enter: () => { this.sfx('flap'); }, tick: (dt, k) => { this.alza = ease(k); this.acercar(ease(k)); this.tChasquido = 1; this.dibujar(); this.pose.rx = -0.48 * ease(k); this.pose.dy = -0.1 * ease(k); } },
-        // SUSPENSIÓN: el enemigo queda en el aire, visible y retenido, antes del golpe final
-        { name: 'suspension', dur: d.holdT, enter: () => { this.sfx('stick'); const t = this.target; this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 2, r1: 0.4, dur: d.holdT, color: 0xbfe070, opacity: 0.6 }); }, tick: (dt, k) => { this.alza = 1 + 0.06 * Math.sin(k * Math.PI * 4); this.dibujar(1 - 0.18 * Math.sin(k * Math.PI)); this.pose.rx = -0.48; this.pose.dy = -0.1; } },
-        { name: 'torsion', dur: d.twistT, enter: this.enterTwist, tick: this.tickTwist },
-        { name: 'azotar', dur: d.slamT, enter: () => audio.whoosh(), tick: (dt, k) => { this.alza = 1 - k * k; this.dibujar(); this.pose.rx = lerp(-0.42, 0.55, k); this.pose.dy = -0.1 * (1 - k); if (k >= 1) this.impacto(); } },
-        { name: 'retraccion', dur: d.retractT, enter: () => this.impacto(), tick: (dt, k) => { this.rebote = k; this.wrap = 1 - ease(Math.min(1, k * 2)); this.reach = 1 - ease(clamp((k - 0.3) / 0.7, 0, 1)); this.dibujar(); this.pose.spin = lerp(this.spinEnd, TAU, ease(k)); this.pose.rx = 0.55 * (1 - k); } },
-        { name: 'recuperacion', dur: d.recover, enter: () => { this.tubo.kill(); this.clearBones(); this.lock(false); }, tick: () => { this.pose.spin = 0; } },
+        paso('presion', { enter: this.enterPresion }),
+        paso('estallido', { enter: this.enterEstallido }),
+        paso('equilibrio'),
+        paso('lanzar', { enter: () => { audio.whoosh(); this.sfx('flap'); } }),
+        paso('enganche', { enter: this.enterEnganche }),
+        paso('levantar', { enter: () => this.sfx('flap') }),
+        paso('arrastre', { enter: this.enterArrastre }),
+        paso('azotar', { enter: () => audio.whoosh() }),
+        paso('retraccion', { enter: this.enterRetraccion }),
+        paso('final'),
       ];
     }
-    enterPrep() {
-      const t = this.target, p = this.p;
+    viva() { return !!this.target && !this.target.dead; }
+    // hasta dónde llega el picado sin atravesar paredes ni caer a un vacío
+    destino() {
+      const p = this.p, w = this.g.world, t = this.target;
+      let dist = 4;
+      if (t) dist = Math.max(0, Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z) - (t.heavy ? (t.radius || 1) + 2.6 : RADIO_ARRASTRE + 0.6));
+      const fx = Math.sin(this.dir), fz = Math.cos(this.dir), y0 = this.base;
+      for (;;) {
+        const x = p.pos.x + fx * dist, z = p.pos.z + fz * dist, y = p.floorY(x, z, y0 + 2.5);
+        let libre = y > y0 - 5 && y < y0 + 3;
+        for (let i = 1; libre && i <= 8; i++) {
+          const u = i / 8, px = p.pos.x + fx * dist * u, pz = p.pos.z + fz * dist * u, py = y0 + this.altoMax * (1 - u * u) + 0.3;
+          for (const s of w.solidsNear ? w.solidsNear(px - 0.5, px + 0.5, pz - 0.5, pz + 0.5, []) : []) if (s.tag !== 'pillar' && px > s.x0 && px < s.x1 && pz > s.z0 && pz < s.z1 && py > s.y0 && py < s.y1 && s.y1 > y0 + 0.6) libre = false;
+        }
+        if (libre || dist <= 0) return libre ? V(x, y, z) : V(p.pos.x, y0, p.pos.z);
+        dist = Math.max(0, dist - 1.5);
+      }
+    }
+    enterPresion() {
+      const p = this.p, t = this.target;
       this.lock(true);
-      this.face(t.pos.x, t.pos.z);
-      this.reach = 0; this.wrap = 0; this.alza = 0; this.spinEnd = Math.PI; this.swing = 0;
+      if (t) this.face(t.pos.x, t.pos.z);
+      this.dir = p.facing;
+      this.golpe = false; this.reach = 0; this.wrap = 0; this.lift = 0; this.rebote = 1; this.tenso = 0; this.du = 0; this.giro = null; this.chorro = null; this.presa = null;
+      this.base = p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5);
+      // el géiser solo sale desde suelo firme al aire libre y si hay altura
+      this.altoMax = 0;
+      if (p.grounded && !p.fly && !p.swimming && !p.interior && !p.noria && !p.driving) {
+        let alto = 5.5;
+        const w = this.g.world;
+        for (const s of w.solidsNear ? w.solidsNear(p.pos.x - 1, p.pos.x + 1, p.pos.z - 1, p.pos.z + 1, []) : []) if (s.y0 > this.base + 1) alto = Math.min(alto, s.y0 - this.base - p.H - 0.3);
+        if (alto >= 2.5) this.altoMax = alto;
+      }
+      this.ini = V(p.pos.x, this.altoMax ? this.base : p.pos.y, p.pos.z);
+      this.fin = this.ini.clone();
+      this.fuego = fuegoKairo(this);
+      if (this.altoMax) this.fuego.presion(this.ini);
       this.pts = Array.from({ length: N }, () => new THREE.Vector3());
       this.tubo = colaKairo(this, N); // el tramo alargado, con el aspecto de su cola
       this.track(this.tubo);
-      this.tChasquido = 1; this.rebote = 1;
+      this.animar();
+      this.sfx('flap');
+    }
+    enterEstallido() {
+      if (!this.altoMax) return;
+      this.script(true);
+      this.chorro = this.fuego.geiser(this.ini);
+      const ch = this.g.chase;
+      if (ch) { this.distAntes = ch.distTarget; ch.distTarget = Math.max(ch.distTarget, this.p.cam.dist + 3); }
+      this.shake(0.35); this.sfx('boom'); audio.sfx('avalanche');
+    }
+    // POSTURA por fases: agazapado, disparado, brazos abiertos en equilibrio, recogido en el picado y aterrizaje
+    animar() {
       const cadena = this.chain('tail_');
-      // PREPARACIÓN CON SU CUERPO: se agazapa, gira el torso mirando al enemigo por encima del hombro, echa los brazos
-      // atrás y levanta su propia cola detrás; al lanzar, se descarga todo y la cola se extiende hacia delante
       this.setBones((B, dt, time, fx) => {
         const s = this.stageName, k = this.stageK;
-        const carga = s === 'preparar' ? ease(Math.min(1, k / 0.75)) : s === 'lanzar' ? 1 - ease(k) : 0;
-        const golpe = s === 'lanzar' ? Math.sin(Math.PI * k) : 0;
-        fx.rot(B.chest || B.spine, 1, 0, 0, 0.3 * carga - 0.18 * golpe);
-        fx.rot(B.chest || B.spine, 0, 1, 0, 0.38 * carga - 0.3 * golpe);
-        fx.rot(B.head, 1, 0, 0, -0.2 * carga);
-        fx.rot(B.head, 0, 1, 0, -0.55 * carga);
+        const agacha = s === 'presion' ? ease(k) : s === 'estallido' ? 1 - ease(k) : s === 'retraccion' ? ease(k) : s === 'final' ? 1 - ease(clamp((k - 0.55) / 0.45, 0, 1)) : 0;
+        const abre = s === 'estallido' ? ease(k) : s === 'equilibrio' ? 1 : s === 'lanzar' ? 1 - ease(k) : 0;
+        const pica = s === 'lanzar' ? ease(k) : /enganche|levantar|arrastre/.test(s) ? 1 : s === 'azotar' ? 1 - ease(k) : 0;
+        const latigo = s === 'azotar' ? Math.sin(Math.PI * k) : 0;
+        const vaiven = s === 'equilibrio' ? Math.sin(k * Math.PI * 3) * 0.18 : 0;
+        fx.rot(B.chest || B.spine, 1, 0, 0, 0.32 * agacha - 0.2 * abre + 0.3 * pica + 0.3 * latigo);
+        fx.rot(B.spine, 0, 0, 1, vaiven);
+        fx.rot(B.head, 1, 0, 0, -0.2 * agacha - 0.25 * pica);
         for (const [S, lado] of [['L', 1], ['R', -1]]) {
-          fx.rot(B[`upper_arm_${S}`], 1, 0, 0, 0.6 * carga - 0.5 * golpe);
-          fx.rot(B[`upper_arm_${S}`], 0, 0, 1, lado * 0.55 * carga);
-          fx.rot(B[`forearm_${S}`], 1, 0, 0, -0.95 * carga);
-          fx.rot(B[`thigh_${S}`], 1, 0, 0, -0.5 * carga);
-          fx.rot(B[`thigh_${S}`], 0, 0, 1, lado * 0.18 * carga);
-          fx.rot(B[`shin_${S}`], 1, 0, 0, 0.85 * carga);
+          fx.rot(B[`upper_arm_${S}`], 1, 0, 0, 0.5 * agacha - 0.7 * pica);
+          fx.rot(B[`upper_arm_${S}`], 0, 0, 1, lado * (0.3 * agacha + 1.25 * abre + 0.45 * pica) + vaiven);
+          fx.rot(B[`forearm_${S}`], 1, 0, 0, -0.9 * agacha - 0.25 * abre);
+          fx.rot(B[`thigh_${S}`], 1, 0, 0, -0.75 * agacha - (S === 'L' ? 0.7 : 0.25) * (abre + pica));
+          fx.rot(B[`thigh_${S}`], 0, 0, 1, lado * 0.2 * agacha);
+          fx.rot(B[`shin_${S}`], 1, 0, 0, 1.2 * agacha + 0.9 * (abre + pica) * (S === 'L' ? 1 : 0.5));
         }
         cadena.forEach((b, i) => {
           const w = (i + 1) / cadena.length;
-          const lado = s === 'preparar' ? Math.sin(k * Math.PI * 2) * 0.22 : s === 'torsion' ? 0.3 * Math.sin(k * Math.PI) : 0;
-          const alto = s === 'preparar' ? 0 : s === 'lanzar' ? lerp(0, 0.2, ease(k)) : /atrapar|levantar|suspension|torsion/.test(s) ? 0.2 : s === 'azotar' ? 0.2 - 0.34 * k : 0.05;
-          // en la preparación la base sube y el resto se curva al revés: la cola queda alzada detrás de él
-          const alza = s === 'preparar' ? ease(Math.min(1, k / 0.75)) : s === 'lanzar' ? 1 - ease(k) : 0;
-          fx.rot(b, 0, 1, 0, lado * w); fx.rot(b, 1, 0, 0, alto * w + alza * (i === 0 ? 1.3 : -0.55 * w));
+          const alza = s === 'equilibrio' ? ease(k) : s === 'estallido' ? -0.2 : 0;
+          fx.rot(b, 1, 0, 0, alza * (i === 0 ? 1.1 : -0.5 * w) + 0.18 * pica * w - 0.35 * latigo * w);
+          fx.rot(b, 0, 1, 0, (s === 'equilibrio' ? Math.sin(k * Math.PI * 2) * 0.25 : s === 'arrastre' ? 0.22 : 0) * w);
         });
       });
     }
-    tickPrep(dt, k) {
-      const t = this.target;
-      if (t.dead) return this.abortar();
-      this.face(t.pos.x, t.pos.z);
-      this.pose.spin = Math.PI * ease(k); // se gira: la cola queda hacia el enemigo
-      this.pose.sy = 1 - 0.08 * Math.sin(k * Math.PI);
-      this.pose.dy = -0.09 * ease(Math.min(1, k / 0.75)); // carga el peso antes de soltar la cola
+    paso(s, k, dt) {
+      const p = this.p, t = this.target, H = this.altoMax;
+      // ——— cuerpo de Kairo ———
+      if (s === 'presion') {
+        this.fuego.carga(this.ini); this.fuego.vapor(this.ini);
+        this.pose.dy = -0.2 * ease(k); this.pose.sy = 1 - 0.1 * ease(k);
+        this.pose.spin = Math.PI * ease(k); // se gira: la cola queda hacia el enemigo
+      } else if (s === 'estallido') {
+        const y = H * (1 - (1 - k) ** 3);
+        if (this._script) { p.pos.y = this.base + y; this.chorro.altura(y); }
+        this.pose.dy = -0.2 * (1 - ease(k)); this.pose.sy = 1 + 0.12 * Math.sin(k * Math.PI);
+      } else if (s === 'equilibrio') {
+        const y = H + Math.sin(k * Math.PI * 3) * 0.3;
+        if (this._script) { p.pos.set(this.ini.x + Math.sin(k * 9) * 0.14, this.base + y, this.ini.z + Math.cos(k * 7) * 0.1); this.chorro.altura(y); }
+        this.pose.sy = 1; this.pose.rx = 0.08 * Math.sin(k * Math.PI * 3);
+        this.fuego.cometa(p.pos, 0.3 + k);
+        if (k > 0.5 && this.viva()) this.face(t.pos.x, t.pos.z);
+      } else if (PICADO.includes(s)) {
+        if (this.du === 0) { this.dir = p.facing; this.fin = this.destino(); if (this.chorro) this.chorro.apaga(); }
+        const total = PICADO.reduce((a, n) => a + COMETA[n], 0), antes = PICADO.slice(0, PICADO.indexOf(s)).reduce((a, n) => a + COMETA[n], 0);
+        this.du = Math.max(this.du, Math.min(1, (antes + COMETA[s] * k) / total));
+        const u = this.du;
+        if (this._script) {
+          p.pos.set(lerp(this.ini.x, this.fin.x, ease(u)), lerp(this.base + H, this.fin.y, u * u), lerp(this.ini.z, this.fin.z, ease(u)));
+          this.fuego.cometa(p.pos, 1);
+        }
+        this.pose.rx = 0.5 * Math.sin(Math.PI * Math.min(1, u * 1.05));
+      }
+      // ——— cola y presa ———
+      if (s === 'lanzar') { this.reach = ease(k); this.pose.spin = Math.PI; }
+      else if (s === 'enganche') { this.reach = 1; this.wrap = ease(k); this.lift = 0.3 * ease(k); this.tenso = 0.4 * ease(k); }
+      else if (s === 'levantar') { this.lift = lerp(0.3, 1.3, ease(k)); this.tenso = lerp(0.4, 1, ease(k)); this.acercar(ease(k)); }
+      else if (s === 'arrastre') this.arrastrar(k);
+      else if (s === 'azotar') {
+        this.lift = 1.3 * (1 - k * k); this.colocar(this.dir, RADIO_ARRASTRE);
+        this.pose.spin = Math.PI + Math.PI * 0.3 * Math.sin(k * Math.PI);
+        if (k >= 1) { this.aterriza(); this.impacto(); }
+      } else if (s === 'retraccion') {
+        this.rebote = k; this.wrap = 1 - ease(Math.min(1, k * 2)); this.reach = 1 - ease(clamp((k - 0.25) / 0.75, 0, 1)); this.tenso = 0;
+        this.pose.spin = lerp(Math.PI, TAU, ease(k)); this.pose.rx = 0.25 * (1 - k); this.pose.dy = -0.2 * ease(k);
+      } else if (s === 'final') { this.pose.spin = 0; this.pose.rx = 0; this.pose.dy = -0.2 * (1 - ease(clamp((k - 0.55) / 0.45, 0, 1))); this.reach = 0; }
+      if (s !== 'presion' && s !== 'estallido' && s !== 'equilibrio' && s !== 'final') this.dibujar();
+      else this.tubo.set(this.pts, { visible: false });
+      if (s === 'final' && k >= 1) this.lock(false);
     }
-    abortar() { this.soltar(); this.i = this.stages.length - 2; this.next(); }
+    // ENGANCHE: la cola se cierra como un garfio; desde aquí el enemigo va donde va la cola
+    enterEnganche() {
+      const t = this.target;
+      if (!this.viva()) return;
+      const dur = COMETA.enganche + COMETA.levantar + COMETA.arrastre + COMETA.azotar + 0.3;
+      this.presa = retener(this.combat, t, dur, { lift: 0, onUpdate: () => { t.liftY = (this.kind === 'jefe' ? 0.27 : this.kind === 'capitan' ? 0.75 : 1) * this.lift; t.liftSpin = this.swing || 0; } }) || null;
+      this.sfx('stick'); this.sfx('snap'); this.shake(0.3); this.swing = 0;
+      const y = t.pos.y + this.medida().h * 0.45;
+      this.vfx.sparks(t.pos.x, y, t.pos.z, 0xff6a10, 26, 4.5);
+      this.fuego.atrapa(t.pos, y);
+      t.punch = 1;
+    }
+    libre(x, z, y) { const w = this.g.world, t = this.target; return !w.solidsNear || !w.solidsNear(x - 0.4, x + 0.4, z - 0.4, z + 0.4, []).some((s) => s.y1 > y + 0.6 && s.y0 < y + (t.barH || 1.6)); }
+    mover(x, z) { const t = this.target; if (this.libre(x, z, t.pos.y)) { t.pos.x = x; t.pos.z = z; } }
+    colocar(ang, r) { const t = this.target; if (!this.viva() || t.heavy || !this.presa) return; this.mover(this.p.pos.x + Math.sin(ang) * r, this.p.pos.z + Math.cos(ang) * r); }
+    // tira de la presa hacia sí mientras la levanta
+    acercar(k) {
+      const t = this.target, p = this.p;
+      if (!this.viva() || t.heavy || !this.presa) return;
+      if (!this.desde) this.desde = { x: t.pos.x, z: t.pos.z };
+      const dx = this.desde.x - p.pos.x, dz = this.desde.z - p.pos.z, l = Math.hypot(dx, dz) || 1, r = lerp(l, Math.min(l, RADIO_ARRASTRE), k);
+      this.mover(p.pos.x + (dx / l) * r, p.pos.z + (dz / l) * r);
+    }
+    enterArrastre() {
+      const t = this.target, p = this.p;
+      const a0 = this.viva() ? Math.atan2(t.pos.x - p.pos.x, t.pos.z - p.pos.z) : this.dir;
+      const corto = Math.atan2(Math.sin(a0 - this.dir), Math.cos(a0 - this.dir));
+      this.giro = { a0: this.dir + corto, a1: this.dir + TAU, r0: this.viva() ? Math.min(RADIO_ARRASTRE, Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z)) : RADIO_ARRASTRE };
+      this.sfx('snap');
+    }
+    // EL GIRO: Kairo rota como un cometa y la presa enganchada describe el círculo con él
+    arrastrar(k) {
+      const G = this.giro, t = this.target, e = k * k * (3 - 2 * k), a = lerp(G.a0, G.a1, e);
+      this.pose.spin = Math.PI + (a - this.dir);
+      this.lift = 1.3 + 0.7 * Math.sin(Math.PI * k);
+      this.swing = e * (this.viva() && !t.heavy ? 3 : 0);
+      this.colocar(a, lerp(G.r0, RADIO_ARRASTRE, e));
+      const y = this.viva() && !t.heavy && this.presa ? t.pos.y + (t.liftY || 0) + 0.5 : this.p.pos.y + 0.4;
+      this.fuego.aro(this.p.pos, RADIO_ARRASTRE, a, y);
+    }
     // origen: la punta de la cola real del modelo
     origen() {
       const b = this.p.model && this.p.model.bones && (this.p.model.bones.tail_4 || this.p.model.bones.tail_end);
@@ -613,103 +736,81 @@ function atrapaCola(Skill) {
       return this.center(0.35);
     }
     medida() { const t = this.target; return { h: t.heavy ? t.S.height : t.barH || 1.6, r: (t.radius || 0.5) * (t.heavy ? 0.85 : 0.95) + 0.12 }; }
-    // traza la cola: arco desde la grupa hasta el enemigo + espiral que lo envuelve
-    dibujar(apriete = 1) {
+    // traza la cola: arco desde la grupa hasta la presa + garfio que la engancha (sin presa, latigazo al suelo)
+    dibujar() {
       if (this.tubo.dead) return;
-      const t = this.target, { h, r } = this.medida(), o = this.origen(), base = t.pos.y + (t.liftY || 0);
-      const ang0 = Math.atan2(o.z - t.pos.z, o.x - t.pos.x), y0 = base + h * (t.heavy ? 0.18 : 0.38);
-      const start = V(t.pos.x + Math.cos(ang0) * r, y0, t.pos.z + Math.sin(ang0) * r);
-      const end = o.clone().lerp(start, this.reach);
-      const c1 = o.clone(), c2 = end.clone(); const L = o.distanceTo(end);
-      c1.x -= this.fwd.x * -0.2; c1.y += 0.5 + L * 0.16; c2.y += 0.3 + L * 0.2;
-      const nArc = this.wrap > 0.02 ? 24 : N;
+      const t = this.target, p = this.p, o = this.origen(), agarra = this.viva() && !!this.presa;
+      const apunta = this.viva() && (agarra || this.stageName === 'lanzar' || this.stageName === 'enganche');
+      let start, ang0 = 0, r = 0, h = 1.6, y0 = 0;
+      if (apunta) {
+        ({ h, r } = this.medida());
+        const base = t.pos.y + (t.liftY || 0);
+        ang0 = Math.atan2(o.z - t.pos.z, o.x - t.pos.x); y0 = base + h * (t.heavy ? 0.18 : 0.3);
+        start = V(t.pos.x + Math.cos(ang0) * r, y0, t.pos.z + Math.sin(ang0) * r);
+      } else {
+        const a = this.dir + (this.pose.spin || 0) - Math.PI;
+        start = V(p.pos.x + Math.sin(a) * RADIO_ARRASTRE, (this.stageName === 'azotar' ? lerp(p.pos.y + 0.8, this.fin.y + 0.2, this.stageK) : p.pos.y + 0.4), p.pos.z + Math.cos(a) * RADIO_ARRASTRE);
+      }
+      const end = o.clone().lerp(start, this.reach), L = o.distanceTo(end), suelta = 1 - 0.8 * this.tenso;
+      const c1 = o.clone(), c2 = end.clone();
+      c1.y += (0.5 + L * 0.16) * suelta; c2.y += (0.3 + L * 0.2) * suelta;
+      const nArc = apunta && this.wrap > 0.02 ? 28 : N;
       for (let i = 0; i < N; i++) {
         const q = this.pts[i];
         if (i < nArc) {
           const u = i / (nArc - 1), v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, e = u * u * u;
           q.set(o.x * a + c1.x * b + c2.x * c + end.x * e, o.y * a + c1.y * b + c2.y * c + end.y * e, o.z * a + c1.z * b + c2.z * c + end.z * e);
-        } else {
-          const u = (i - nArc + 1) / (N - nArc), a = ang0 + u * TAU * 2.1 * this.wrap, rr = r * apriete;
-          q.set(t.pos.x + Math.cos(a) * rr, y0 + u * h * (t.heavy ? 0.14 : 0.3) * this.wrap, t.pos.z + Math.sin(a) * rr);
+        } else { // GARFIO: pasa por debajo, sube y aprieta
+          const u = (i - nArc + 1) / (N - nArc), a = ang0 + u * TAU * 1.35 * this.wrap, rr = r * (1 - 0.08 * this.tenso);
+          q.set(t.pos.x + Math.cos(a) * rr, y0 + h * (t.heavy ? 0.1 : 0.28) * (u * u * 1.4 - Math.sin(Math.PI * u) * 0.45) * this.wrap, t.pos.z + Math.sin(a) * rr);
         }
       }
-      // al volver, la cola rebota como un látigo pesado
-      if (this.rebote < 1) {
+      if (this.rebote < 1) { // al volver, la cola rebota como un látigo pesado
         const salto = Math.sin(this.rebote * 16) * Math.exp(-4 * this.rebote) * 0.5;
         for (let i = 1; i < N; i++) this.pts[i].y += salto * Math.sin(Math.PI * i / (N - 1));
       }
       const fase = this.stageName;
+      if (this.reach > 0.02) this.fuego.cola(this.pts, fase === 'lanzar' || fase === 'arrastre' ? this.stageK : -1, fase === 'azotar' || fase === 'arrastre' ? 1.8 : fase === 'retraccion' ? 1 - this.stageK : 1);
       this.tubo.set(this.pts, {
         visible: this.reach > 0.02,
-        pulso: fase === 'lanzar' ? this.stageK * 1.15 : fase === 'torsion' ? this.stageK * 1.1 : fase === 'retraccion' ? 1 - this.stageK : -1,
-        firme: this.tChasquido < 1 ? 0.35 * (1 - this.tChasquido) : fase === 'azotar' ? 0.2 : 0,
-        estela: fase === 'azotar' ? 1 : fase === 'lanzar' ? 0.6 : 0,
+        pulso: fase === 'lanzar' ? this.stageK * 1.15 : fase === 'arrastre' ? this.stageK * 1.1 : fase === 'retraccion' ? 1 - this.stageK : -1,
+        firme: fase === 'enganche' ? 0.35 * (1 - this.stageK) : fase === 'azotar' ? 0.2 : 0,
+        estela: fase === 'azotar' || fase === 'arrastre' ? 1 : fase === 'lanzar' ? 0.6 : 0,
       });
     }
-    enterCatch() {
-      const t = this.target, d = this.def, kind = this.kind;
-      if (t.dead) return this.abortar();
-      const total = d.wrapT + d.liftT + d.holdT + d.twistT + d.slamT + 0.4;
-      this.presa = retener(this.combat, t, total, { lift: 0, onUpdate: () => { t.liftY = d.lift[kind] * this.alza; t.liftSpin = this.swing; } });
-      // CHASQUIDO: se cierra de golpe, la cola se hincha y saltan chispas y hojas de luz
-      this.sfx('stick'); this.sfx('snap'); this.shake(0.3); this.tChasquido = 0;
-      const hy = t.pos.y + this.medida().h * 0.5;
-      this.vfx.sparks(t.pos.x, hy, t.pos.z, 0xbfe070, 26, 4.5);
-      this.vfx.sparks(t.pos.x, hy, t.pos.z, 0xffd060, 14, 3);
-      this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.4, r1: 2.6, dur: 0.28, color: 0xe8ffb0 });
-      t.punch = 1;
+    aterriza() {
+      if (this.chorro) this.chorro.apaga();
+      if (this._script) { this.p.pos.copy(this.fin); this.release(0, 0, 0); }
+      if (this.distAntes !== undefined) { this.g.chase.distTarget = this.distAntes; this.distAntes = undefined; }
     }
-    libre(x, z, y) { const w = this.g.world, t = this.target; return !w.solidsNear || !w.solidsNear(x - 0.4, x + 0.4, z - 0.4, z + 0.4, []).some((s) => s.y1 > y + 0.6 && s.y0 < y + (t.barH || 1.6)); }
-    mover(x, z) { const t = this.target; if (this.libre(x, z, t.pos.y)) { t.pos.x = x; t.pos.z = z; } }
-    // recoge la presa hasta una distancia segura (sin meterse dentro del héroe ni de los muros)
-    acercar(k) {
-      const t = this.target, p = this.p, d = this.def;
-      if (t.heavy || t.dead) return;
-      if (!this.from0) this.from0 = { x: t.pos.x, z: t.pos.z };
-      const dx = this.from0.x - p.pos.x, dz = this.from0.z - p.pos.z, l = Math.hypot(dx, dz) || 1, to = Math.min(l, d.holdDist);
-      const r = lerp(l, to, k);
-      this.mover(p.pos.x + (dx / l) * r, p.pos.z + (dz / l) * r);
-    }
-    enterTwist() {
-      const t = this.target, p = this.p;
-      this.ang = Math.atan2(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
-      this.rad = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
-      this.sfx('snap');
-    }
-    tickTwist(dt, k) {
-      const t = this.target, p = this.p, e = ease(k), giro = t.heavy ? 0 : Math.PI * 0.75;
-      this.pose.spin = Math.PI + giro * e; this.spinEnd = this.pose.spin;
-      this.pose.rx = -0.42;
-      this.alza = 1 + 0.15 * Math.sin(k * Math.PI);
-      this.swing = e * (t.heavy ? 0 : 2.6);
-      if (!t.heavy && !t.dead) { const a = this.ang + giro * e; this.mover(p.pos.x + Math.sin(a) * this.rad, p.pos.z + Math.cos(a) * this.rad); }
-      this.dibujar();
-    }
+    enterRetraccion() { this.aterriza(); this.impacto(); }
     impacto() {
       if (this.golpe) return;
       this.golpe = true;
-      const t = this.target, d = this.def, kind = this.kind;
+      const d = this.def, p = this.p, t = this.target, directo = this.viva(), kind = this.kind;
       this.soltar();
-      if (t.dead) return;
+      let x, y, z;
+      if (directo) { x = t.pos.x; y = t.pos.y; z = t.pos.z; }
+      else { x = p.pos.x + Math.sin(this.dir) * RADIO_ARRASTRE; z = p.pos.z + Math.cos(this.dir) * RADIO_ARRASTRE; y = p.floorY(x, z, p.pos.y + 1.5); }
       this.shake(kind === 'jefe' ? 0.65 : 0.55);
       audio.noiseBurst(0.45, 300, 0.8, 'lowpass'); this.sfx('boom');
-      const x = t.pos.x, z = t.pos.z, y = t.pos.y;
-      this.vfx.ring(x, null, z, { r0: 0.3, r1: d.splashR + 0.5, dur: 0.4, color: 0xd8c080 });
+      this.vfx.ring(x, null, z, { r0: 0.3, r1: d.splashR + 0.5, dur: 0.4, color: 0xff6a20 });
       this.vfx.ring(x, null, z, { r0: 0.2, r1: d.splashR * 0.6, dur: 0.3, color: 0xffffff });
-      this.vfx.dust(x, y + 0.2, z, 34, 3.4);
+      this.vfx.dust(x, y + 0.2, z, 24, 3.4);
       this.vfx.sparks(x, y + 0.3, z, 0xffd878, 24, 5);
       grietas(this, x, y, z, d.splashR * 0.95);
-      this.hit(t, d.damage[kind]);
+      this.fuego.azote(V(x, y, z), d.splashR);
+      if (directo) this.hit(t, d.damage[kind]);
       for (const o of this.combat.inCircle(x, z, d.splashR)) {
         if (o === t || o.held) continue;
         this.hit(o, d.splash);
         const { dx, dz } = this.awayFrom(o, x, z);
         this.combat.push(o, dx, dz, 6);
       }
-      if (!t.dead && !t.heavy) { const { dx, dz } = this.awayFrom(t, this.p.pos.x, this.p.pos.z); this.combat.push(t, dx, dz, 6); this.combat.root(t, 0.6); }
+      if (directo && !t.dead && !t.heavy) { const { dx, dz } = this.awayFrom(t, p.pos.x, p.pos.z); this.combat.push(t, dx, dz, 6); this.combat.root(t, 0.6); }
     }
     soltar() { if (this.presa) { this.presa.life = 0; this.presa.end(); this.presa = null; } }
-    cleanup() { this.soltar(); if (this.tubo) this.tubo.kill(); }
+    cleanup() { this.soltar(); this.aterriza(); this.pose.sy = 1; this.pose.dy = 0; this.pose.rx = 0; this.pose.spin = 0; if (this.tubo) this.tubo.kill(); }
   };
 }
 

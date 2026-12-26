@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { espejismo } from '../mirage.js';
 import { GroundSwirl } from './swirl.js';
 import { terrainH } from '../terrain.js';
 import { rnd, TAU } from './attack.js';
@@ -427,37 +428,57 @@ export const SPEED2 = {
   ambar(dt, k, bx, bz, sp) {
     const pose = this.pose, p = this.p, fx = this.g.fx, on = this.active;
     const T = this._funnel || (this._funnel = ambarFunnel(this.g.scene));
-    const W = this._tw || (this._tw = { ph: 'form', t: 0, rate: 0, ang: 0, k: 0, out: 0, featherCol: ambarFeatherColor(p) });
+    const W = this._tw || (this._tw = { ph: 'prep', t: 0, rate: 0, ang: 0, k: 0, out: 0, age: 0, paso: 0, legs: 0, crouch: 0, featherCol: ambarFeatherColor(p) });
     if (on && W.ph === 'out') { W.ph = 'tornado'; W.t = 0; } // vuelve a activarla mientras se deshacía
     if (!on && W.ph !== 'out') { W.ph = 'out'; W.t = 0; W.burst = false; }
     W.t += dt;
-    const FORM = 0.55, OUT = 0.8;
-    let grow, spread = 0, wingFold, wingOpen;
-    if (W.ph === 'form') {
-      const u = Math.min(1, W.t / FORM);
-      grow = u * u * (3 - 2 * u);                         // las bandas nacen del suelo hacia arriba
-      W.rate = lerp(1.5, 22, u * u);                      // el giro acelera progresivamente
-      wingFold = Math.min(1, u * 2.2); wingOpen = Math.max(0, (u - 0.5) * 2) * 0.55; // primero recoge, luego abre barridas
-      pose.sy = 1 - 0.08 * Math.sin(u * Math.PI);
+    const PREP = 0.28, FORM = 0.95, OUT = 0.95;
+    W.age += dt;
+    let grow = 0, spread = 0, wingFold, wingOpen, legs = 0, crouch = 0;
+    if (W.ph === 'prep') { // flexiona las patas, baja el cuerpo e inclina el torso; las alas se abren un poco
+      const u = Math.min(1, W.t / PREP);
+      crouch = u; W.rate = 0; wingFold = 0; wingOpen = 0.3 * u; legs = 0;
+      if (u >= 1) { W.ph = 'form'; W.t = 0; }
+    } else if (W.ph === 'form') { // pasos circulares: empiezan lentos y aceleran; el viento solo envuelve al final
+      const u = Math.min(1, W.t / FORM), e = u * u * (3 - 2 * u);
+      grow = clamp((u - 0.55) / 0.45, 0, 1);
+      W.rate = lerp(2.5, 18, u * u);
+      crouch = 1 - 0.65 * e; legs = Math.min(1, u * 5); wingFold = 0.25 * e; wingOpen = 0.3 + 0.2 * e;
       if (u >= 1) { W.ph = 'tornado'; W.t = 0; }
     } else if (W.ph === 'tornado') {
-      grow = 1;
-      W.rate = damp(W.rate, 20 + 6 * Math.min(1, k), 4, dt);
-      wingFold = 1; wingOpen = 0.55;
-    } else {
+      grow = 1; legs = 1; crouch = 0.35;
+      W.rate = damp(W.rate, 18 + 5 * Math.min(1, k), 4, dt);
+      wingFold = 0.25; wingOpen = 0.5;
+    } else { // FRENADA: los pasos se espacian, clava las patas abiertas y recoge las alas
       const u = Math.min(1, W.t / OUT);
-      grow = 1; spread = u;                               // las corrientes se separan y se dispersan
-      W.rate = lerp(W.rate, 0, Math.min(1, dt * 4.5));    // el giro frena
-      wingFold = 1 - u; wingOpen = 0.55 + 0.6 * Math.sin(u * Math.PI) * (1 - u * 0.4); // despliega las alas
+      grow = 1; spread = Math.min(1, u * 1.5);
+      W.rate = lerp(W.rate, 0, Math.min(1, dt * 3.5));
+      legs = 1 - clamp((u - 0.35) / 0.3, 0, 1); crouch = u < 0.7 ? 0.35 + 0.65 * clamp(u / 0.45, 0, 1) : 1 - (u - 0.7) / 0.3;
+      wingFold = 0.25 * (1 - u); wingOpen = 0.5 * (1 - u) + 0.35 * Math.sin(u * Math.PI);
+      if (u > 0.45 && !W.clava) { // clava las patas: polvo hacia delante y chispas
+        W.clava = true;
+        for (let i = 0; i < 14; i++) { const a = rnd(0, TAU); fx.dust.emit(p.pos.x + Math.cos(a) * 0.3, p.pos.y + 0.05, p.pos.z + Math.sin(a) * 0.3, Math.cos(a) * 3, rnd(0.3, 1.2), Math.sin(a) * 3, rnd(0.4, 0.7), 0.16, 0.55, 0xd8d0c0, 0xb0a890, 0.5, 0, 0, 1); }
+        for (let i = 0; i < 16; i++) { const a = rnd(0, TAU); fx.spark.emit(p.pos.x, p.pos.y + rnd(0.2, p.H), p.pos.z, Math.cos(a) * rnd(3, 7), rnd(0.5, 3), Math.sin(a) * rnd(3, 7), rnd(0.25, 0.5), 0.07, 0.02, 0xffffff, 0x4a9cff, 0.95, 0, 3, 1); }
+      }
     }
-    const target = W.ph === 'out' ? 0 : W.ph === 'form' ? grow : 0.6 + 0.4 * Math.min(1, k);
+    if (W.ph !== 'out') W.clava = false;
+    W.crouch = crouch; W.legs = legs;
+    // zancada: su frecuencia sigue a la velocidad del giro, con un tope para que se siga leyendo
+    const antes = W.paso;
+    W.paso += dt * TAU * (legs > 0 ? clamp(W.rate * 0.3, 1.6, 5.5) : 0);
+    if (legs > 0.5 && p.grounded !== false && Math.floor(W.paso / Math.PI) !== Math.floor(antes / Math.PI)) { // cada apoyo levanta polvo
+      const a = W.ang + (Math.floor(W.paso / Math.PI) % 2 ? 1.6 : -1.6), x = p.pos.x + Math.sin(a) * 0.32, z = p.pos.z + Math.cos(a) * 0.32;
+      fx.dust.emit(x, p.pos.y + 0.05, z, Math.cos(a) * 1.6, rnd(0.3, 0.8), -Math.sin(a) * 1.6, rnd(0.3, 0.55), 0.12, 0.4, 0xd8d0c0, 0xb8b0a0, 0.5, 0, 0, 1);
+    }
+    const target = W.ph === 'out' ? 0 : W.ph === 'tornado' ? 0.6 + 0.4 * Math.min(1, k) : grow * 0.7;
     if (W.ph === 'out') { if (W.k0 == null) W.k0 = W.k; W.k = W.k0 * (1 - spread) * (1 - spread); } else { W.k0 = null; W.k = damp(W.k, target, 8, dt); }
     // GIRO DEL CUERPO (solo el modelo: la cámara no gira). Al final busca la vuelta completa más cercana: mira al frente
     W.ang += W.rate * dt;
     if (W.ph === 'out' && W.rate < 3) W.ang = damp(W.ang, Math.round(W.ang / TAU) * TAU, 6, dt);
     pose.spin = (pose.spin || 0) + W.ang;
-    pose.rx = Math.max(pose.rx, 0.1 * W.k);
-    pose.dy = (pose.dy || 0) + 0.14 * W.k + Math.sin(this.t * 6) * 0.04 * W.k; // flota dentro del remolino
+    pose.rx = Math.max(pose.rx, 0.1 * W.k + 0.2 * W.crouch);
+    pose.rz = (pose.rz || 0) + 0.11 * W.legs * Math.min(1, W.rate / 12);
+    pose.dy = (pose.dy || 0) - 0.11 * W.crouch + 0.05 * W.legs * Math.abs(Math.sin(W.paso));
     this.ambarWings(wingFold, wingOpen, W);
     // EMBUDO: posición, inclinación hacia la marcha (suavizada) y tamaño de la heroína
     const H = p.H * 1.6, R = p.H * 0.62;
@@ -473,10 +494,18 @@ export const SPEED2 = {
     T.U.uT.value = this.t; T.U.uK.value = W.k; T.U.uGrow.value = grow; T.U.uSpread.value = spread;
     // ONDAS DE VIENTO EN EL SUELO bajo sus pies: remolino dorado y azul eléctrico que se expande suave mientras dura el poder
     if (!T.sw) T.sw = new GroundSwirl(this.g.scene, p.pos.x, p.pos.z, { r: p.H * 1.5, colors: [0x16408a, 0xffc84a, 0xdff0ff], flow: 1, spin: 1, arms: 3, shape: 'dot', n: 40, rise: 0.9, strength: 0.85, hf: (x, z) => terrainH(x, z) });
-    T.sw.moveTo(p.pos.x, p.pos.z); T.sw.update(dt, clamp(W.k, 0, 1), clamp(0.3 + W.k * 0.9, 0.2, 1));
+    const viento = clamp(Math.max(W.k, W.rate / 30) , 0, 1); // el remolino nace de sus patas antes de envolverla
+    T.sw.moveTo(p.pos.x, p.pos.z); T.sw.update(dt, viento, clamp(0.3 + viento * 0.9, 0.2, 1));
+    if (T.shells) T.shells.forEach((s) => { s.position.y = 0.3; s.scale.y = 0.7; }); // la nube empieza por encima de las patas
+    if (W.ph === 'tornado') { // anillos de aire alrededor del cuerpo y aire que distorsiona
+      W.aro = (W.aro || 0) - dt;
+      if (W.aro <= 0) { W.aro = 0.16; this.vfx.ring(p.pos.x, p.pos.y + rnd(0.35, p.H * 1.3), p.pos.z, { r0: R * 0.7, r1: R * 1.6, dur: 0.3, color: 0xcfe6ff, opacity: 0.4 }); }
+      W.calor = (W.calor || 0) - dt;
+      if (W.calor <= 0) { W.calor = 0.3; espejismo({ pos: new THREE.Vector3(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z), r: R * 1.4, crece: R, fuerza: 0.45, vida: 0.4, onda: true, tinte: 0 }); }
+    }
     T.group.visible = W.k > 0.01;
-    if (W.ph === 'out' && W.t > OUT) { T.group.visible = false; return; }
-    if (W.k < 0.02) return;
+    if (W.ph === 'out' && W.t > OUT) { T.group.visible = false; W.legs = 0; W.crouch = 0; return; }
+    if (W.k < 0.02 && W.ph !== 'form' && W.ph !== 'prep') return;
     const I = W.k * (W.ph === 'out' ? 0.6 : 1); // menos partículas al deshacerse
     // ARCOS ELÉCTRICOS que recorren el embudo (de una banda a otra) y alguno que salta al suelo
     this.boltT = (this.boltT || 0) - dt;
@@ -497,7 +526,7 @@ export const SPEED2 = {
     // ARROLLA COMO LA ROCA DE JAGLION: mismo daño, empuje e intervalo por objetivo (se leen de su configuración), sobre
     // enemigos, jefes y todo lo destructible (troncos, escombros, rocas). Solo por CONTACTO con el embudo: su radio y
     // su altura. Lo destructible se rompe al avanzar (como al rodar); a un enemigo que siga dentro le sigue dando.
-    if (W.ph !== 'out' && W.k > 0.5 && this.combat) {
+    if (W.ph !== 'out' && W.age > 0.2 && this.combat) {
       const { hitDamage, hitForce, hitEvery } = HERO_SKILLS.jago.rock;
       this.tornHit = this.tornHit || new Map();
       for (const [t, c] of this.tornHit) this.tornHit.set(t, c - dt);
@@ -546,10 +575,24 @@ export const SPEED2 = {
     const m = this.p.model;
     if (!m || !m.bones) return;
     if (!W.wings) { const L = [], R = []; for (let i = 1; i <= 12; i++) { if (m.bones['wing_L_' + i]) L.push(m.bones['wing_L_' + i]); if (m.bones['wing_R_' + i]) R.push(m.bones['wing_R_' + i]); } W.wings = { L, R }; }
-    if (!W.wings.L.length) return;
+    if (!W.tail) W.tail = Object.keys(m.bones).filter((n) => /^tail_\d+$/.test(n)).sort((a, b) => a.slice(5) - b.slice(5)).map((n) => m.bones[n]);
     // capa de huesos propia; solo se instala si ninguna otra habilidad está moviendo los huesos en ese momento
     if (!W.fx) {
       W.fx = (bones, dt, t, tools) => {
+        const amp = W.legs || 0, c = W.crouch || 0, mezcla = Math.min(1, Math.max(amp, c));
+        for (const lado of ['L', 'R']) { // PATAS: carrera circular alterna, separadas para que no se crucen
+          const th = bones['thigh_' + lado], sh = bones['shin_' + lado], ft = bones['foot_' + lado];
+          if (!th || !sh || mezcla <= 0) continue;
+          th.quaternion.slerp(Q0, mezcla); sh.quaternion.slerp(Q0, mezcla); if (ft) ft.quaternion.slerp(Q0, mezcla);
+          const fase = W.paso + (lado === 'L' ? 0 : Math.PI), sg = lado === 'L' ? 1 : -1;
+          const zancada = Math.sin(fase) * amp, alza = Math.max(0, Math.cos(fase)) * amp;
+          const tx = -0.45 * c - 0.62 * zancada - 0.45 * alza, sx = 0.85 * c + 1.15 * alza;
+          tools.rot(th, 1, 0, 0, tx); tools.rot(th, 0, 0, 1, sg * (0.14 * c + 0.2 * amp));
+          tools.rot(sh, 1, 0, 0, sx);
+          if (ft) tools.rot(ft, 1, 0, 0, -(tx + sx) * (1 - alza));
+        }
+        const giro = Math.min(1, (W.rate || 0) / 18);
+        (W.tail || []).forEach((b, i) => { const w = (i + 1) / W.tail.length; tools.rot(b, 0, 1, 0, -0.4 * giro * w + Math.sin(W.paso - i * 0.6) * 0.1 * amp); tools.rot(b, 1, 0, 0, 0.12 * giro); });
         const f = W.fold || 0, o = W.open || 0, flut = Math.sin(t * 38) * 0.05 * o; // vibración de las plumas con el viento
         W.wings.L.forEach((b, i) => { tools.rot(b, 0, 0, 1, (-0.5 * f + 0.25 * o) * (i ? 0.5 : 1) + flut); tools.rot(b, 0, 1, 0, (0.55 * f - 0.25 * o) * (i ? 0.6 : 1)); });
         W.wings.R.forEach((b, i) => { tools.rot(b, 0, 0, 1, -((-0.5 * f + 0.25 * o) * (i ? 0.5 : 1) + flut)); tools.rot(b, 0, 1, 0, -(0.55 * f - 0.25 * o) * (i ? 0.6 : 1)); });
@@ -625,6 +668,7 @@ export const SPEED2 = {
 };
 
 // COLOR DE LAS PLUMAS de Ámbar: el color medio de los materiales de su propio modelo (no se inventa ningún color)
+const Q0 = new THREE.Quaternion();
 function ambarFeatherColor(p) {
   const c = new THREE.Color(0, 0, 0); let n = 0;
   if (p.model && p.model.root) p.model.root.traverse((o) => { const ms = o.isMesh && o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.color && !m.transparent) { c.add(m.color); n++; } });
@@ -677,9 +721,10 @@ function ambarFunnel(scene) {
         float fr = fract(vUv.x * 2.0 + y * 1.35 * uDir - uT * 0.32 * uDir + uSeed);
         float rib = smoothstep(0.0, 0.18, fr) * (1.0 - smoothstep(0.34, 0.52, fr));
         rib *= 1.0 - 0.35 * y;
-        gl_FragColor = vec4(col, (streak * 0.8 + 0.08 + zap * 0.8) * edge * grow * tear * uK * uA * mix(0.06, 1.0, rib));
+        float patas = mix(0.22, 1.0, smoothstep(0.06, 0.45, y)); // abajo casi transparente: se ven las patas
+        gl_FragColor = vec4(col, min(0.82, (streak * 0.9 + 0.3 + zap * 0.8) * edge * grow * tear * uK * uA * mix(0.08, 1.0, rib) * patas * 2.3));
       }`,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, // mezcla normal: el viento se lee también sobre fondos claros
   });
   const group = new THREE.Group();
   // [radio, velocidad de giro (signo = sentido), color, transparencia] — de dentro a fuera
@@ -711,7 +756,7 @@ function ambarFunnel(scene) {
   group.add(baseHolder);
   // VOLUMEN: un núcleo de aire denso y una piel exterior de nube que sube girando (sombreado de nube, no aditivo):
   // el tornado deja de ser solo bandas brillantes y tiene masa, profundidad y sombra propia
-  const shells = [[0.5, 0.12, 0x50627c, 0xdfeaff, 2.6, 1.6, 1.1], [1.16, 0.07, 0x6a7e98, 0xeef5ff, 3.2, 1.1, -0.8]].map(([r, op, dk, lt, sc, rise, sw], i) => {
+  const shells = [[0.5, 0.2, 0x50627c, 0xdfeaff, 2.6, 1.6, 1.1], [1.16, 0.15, 0x6a7e98, 0xeef5ff, 3.2, 1.1, -0.8]].map(([r, op, dk, lt, sc, rise, sw], i) => {
     const mat = cloudMat({ dark: dk, light: lt, opacity: op, scale: sc, rise, swirl: sw, puff: 0.22, vertical: true, rim: 0.15 });
     const m = new THREE.Mesh(_funGeo, mat); m.scale.set(r, 1 - i * 0.04, r); m.renderOrder = 4 + i; m.userData.op = op; m.userData.sp = i ? -0.6 : 1.1;
     group.add(m); return m;
