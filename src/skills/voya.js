@@ -1045,7 +1045,7 @@ export class GravityRiftSkill extends Skill {
     const d = this.def, c = this.c, p = this.p;
     // ONDA DIMENSIONAL: destello, ondas esféricas y en el suelo, grietas, daño y empuje en el radio
     this.sfx('blast'); this.sfx('boom'); this.shake(0.45);
-    this.vfx.orb(c.clone(), { r: 0.8, color: ETHER.white, opacity: 1, life: 0.25, grow: 5 });
+    this.vfx.orb(c.clone(), { r: 0.7, color: 0x9a6aff, opacity: 0.45, life: 0.25, grow: 3 }); // sin destello blanco que tape la pantalla
     etherWave(this, c, d.radius + 1.5, 0.55);
     etherWave(this, c, (d.radius + 1.5) * 0.65, 0.4);
     const gy = this.gy(c.x, c.z);
