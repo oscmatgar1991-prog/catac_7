@@ -38,20 +38,20 @@ export const TEMAS = {
       f.estallido(x, f.gy(x, z) + 2, z, 22, { forma: F.pluma, s: 0.6, v: 9, grav: 3, c0: 0xffe8a0, c1: 0x4a70d0, vida: 1.8, giro: 5 });
     },
   },
-  /* MINOTAURO — roca, lava bajo el suelo, polvo y cuernos al rojo */
+  /* MINOTAURO — tierra del terremoto: suelo partido, terrones, polvo y roca (sin fuego ni lava) */
   minotauro: {
-    brillo: 0xffd08a, vivo: 0xff4a0a, hondo: 0x7a1404, humo: 0x6a5240,
-    escombro: { color: 0x7a6650, emisivo: 0x160500 }, suelo: MARCA.grietas,
+    brillo: 0xe8d0a0, vivo: 0xa8702c, hondo: 0x4a2e16, humo: 0x7a5c3e, tierra: true,
+    escombro: { color: 0x6e5236, emisivo: 0x000000 }, suelo: MARCA.tierra,
     estelas: [['hand_L', 0.85], ['hand_R', 0.85], ['head_end', 0.45]],
     aura(f, x, y, z) {
-      if (Math.random() < 0.5) f.mate({ x, y: f.gy(x, z) + 0.2, z, vy: rnd(0.2, 0.7), vida: rnd(0.8, 1.4), s0: 0.5, s1: 1.4, forma: F.humo, c0: 0x8a705a, c1: 0x4a3a2c, a: 0.35 });
-      if (f.b.phase > 1) f.luz({ x, y, z, vy: rnd(0.6, 1.8), vida: rnd(0.6, 1.2), s0: 0.14, s1: 0.03, forma: F.brillo, c0: 0xff9030, c1: 0x8a0800, k: 2 });
+      if (Math.random() < 0.55) f.mate({ x, y: f.gy(x, z) + 0.2, z, vy: rnd(0.2, 0.7), vida: rnd(0.8, 1.4), s0: 0.5, s1: 1.5, forma: F.humo, c0: 0x8a6a48, c1: 0x5a4430, a: 0.38 });
+      if (Math.random() < 0.1 * f.b.phase) f.mate({ x, y: f.gy(x, z) + 0.2, z, vy: rnd(1.5, 3.5), grav: 9, vida: 0.8, s0: rnd(0.1, 0.18), forma: F.esquirla, giro: rnd(-6, 6), c0: 0x8a6438, c1: 0x4a3018 });
     },
     golpe(f, x, z, R) {
-      f.puas(x, z, R * 0.82, 2.4, 16, 0x6a5644, 0x3a0c00, 1.5);
-      f.puas(x, z, R * 0.45, 1.4, 9, 0x5a4636, 0x5a1400, 1.2);
-      f.lluviaEscombros(x, z, R * 0.7, 26, 9);
-      f.columna(x, z, R * 0.2, 4.5, 0.7);
+      f.puas(x, z, R * 0.82, 2.4, 16, 0x7a5c3c, 0x000000, 1.5);
+      f.puas(x, z, R * 0.45, 1.4, 9, 0x5e442a, 0x000000, 1.2);
+      f.lluviaEscombros(x, z, R * 0.7, 30, 9);
+      f.surtidorTierra(x, z, R * 0.3, 34);
     },
   },
   /* MEDUSA — verde esmeralda y veneno, oro antiguo, piedra y serpientes */

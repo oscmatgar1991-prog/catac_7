@@ -47,9 +47,9 @@ class MinotauroAtk extends Attack {
 
   enterTelegraph() {
     const c = this.cfg, b = this.b;
-    this.slamTg = this.track(this.vfx.telegraph('disc', { x: b.pos.x, z: b.pos.z, r: c.slamRadius, color: 0xff6a1a }));
+    this.slamTg = this.track(this.vfx.telegraph('disc', { x: b.pos.x, z: b.pos.z, r: c.slamRadius, color: 0xb8782c }));
     const a = this.w2(this.a0, this.lat), z = this.w2(this.capA, this.lat);
-    this.lane = this.track(this.vfx.telegraph('strip', { x: a.x, z: a.z, x2: z.x, z2: z.z, width: c.wallGap * 0.92, color: 0xff3a1a }));
+    this.lane = this.track(this.vfx.telegraph('strip', { x: a.x, z: a.z, x2: z.x, z2: z.z, width: c.wallGap * 0.92, color: 0x9a5a20 }));
     // las grietas marcan dónde saldrán los muros
     this.wallTgs = [];
     for (let k = 0; k < c.walls; k++) {
@@ -87,7 +87,7 @@ class MinotauroAtk extends Attack {
     const b = this.b, c = this.cfg;
     this.slamTg.kill();
     this.shake(0.4); this.boom(0.5, 90, 0.6);
-    this.vfx.ring(b.pos.x, null, b.pos.z, { r0: 1, r1: c.slamRadius, dur: 0.5, color: 0xffb060 });
+    this.vfx.ring(b.pos.x, null, b.pos.z, { r0: 1, r1: c.slamRadius, dur: 0.5, color: 0xd8b078 });
     this.vfx.dust(b.pos.x, this.gy(b.pos.x, b.pos.z) + 0.2, b.pos.z, 12, 2.2);
     if (this.playerInCircle(b.pos.x, b.pos.z, c.slamRadius)) {
       this.hurt();

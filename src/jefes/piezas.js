@@ -12,7 +12,7 @@ float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 float fbm(vec2 p) { return n(p) * 0.55 + n(p * 2.13) * 0.3 + n(p * 4.37) * 0.15; }`;
 
 /* ---------- marcas en el suelo ---------- */
-export const MARCA = { grietas: 0, circulo: 1, mancha: 2, ondas: 3, choque: 4, espiral: 5 };
+export const MARCA = { grietas: 0, circulo: 1, mancha: 2, ondas: 3, choque: 4, espiral: 5, tierra: 6 };
 const MARCA_F = /* glsl */ `
 uniform float uT, uK, uA, uSem, uTipo;
 uniform vec3 uC0, uC1;
@@ -66,6 +66,15 @@ void main() {
     float cola = smoothstep(0.34, 0.0, d) * step(0.0, d) * smoothstep(0.35, 0.8, m);
     col = mix(uC1, uC0, cresta) * (1.2 + cresta * 1.6);
     a = max(cresta, cola * 0.75) * (1.0 - uK * uK);
+  } else if (tipo == 6) { // tierra partida: fisuras oscuras, labios de suelo levantado y terrones; nada brilla
+    vec2 q = vQ * 3.0 + uSem; q += (vec2(fbm(q * 1.9), fbm(q * 1.9 + 5.0)) - 0.5) * 0.9;
+    vec2 v = vor(q); float borde = v.y - v.x;
+    float frente = smoothstep(uK * 3.2 + 0.05, uK * 3.2 - 0.25, r);
+    float fisura = smoothstep(0.17 * (1.15 - r), 0.0, borde);
+    float labio = smoothstep(0.36, 0.14, borde) * (1.0 - fisura) * (1.0 - r);
+    float grano = fbm(vQ * 22.0 + uSem);
+    col = mix(uC0 * (0.75 + grano * 0.6), uC1 * 0.3, fisura);
+    a = max(fisura, max(labio * 0.85, smoothstep(0.62, 0.8, grano) * (1.0 - r) * 0.8)) * frente * smoothstep(1.0, 0.65, r);
   } else { // remolino de brazos
     float s = sin(ang * 5.0 - r * 11.0 + uT * 5.0 + fbm(vQ * 4.0) * 2.5);
     a = smoothstep(0.25, 1.0, s) * smoothstep(1.0, 0.6, r) * smoothstep(0.02, 0.3, r);

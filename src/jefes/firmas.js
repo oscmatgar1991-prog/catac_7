@@ -31,20 +31,19 @@ function zarpazo(f, x, z, ang, medio, alcance, color) {
 export const firmas = {
   minotauro(f, s, dt, etapa, nueva, tic) {
     const b = f.b;
-    if (etapa === 'telegrafiado' && tic) { f.boca(_p); f.absorbe(_p, 3, 6, 0xff5a10); f.luz({ x: _p.x, y: _p.y, z: _p.z, vida: 0.12, s0: 0.8 + s.stageK * 2, forma: F.brillo, c0: 0xff5a10, c1: 0x6a0800, a: 0.6 }); }
+    if (etapa === 'telegrafiado' && tic) { f.boca(_p); f.absorbe(_p, 3, 6, 0x8a6438); f.polvo(b.pos.x, b.pos.z, 2.2, 1, 3); }
     if (etapa === 'golpe' && nueva) f.golpe(b.pos.x, b.pos.z, s.cfg.slamRadius);
     if (etapa === 'muros' && nueva) for (const w of s.walls) {
       const m = w.group.position;
-      f.marca(m.x, m.z, 3.2, MARCA.grietas, 0xff5a10, 0x6a1000, 2.4);
-      f.polvo(m.x, m.z, 3, 10, 6);
+      f.marca(m.x, m.z, 3.2, MARCA.tierra, 0xa8702c, 0x4a2e16, 2.4);
+      f.surtidorTierra(m.x, m.z, 1.8, 10);
       f.lluviaEscombros(m.x, m.z, 2.4, 6, 9);
     }
     if (etapa === 'embestida') {
-      if (nueva) { f.memo.x = 1e9; f.destello(b.pos.x, f.gy(b.pos.x, b.pos.z) + 3, b.pos.z, 0xff5a10, 50, 0.5); }
+      if (nueva) f.memo.x = 1e9;
       if (tic) {
-        f.boca(_p);
-        for (let i = 0; i < f.veces(6); i++) f.luz({ x: _p.x + rnd(-0.5, 0.5), y: _p.y + rnd(-0.6, 0.4), z: _p.z + rnd(-0.5, 0.5), vy: rnd(0.5, 2), vida: rnd(0.3, 0.6), s0: rnd(0.7, 1.2), s1: 0.2, forma: F.llama, c0: 0xffa030, c1: 0x6a0800, k: 1.6 });
-        if (Math.hypot(b.pos.x - f.memo.x, b.pos.z - (f.memo.z ?? 0)) > 1.8) { f.memo.x = b.pos.x; f.memo.z = b.pos.z; f.marca(b.pos.x, b.pos.z, 2.2, MARCA.grietas, 0xff5a10, 0x6a1000, 1.6); f.lluviaEscombros(b.pos.x, b.pos.z, 1.4, 3, 6); }
+        f.surtidorTierra(b.pos.x, b.pos.z, b.S.radius, 5);
+        if (Math.hypot(b.pos.x - f.memo.x, b.pos.z - (f.memo.z ?? 0)) > 1.8) { f.memo.x = b.pos.x; f.memo.z = b.pos.z; f.marca(b.pos.x, b.pos.z, 2.2, MARCA.tierra, 0xa8702c, 0x4a2e16, 1.6); f.lluviaEscombros(b.pos.x, b.pos.z, 1.4, 3, 6); }
       }
     }
     if (etapa === 'aturdido' && nueva && s.stunned) f.impacto(b.pos.x, b.pos.z, 5, 1);

@@ -61,7 +61,7 @@ export class EfectosJefe {
 
   gy(x, z) { return terrainH(x, z); }
   // las llamas van en mezcla normal: sumadas sobre un fondo claro se volvían blancas
-  luz(p) { (p.forma === F.llama ? this.opacas : this.aditivas).emite(p); }
+  luz(p) { (p.forma === F.llama || p.forma === F.esquirla ? this.opacas : this.aditivas).emite(p); }
   mate(p) { this.opacas.emite(p); }
   veces(n) { return Math.max(1, Math.round(n * CANTIDAD)); }
 
@@ -176,6 +176,15 @@ export class EfectosJefe {
       if (aditiva) this.luz(p); else this.mate(p);
     }
   }
+  // chorro de tierra: terrones y polvo que saltan hacia arriba
+  surtidorTierra(x, z, r, n) {
+    const y = this.gy(x, z);
+    for (let i = 0; i < this.veces(n); i++) {
+      const a = Math.random() * TAU, rr = r * Math.random(), px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+      this.mate({ x: px, y, z: pz, vx: Math.cos(a) * rnd(0.5, 3), vy: rnd(5, 12), vz: Math.sin(a) * rnd(0.5, 3), grav: 15, vida: rnd(0.8, 1.2), s0: rnd(0.14, 0.34), forma: F.esquirla, giro: rnd(-7, 7), c0: 0x8a6438, c1: 0x4a3018 });
+      if (i % 2 === 0) this.mate({ x: px, y: y + 0.3, z: pz, vy: rnd(2, 6), freno: 2, vida: rnd(1, 1.7), s0: 1, s1: rnd(2.4, 3.4), forma: F.humo, c0: 0x9a7a54, c1: 0x5a4430, a: 0.55 });
+    }
+  }
   lluviaEscombros(x, z, r, n, v = 8) {
     for (let i = 0; i < this.veces(n); i++) {
       const a = Math.random() * TAU, rr = r * rnd(0.2, 1), px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
@@ -188,6 +197,7 @@ export class EfectosJefe {
     const T = this.tema, y = this.gy(x, z);
     this.marca(x, z, R * 1.12, MARCA.choque, T.brillo, T.vivo, 0.55);
     this.marca(x, z, R * 0.8, T.suelo, T.vivo, T.hondo, 2.2 * fuerte);
+    if (T.tierra) { this.surtidorTierra(x, z, R * 0.45, 22 * fuerte); this.polvo(x, z, R, 30 * fuerte, R * 1.6); this.lluviaEscombros(x, z, R * 0.6, 16 * fuerte, 7); this.onda(x, y + 1, z, 1, R * 1.4, 1.2); return; }
     this.marca(x, z, R * 0.55, MARCA.mancha, T.hondo, 0x08060a, 3.2, { aditiva: false, alto: 0.06 });
     this.cupula(x, z, 0.8, R * 0.95, 0.5);
     this.polvo(x, z, R, 26 * fuerte, R * 1.6);
@@ -200,7 +210,7 @@ export class EfectosJefe {
   golpe(x, z, R) { this.impacto(x, z, R); this.tema.golpe(this, x, z, R); }
   furia() {
     const b = this.b, T = this.tema, x = b.pos.x, z = b.pos.z, R = b.S.radius;
-    this.columna(x, z, R * 1.15, b.S.height * 2.4, 1.3);
+    if (T.tierra) this.surtidorTierra(x, z, R * 1.6, 60); else this.columna(x, z, R * 1.15, b.S.height * 2.4, 1.3);
     this.marca(x, z, R * 3.4, MARCA.circulo, T.vivo, T.brillo, 1.8);
     for (let i = 0; i < 3; i++) this.pone(new THREE.Group(), i * 0.22 + 0.01, (it, k) => {
       if (k < 1) return;
@@ -209,7 +219,7 @@ export class EfectosJefe {
       this.onda(x, this.gy(x, z) + b.S.height * 0.6, z, 1, R * (4 + i), 1.3);
       this.polvo(x, z, R * 2.5, 16, 10);
     });
-    this.estallido(x, this.gy(x, z) + b.S.height * 0.6, z, 70, { v: 14, grav: 2, vida: 1.2 });
+    if (!T.tierra) this.estallido(x, this.gy(x, z) + b.S.height * 0.6, z, 70, { v: 14, grav: 2, vida: 1.2 });
     this.lluviaEscombros(x, z, R * 2.2, 22, 11);
     this.destello(x, this.gy(x, z) + b.S.height, z, T.vivo, 90, 1.2);
     b.ctx.chase.shake(0.3);
@@ -228,7 +238,7 @@ export class EfectosJefe {
     for (let i = 0; i < this.veces(n); i++) {
       const a = Math.random() * TAU, e = rnd(-0.6, 1), h = Math.sqrt(1 - e * e), d = radio * rnd(0.6, 1.1), vida = rnd(0.28, 0.45);
       const ox = Math.cos(a) * h * d, oy = e * d, oz = Math.sin(a) * h * d;
-      this.luz({ x: p.x + ox, y: p.y + oy, z: p.z + oz, vx: -ox / vida, vy: -oy / vida, vz: -oz / vida, vida, s0: 0.1, s1: 0.22, forma: F.chispa, estira: 1.2, c0: color, c1: this.tema.brillo, k: 2 });
+      this.luz({ x: p.x + ox, y: p.y + oy, z: p.z + oz, vx: -ox / vida, vy: -oy / vida, vz: -oz / vida, vida, s0: 0.1, s1: 0.22, ...(this.tema.tierra ? { forma: F.esquirla, giro: 6, c0: color, c1: this.tema.hondo } : { forma: F.chispa, estira: 1.2, c0: color, c1: this.tema.brillo, k: 2 }) });
     }
   }
 
@@ -260,8 +270,8 @@ export class EfectosJefe {
       this.huella = 0;
     }
     if (a === 'enrage') this.furia();
-    if (a === 'stagger') this.estallido(b.pos.x, this.gy(b.pos.x, b.pos.z) + b.S.height * 0.8, b.pos.z, 45, { c0: 0xfff6c0, c1: 0xffa020, v: 9 });
-    if (de === 'enter' && a === 'idle') { this.impacto(b.pos.x, b.pos.z, b.S.radius * 2.4, 1); this.columna(b.pos.x, b.pos.z, b.S.radius, b.S.height * 2, 1.2); b.ctx.chase.shake(0.25); }
+    if (a === 'stagger' && !T.tierra) this.estallido(b.pos.x, this.gy(b.pos.x, b.pos.z) + b.S.height * 0.8, b.pos.z, 45, { c0: 0xfff6c0, c1: 0xffa020, v: 9 });
+    if (de === 'enter' && a === 'idle') { this.impacto(b.pos.x, b.pos.z, b.S.radius * 2.4, 1); if (!T.tierra) this.columna(b.pos.x, b.pos.z, b.S.radius, b.S.height * 2, 1.2); b.ctx.chase.shake(0.25); }
     if (a === 'dead') {
       this.quita(this.aviso); this.quita(this.aro); this.quita(this.via);
       this.muerte = 0;
@@ -281,7 +291,7 @@ export class EfectosJefe {
       if (k) {
         _p.set(x, y + b.flyHeight + b.S.height * 0.6, z);
         this.absorbe(_p, this.avisoR * 0.7, 8);
-        this.luz({ x, y: _p.y, z, vida: 0.12, s0: b.S.radius * (0.6 + p * 1.6), forma: F.brillo, c0: T.vivo, c1: T.hondo, a: 0.4 * p });
+        if (!T.tierra) this.luz({ x, y: _p.y, z, vida: 0.12, s0: b.S.radius * (0.6 + p * 1.6), forma: F.brillo, c0: T.vivo, c1: T.hondo, a: 0.4 * p });
       }
       this.destello(x, y + b.S.height * 0.7, z, T.vivo, 6 + 28 * p, 0.12);
     }
@@ -305,9 +315,9 @@ export class EfectosJefe {
       const d = b.chargeDir, yc = y + b.flyHeight;
       for (let i = 0; i < this.veces(9); i++) {
         const px = x + rnd(-1, 1) * b.S.radius, pz = z + rnd(-1, 1) * b.S.radius;
-        this.luz({ x: px, y: yc + rnd(0.3, b.S.height), z: pz, vx: -d.x * rnd(5, 14), vz: -d.z * rnd(5, 14), freno: 2, vida: rnd(0.2, 0.45), s0: rnd(0.12, 0.24), s1: 0.05, forma: F.chispa, estira: 3, c0: T.brillo, c1: T.vivo, k: 2 });
+        this.luz({ x: px, y: yc + rnd(0.3, b.S.height), z: pz, vx: -d.x * rnd(5, 14), vz: -d.z * rnd(5, 14), freno: 2, vida: rnd(0.2, 0.45), s0: rnd(0.12, 0.24), s1: 0.05, ...(T.tierra ? { forma: F.esquirla, giro: 7, c0: 0x8a6438, c1: 0x4a3018 } : { forma: F.chispa, estira: 3, c0: T.brillo, c1: T.vivo, k: 2 }) });
       }
-      this.luz({ x: x + d.x * b.S.radius, y: yc + b.S.height * 0.5, z: z + d.z * b.S.radius, vida: 0.14, s0: b.S.radius * 2.2, forma: F.brillo, c0: T.vivo, c1: T.hondo, a: 0.45 });
+      if (!T.tierra) this.luz({ x: x + d.x * b.S.radius, y: yc + b.S.height * 0.5, z: z + d.z * b.S.radius, vida: 0.14, s0: b.S.radius * 2.2, forma: F.brillo, c0: T.vivo, c1: T.hondo, a: 0.45 });
       this.polvo(x, z, b.S.radius * 1.4, 3, 4);
       if (Math.hypot(x - (this.hx ?? 1e9), z - (this.hz ?? 1e9)) > 1.6) { // surco que queda por donde pasa
         this.hx = x; this.hz = z;

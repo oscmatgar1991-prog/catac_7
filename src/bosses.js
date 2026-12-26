@@ -1013,7 +1013,7 @@ function defineBoss(kind, flavor) {
   };
 }
 
-export const Minotauro = defineBoss('minotauro', { name: 'Minotauro', icon: '👹', color: 0xff6a1a, cssColor: '#ff8a1a', chargeName: 'Embestida', slamName: 'Golpe sísmico' });
+export const Minotauro = defineBoss('minotauro', { name: 'Minotauro', icon: '👹', color: 0xb8803c, cssColor: '#c8944c', chargeName: 'Embestida', slamName: 'Golpe sísmico' });
 export const Kerberos = defineBoss('kerberos', { name: 'Kerberos', icon: '🐕‍🦺', color: 0xff4a1a, cssColor: '#ff5a1a', chargeName: 'Mordisco en carga', slamName: 'Aliento de fuego' });
 export const Medusa = defineBoss('medusa', { name: 'Medusa', icon: '🐍', color: 0x3aff6a, cssColor: '#4aff7a', chargeName: 'Zarpazo de serpientes', slamName: 'Mirada petrificante' });
 export const Grifo = defineBoss('grifo', { name: 'Grifo', icon: '🦅', color: 0xd8b020, cssColor: '#e0b830', chargeName: 'Embestida desde la arena', slamName: 'Tormenta de arena' });
