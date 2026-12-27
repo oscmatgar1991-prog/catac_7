@@ -8,6 +8,7 @@ import { augmentSkeleton, poseAnatomy } from './anatomy.js';
 import { upgradeLira } from './characters/lira.js';
 import { upgradeKyraTails, snowFur } from './characters/kyratails.js';
 import { closeBodyHoles } from './characters/cierrahuecos.js';
+import { sinVelos } from './characters/sinvelos.js';
 
 /* Quita de la malla de los GLB las armas que venían incrustadas (katana, hacha, lanza a la espalda,
    bumerán): cada héroe solo debe llevar el arma nueva de src/weapons, y únicamente cuando la saca.
@@ -1501,6 +1502,8 @@ class GLBHero {
     this.kyraTails = null;
     if (def.id === 'kyra') { try { this.kyraTails = upgradeKyraTails(this); } catch (e) { console.warn('Kyra: no se pudieron mejorar las colas', e); } }
     if (def.id === 'kyra') { try { snowFur(this); } catch (e) { console.warn('Kyra: pelaje', e); } } // pelaje blanco nieve
+    // láminas entre brazo y cuerpo al levantar los brazos (characters/sinvelos.js): solo jago, kyra, lira y nilo
+    try { sinVelos(model, def.id); } catch (e) { console.warn(def.id, 'velos', e); }
     this.landT = 0; this.airT = 0;
     this._touched = new Set();
     const qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();
