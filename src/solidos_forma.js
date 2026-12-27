@@ -14,7 +14,7 @@ const BAJO = 0.6, ALTO = 1.4;          // franja del cuerpo sobre el suelo: por 
 const HUECO = 60;                      // huecos cerrados de menos casillas que esto (interior de un tronco…) también son macizos
 // plantas blandas que se atraviesan a propósito, y lo que ya tiene colisión propia o se mueve
 const BLANDOS = new Set(['helecho', 'mechon_hierba', 'shrub', 'arbusto_nieve', 'planta_tropical', 'palm']);
-const APARTE = /noria|puente|cascada|terreno|portal-roca|rescue-portal|vehiculo|heli|rueda|escalera/i;
+const APARTE = /castillo_puertas|noria|puente|cascada|terreno|portal-roca|rescue-portal|vehiculo|heli|rueda|escalera/i;
 
 export function solidosForma(scene, K, sc) {
   const solids = sc.solids || K.solids;
