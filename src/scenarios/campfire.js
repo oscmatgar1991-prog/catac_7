@@ -221,7 +221,7 @@ export function build(K, { scene }) {
     const ww = w * 0.7, dd = d * 0.72;                        // las paredes (el tejado sobresale por los lados)
     K.box(x, g0 - 2, z, ww, 1.97, dd, 0x8a8478, { tag: 'building' }); // cimientos bajo el suelo: sin huecos si el terreno baja
     K.solid(x - ww / 2, x + ww / 2, g0, g0 + H * 0.5, z - dd / 2, z + dd / 2, 'building');
-    K.buildings.push({ x, z, w: ww, d: dd, h: H * 0.5, roofY: g0 + H * 0.5, kind: 'casas de Paradise', solid: null });
+    K.buildings.push({ x, z, w: ww, d: dd, h: H * 0.5, roofY: g0 + H * 0.5, kind: 'casas de Ignárida', solid: null });
   };
   const crate = (x, z, h = 1.3) => { const g = G(x, z); K.box(x, g, z, 1.6, h, 1.6, 0x9a7040, { tag: 'crate' }); return g + h; };
   const MH = modelBatch();
@@ -279,7 +279,7 @@ export function build(K, { scene }) {
     const kind = special[key];
     const fz = L.face === 0 ? 1 : -1; // dirección hacia la calle
     if (kind === 'school') {
-      K.house({ x: L.x, z: L.z, w: 15, d: 7.5, h: 4.2, color: 0xffd46a, roofColor: 0x8a5a3a, roof: 'flat', facing: L.face, cand: 'escuela de Paradise' });
+      K.house({ x: L.x, z: L.z, w: 15, d: 7.5, h: 4.2, color: 0xffd46a, roofColor: 0x8a5a3a, roof: 'flat', facing: L.face, cand: 'escuela de Ignárida' });
       const top = crate(L.x - 9, L.z + fz * 1.5, 1.4); crate(L.x - 9, L.z - fz * 0.4, 2.8);
       for (let k = -2; k <= 2; k++) pine(L.x + k * 2.6, TOWN.y + 4.5, L.z);
       K.box(L.x, TOWN.y + 4.5, L.z - fz * 3.2, 0.12, 2.6, 0.12, 0xdddddd, { solid: false }); // mástil
@@ -344,17 +344,17 @@ export function build(K, { scene }) {
       rr(7.5, 9); rr(2.9, 3.4); rng.pick(wallCols); rng.pick(roofCols); rng.chance(0.4);
       if (roof === 'flat') { rng.range(0, 1); rng.range(0, 1); }
       placeHouse(L.x, L.z, L.face);
-      K.cand('street', L.x + 1.6, TOWN.y, L.z + fz * 4.7, { zone: 'casas de Paradise', type: 'ground' });
+      K.cand('street', L.x + 1.6, TOWN.y, L.z + fz * 4.7, { zone: 'casas de Ignárida', type: 'ground' });
       if (rng.chance(0.6)) { const ox = rr(-3.5, 3.5) + 4.5, sc = rr(0.6, 0.85); if (ox > 5.2) K.tree('broad', L.x + ox, L.z - fz * 0.5, sc); }
     } else if (pieceInfo('casas_campfire', 'casa')) {
       // CASAS_CAMP_FIRE: cada casa con su tamaño, un poco girada y desplazada en su parcela (pueblo de aspecto natural)
       const jx = rr(-0.9, 0.9), jz = rr(-0.5, 0.5), jr = rr(-0.16, 0.16);
       modelHouse(K, MH, { file: 'casas_campfire', piece: 'casa', H: rr(7.6, 9.2), doorYaw: 0, solidK: 0.8, solidTop: 0.62, sink: 0.12, fit: 0.78 },
-        { x: L.x + jx, z: L.z + jz, w: 9.5, d: 8, facing: L.face + jr, zone: 'casas de Paradise', base: TOWN.y });
+        { x: L.x + jx, z: L.z + jz, w: 9.5, d: 8, facing: L.face + jr, zone: 'casas de Ignárida', base: TOWN.y });
       if (rng.chance(0.6)) K.tree('broad', L.x + rr(-3.5, 3.5) + 5, L.z - fz * 0.8, rr(0.6, 0.85));
     } else {
       const roof = rng.chance(0.8) ? 'gable' : 'flat';
-      K.house({ x: L.x, z: L.z, w: rr(7.5, 9), d: 6, h: rr(2.9, 3.4), color: rng.pick(wallCols), roofColor: rng.pick(roofCols), roof, facing: L.face, chimney: rng.chance(0.4), cand: 'casas de Paradise' });
+      K.house({ x: L.x, z: L.z, w: rr(7.5, 9), d: 6, h: rr(2.9, 3.4), color: rng.pick(wallCols), roofColor: rng.pick(roofCols), roof, facing: L.face, chimney: rng.chance(0.4), cand: 'casas de Ignárida' });
       // porche y valla del jardín
       K.box(L.x, TOWN.y, L.z + fz * 3.6, 3.4, 0.35, 1.3, 0xb08860, { tag: 'porch' });
       K.cand('balcony', L.x + 0.8, TOWN.y + 0.36, L.z + fz * 3.6, { zone: 'porches' });

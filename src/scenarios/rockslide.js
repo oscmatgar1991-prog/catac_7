@@ -101,8 +101,8 @@ export function build(K, { scene }) {
   // retiraron). Se conservan los mismos puntos de rescate, ahora en el suelo ----
   {
     const mz = -24, mx = cx(mz) - 21;
-    for (const ox of [4.5, 9.5]) K.cand('street', mx + ox, G(mx + ox, mz + 1.8), mz + 1.8, { zone: 'mina de Pedregal', type: 'ground' });
-    for (let k = 0; k < 4; k++) K.cand('street', mx + rr(4, 12), G(mx + 6, mz), mz + rr(-3, 6), { zone: 'mina de Pedregal', type: 'ground' });
+    for (const ox of [4.5, 9.5]) K.cand('street', mx + ox, G(mx + ox, mz + 1.8), mz + 1.8, { zone: 'mina de Petrávora', type: 'ground' });
+    for (let k = 0; k < 4; k++) K.cand('street', mx + rr(4, 12), G(mx + 6, mz), mz + rr(-3, 6), { zone: 'mina de Petrávora', type: 'ground' });
   }
 
   // ---- boca de entrada del valle (detrás del inicio): torres de roca y peñascos (los arcos de piedra se retiraron) ----

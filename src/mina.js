@@ -359,7 +359,7 @@ export class Mina extends Interior {
   salidaCerca(P) { return this.local(P.pos.x, P.pos.z).w < 2.8; }
   meter(game) {
     this.entrar(game);
-    ui.banner('find', '⛏️ La mina de Pedregal', 'Tu dron te ilumina · explora las galerías y busca el huevo');
+    ui.banner('find', '⛏️ La mina de Petrávora', 'Tu dron te ilumina · explora las galerías y busca el huevo');
   }
   reset(game) { super.reset(game); this.cerrarPuerta(); audio.cueva(false); }
   interact(game) {
