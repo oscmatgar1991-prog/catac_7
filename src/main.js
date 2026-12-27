@@ -721,12 +721,21 @@ function setQuality(q) {
   }
   curW = 0;
   const label = `⚙ Calidad: ${q === 'high' ? 'Alta' : 'Media'}`;
-  $('btn-quality').textContent = label;
+  botonPortada('btn-quality', ICO.calidad, label);
   $('btn-quality2').textContent = label;
 }
+// En la portada los botones llevan icono dibujado (el texto es el mismo, sin el emoji que usa la pausa)
+const icono = (d) => `<svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const ICO = {
+  calidad: icono('M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5'),
+  sonido: icono('M4 9.500h3.500L12 5.500v13l-4.500-4H4zM16 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11'),
+  mudo: icono('M4 9.500h3.500L12 5.500v13l-4.500-4H4zM16 9.500l5 5M21 9.500l-5 5'),
+  emra: icono('M12 4v5M12 15v5M4 12h5M15 12h5M7 7l2.500 2.500M14.500 14.500 17 17M17 7l-2.500 2.500M9.500 14.500 7 17'),
+};
+const botonPortada = (id, ico, texto) => { $(id).innerHTML = `${ico}<span>${texto.replace(/^\S+\s/, '')}</span>`; };
 function labelSound() {
   const label = `${audio.muted ? '🔇' : '🔊'} Sonido: ${audio.muted ? 'No' : 'Sí'}`;
-  $('btn-sound').textContent = label;
+  botonPortada('btn-sound', audio.muted ? ICO.mudo : ICO.sonido, label);
   $('btn-sound2').textContent = label;
 }
 function toggleSound() {
@@ -769,7 +778,7 @@ function labelVoces() {
 // Ayudas de Emra (la ajolote guía): se activan o desactivan desde el menú y desde la pausa
 function labelGuia() {
   const t = `🪷 Ayudas de Emra: ${Save.guide.off ? 'No' : 'Sí'}`;
-  $('btn-guia').textContent = t; $('btn-guia2').textContent = t;
+  botonPortada('btn-guia', ICO.emra, t); $('btn-guia2').textContent = t;
 }
 function toggleGuia() {
   audio.click();
