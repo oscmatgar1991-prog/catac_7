@@ -14,7 +14,7 @@ export const historial = () => S().log.filter((c) => porId(c.id)).map((c) => ({ 
 const devuelto = () => S().log.reduce((t, c) => t + (/^(asp_[a-z]+_\d$|arm_)/.test(c.id) ? c.precio : 0), 0);
 export const creditos = () => Math.max(0, Math.floor((Save.data.score || 0) - S().spent + devuelto()));
 export const tiene = (id) => !!porId(id)?.incluido || S().owned.includes(id);
-export const equipado = (slot) => { const id = S().equipped[slot]; return id && tiene(id) ? porId(id) : null; };
+export const equipado = (slot) => { const id = S().equipped[slot]; return id && tiene(id) && !porId(id)?.oculto ? porId(id) : null; };
 export const estaEquipado = (a) => S().equipped[casilla(a)] === a.id;
 
 export function comprar(id) {

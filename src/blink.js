@@ -12,18 +12,19 @@ import { parpadosNilo } from './parpados_nilo.js';
    ====================================================================== */
 const EYES = {
   nilo: {
-    color: 0x9a7566, lash: 0x2e1c14, rx: 0.037, ry: 0.035, wink: true,
+    color: 0x9a7566, lash: 0x2e1c14, rx: 0.037, ry: 0.035, wink: false, // guiño desactivado de momento (poner true para recuperarlo)
     eyes: [
       { p: [-0.0719, 0.0425, 0.0753], n: [-0.133, 0.145, 0.981] },
       { p: [0.0752, 0.0448, 0.0702], n: [0.408, 0.258, 0.876] },
     ],
   },
-  // Dona (lince, ojos de distinto color): ojos más pequeños, pelaje naranja
+  // Dona (lince, ojos de distinto color): ojos almendrados e inclinados (giro), pelaje naranja
   lira: {
-    color: 0xc4642c, lash: 0x1e1008, rx: 0.03, ry: 0.028,
+    color: 0xd0621f, lash: 0x1e1008, rx: 0.0295, ry: 0.0185, abre: 0.17, pestana: 1.05,
+    claro: 1.2, mezcla: 0.55, saliente: 0.0055, pecas: true, // pelaje naranja con motas y párpado pegado al ojo
     eyes: [
-      { p: [-0.054, 0.0428, 0.0539], n: [-0.381, 0.027, 0.924] },
-      { p: [0.0505, 0.0337, 0.061], n: [0.014, -0.252, 0.968] },
+      { p: [-0.0432, 0.0405, 0.057], n: [-0.3, 0.02, 0.95], giro: -0.5 },
+      { p: [0.0585, 0.0378, 0.06], n: [0.12, -0.1, 0.99], giro: 0.52 },
     ],
   },
 };
@@ -37,43 +38,12 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function makeBlink(id, headBone, opts = {}) {
   const D = EYES[id];
   if (!D || !headBone) return null;
-  const propios = id === 'nilo' ? parpadosNilo(headBone, D) : null; // Nilo: párpados anatómicos (parpados_nilo.js)
-  const sc = D.rx / 0.037; // los grosores se escalan con el tamaño del ojo (Nilo = 1)
-  const geo = new THREE.SphereGeometry(1, 20, 14);
-  const lidMat = new THREE.MeshStandardMaterial({ color: D.color, roughness: 0.92, metalness: 0 });
-  const lashMat = new THREE.MeshStandardMaterial({ color: D.lash, roughness: 0.8, metalness: 0 });
-  const lids = (propios ? [] : D.eyes).map((e) => {
-    const n = new THREE.Vector3().fromArray(e.n).normalize();
-    const x = new THREE.Vector3().crossVectors(UP, n).normalize(), y = new THREE.Vector3().crossVectors(n, x).normalize();
-    const g = new THREE.Group();
-    g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n));
-    g.position.fromArray(e.p).addScaledVector(n, 0.002 * sc);
-    const lid = new THREE.Mesh(geo, lidMat), lash = new THREE.Mesh(geo, lashMat);
-    lid.frustumCulled = lash.frustumCulled = false;
-    lid.renderOrder = lash.renderOrder = 3;
-    g.add(lid, lash); g.visible = false;
-    headBone.add(g);
-    return { g, lid, lash };
-  });
-  const rz = 0.0085 * sc;
+  const propios = parpadosNilo(headBone, D); // Nilo y Dona: párpados anatómicos (parpados_nilo.js)
   // set(k) cierra los dos ojos; set(k, i) cierra solo el ojo i (guiño); el otro queda abierto
-  const set = (k, only) => {
-    if (propios) return propios.set(k, only);
-    for (let i = 0; i < lids.length; i++) {
-      const L = lids[i];
-      const k_ = only === undefined || only === i ? k : 0;
-      L.g.visible = k_ > 0.02;
-      if (!L.g.visible) continue;
-      L.lid.scale.set(D.rx, D.ry * k_, rz);
-      L.lid.position.y = D.ry * (1 - k_);                       // el borde superior queda fijo y el inferior baja
-      L.lash.scale.set(D.rx * 0.92, (0.0026 + 0.001 * k_) * sc, rz * 1.08);
-      L.lash.position.y = D.ry - 2 * D.ry * k_ + 0.0008;        // pestaña en el borde inferior del párpado
-      L.lash.visible = k_ > 0.12;
-    }
-  };
+  const set = (k, only) => propios.set(k, only);
   // temporización: cierra en 0,07 s, mantiene 0,04 s y abre en 0,1 s; cada 2,5–6 s (a veces un doble parpadeo)
   const st = { t: 0, wait: 1.5 + Math.random() * 2, again: 0 };
-  const DUR = 0.21;
+  const ABRE = D.abre || 0.1, DUR = 0.11 + ABRE; // Dona abre algo más despacio que cierra
   // guiño: un solo ojo, cierra en 0,12 s, aguanta 0,55 s y abre en 0,25 s; cada 12–16 s (o al pedirlo). Mientras dura
   // se expone w (0..1) para que el menú incline un poco la cabeza hacia ese lado
   const wk = { t: -1, eye: 0, wait: 6 + Math.random() * 6, w: 0 };
@@ -96,7 +66,7 @@ export function makeBlink(id, headBone, opts = {}) {
       if (st.t === 0) { st.wait -= dt; if (st.wait > 0) return; st.t = 0.0001; }
       st.t += dt;
       const u = st.t;
-      const k = u < 0.07 ? u / 0.07 : u < 0.11 ? 1 : Math.max(0, 1 - (u - 0.11) / 0.1);
+      const k = u < 0.07 ? u / 0.07 : u < 0.11 ? 1 : Math.max(0, 1 - (u - 0.11) / ABRE);
       set(k * k * (3 - 2 * k));
       if (u >= DUR) {
         st.t = 0; set(0);
@@ -105,9 +75,7 @@ export function makeBlink(id, headBone, opts = {}) {
     },
     pose: set, // (pruebas) fuerza un cierre concreto 0..1
     dispose() {
-      propios?.dispose();
-      for (const L of lids) headBone.remove(L.g);
-      geo.dispose(); lidMat.dispose(); lashMat.dispose();
+      propios.dispose();
     },
   };
 }

@@ -122,7 +122,8 @@ for (const [id, nombre, rareza, zona, c1, c2] of [
   ['fenrir', 'Fenrir', 'legendario', 'Glacier', '#9ad8ff', '#ffffff'],
   ['leviatan', 'Leviatán', 'mitico', 'Apocalia', '#6a80ff', '#c0a0ff'],
 ]) G('jefe', `jefe_${id}`, nombre, rareza, { fx: fx('jefe', c1, c2, { modelo: `jefe_${id}` }) }, `Jefe de zona de ${zona}. Equípalo y juega siendo él, con los poderes del héroe que elijas.`);
-G('gesto', 'ges_saludo', 'Saludo Galáctico', 'comun', { clip: 'saludo' }, 'Saluda con todo el cuerpo. En partida: tecla Y o el botón de gesto.');
+G('gesto', 'ges_saludo', 'Saludo Galáctico', 'comun', { clip: 'saludo', oculto: true }, // retirado de momento: quitar «oculto» para recuperarlo
+  'Saluda con todo el cuerpo. En partida: tecla Y o el botón de gesto.');
 G('gesto', 'ges_baile', 'Baile Antigravedad', 'raro', { clip: 'baile' }, 'Ritmo de la estación. Tecla Y o botón de gesto.');
 G('gesto', 'ges_giro', 'Tornado de Alegría', 'epico', { clip: 'salto' }, 'Salto con giro completo. Tecla Y o botón de gesto.');
 G('gesto', 'ges_triunfo', 'Celebración Estelar', 'legendario', { clip: 'triunfo' }, 'Puños al cielo y saltos. Tecla Y o botón de gesto.');

@@ -129,6 +129,7 @@ export class Tienda {
   /* ---------- lista y ficha ---------- */
   articulos() {
     return ARTICULOS.filter((a) => {
+      if (a.oculto) return false;
       if (this.mios && (a.incluido || !tiene(a.id))) return false;
       if (this.cat === 'mundos') return COLECCIONES.find((c) => c.id === this.coleccion).piezas.includes(a.id);
       if (a.cat !== this.cat) return false;
@@ -186,6 +187,7 @@ export class Tienda {
   /* ---------- vista 3D ---------- */
   limpiarVista() {
     this.coreo.parar();
+    const escenario = this.stage(); if (escenario) escenario.aire = 0;
     if (this.aura) { this.aura.dispose(); this.aura = null; }
     if (this.efecto) { this.efecto.dispose(); this.efecto = null; }
     if (this.estela) { this.estela.dispose(); this.estela = null; }
@@ -238,7 +240,7 @@ export class Tienda {
     if (aura) { this.aura = crearAura(aura.fx); st.scene.add(this.aura.g); }
     if (efecto) { this.efecto = crearAura(efecto.fx); st.scene.add(this.efecto.g); }
     if (estela) { this.estela = new Estela(estela.fx); st.scene.add(this.estela.g); }
-    if (a?.clip) this.coreo.iniciar(model, a.clip);
+    if (a?.clip) { this.coreo.iniciar(model, a.clip); st.aire = 1; } // gestos y poses: el héroe entero también al saltar
   }
   tarjeta(a, heroId) {
     const de = (tipo) => (a.tipo === tipo ? a : equipado(`${tipo}:${heroId}`) || equipado(tipo));

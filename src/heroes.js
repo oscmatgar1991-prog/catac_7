@@ -6,6 +6,8 @@ import { makeCanvas, texFromCanvas, makeRng, clamp, lerp, damp, TAU } from './ut
 import STRIP from './weapons/strip.json';
 import { augmentSkeleton, poseAnatomy } from './anatomy.js';
 import { upgradeLira } from './characters/lira.js';
+import { separadorDeColas } from './characters/colas.js';
+import { mejorarOjos } from './characters/ojos.js';
 import { upgradeKyraTails, snowFur } from './characters/kyratails.js';
 import { closeBodyHoles } from './characters/cierrahuecos.js';
 import { sinVelos } from './characters/sinvelos.js';
@@ -1504,6 +1506,8 @@ class GLBHero {
     if (def.id === 'kyra') { try { snowFur(this); } catch (e) { console.warn('Kyra: pelaje', e); } } // pelaje blanco nieve
     // láminas entre brazo y cuerpo al levantar los brazos (characters/sinvelos.js): solo jago, kyra, lira y nilo
     try { sinVelos(model, def.id); } catch (e) { console.warn(def.id, 'velos', e); }
+    this.colas = separadorDeColas(this, def.id); // colas que no atraviesan brazos, manos ni piernas (Kyra, Dona, Voya)
+    try { mejorarOjos(model, def.id); } catch (e) { console.warn(def.id, 'ojos', e); } // córnea e iris de Dona y Nilo (solo sombreado)
     this.landT = 0; this.airT = 0;
     this._touched = new Set();
     const qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();
@@ -1604,6 +1608,8 @@ class GLBHero {
     if (this.poseFx) { this.root.updateMatrixWorld(true); this.poseFx(this.bones, dt, this.t, this.boneTools); }
     if (this.anatomy) poseAnatomy(this.anatomy, { ...this.handPose, walk: this.phase, speed: run, grounded: !air && !swim });
     if (this.upgrade) this.upgrade.update(dt, { ...s, grounded: !air, swimming: swim }, run);
+    // última capa de la cola (no durante un poder que la usa como arma ni la fusión de las de Kyra)
+    if (this.colas && this.mixer && !this.tailFx && !this.tailFuse && !swim) this.colas.separar(dt, 'base', (b) => this._touched.add(b));
     // movimiento procedural adicional (inclinación y rebote) que se suma a las animaciones del GLB
     const b = this.body;
     const bob = this.mixer ? 0 : Math.abs(Math.sin(this.phase)) * 0.07 * Math.min(run, 1.3);

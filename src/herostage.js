@@ -605,6 +605,8 @@ export class HeroStage {
       const sg = side === 'L' ? 1 : -1;
       L.wings[side].forEach((b, i) => rotAdd(b, _Z, sg * 0.02 * Math.sin(t * 0.8 + i * 0.6 + (side === 'L' ? 0 : 1.3))));
     }
+    // COLAS: lo último, para que el balanceo de espera no las meta en brazos ni piernas (characters/colas.js)
+    if (this.hero && this.hero.colas) this.hero.colas.separar(dt, 'vida');
   }
 
   // al salir de la pantalla: el modelo vuelve al juego tal como estaba
@@ -637,12 +639,14 @@ export class HeroStage {
     cam.aspect = W / H;
     // el héroe entero (con la plataforma) ocupa el 78 % del alto libre, sin cortar cabeza ni pies
     const tH = Math.tan((cam.fov * Math.PI) / 360);
-    const needH = hh * 1.06 + PLAT_H * 0.6;
+    // aire: sitio por arriba para saltos y brazos en alto de los gestos (lo pide la Estación Nexus)
+    this.aireK = (this.aireK || 0) + ((this.aire || 0) - (this.aireK || 0)) * 0.1;
+    const needH = hh * 1.06 * (1 + 0.42 * this.aireK) + PLAT_H * 0.6;
     const needW = Math.max(1.0, hh * 0.8);
     const dH = needH / (2 * tH * bh);
     const dW = needW / (2 * tH * cam.aspect * bw);
     const d = Math.max(dH, dW, 2.0) * (this.zoom || 1); // zoom: inspección en la Estación Nexus
-    const cy = (PLAT_H * 0.4 + hh * 1.08) * 0.5 + 0.02;
+    const cy = (PLAT_H * 0.4 + hh * 1.08) * 0.5 + 0.02 + hh * 0.21 * this.aireK;
     const sway = Math.sin(this.t * 0.25) * 0.06;
     cam.position.set(Math.sin(sway) * d, cy + d * 0.07, Math.cos(sway) * d);
     cam.lookAt(0, cy, 0);

@@ -242,7 +242,7 @@ export class Coreografia {
   parar() { this.restaurar(); this.clip = null; }
   get activa() { return !!this.clip; }
   restaurar() {
-    for (const [o, q] of this.guardado) o.quaternion.copy(q);
+    for (let i = this.guardado.length - 1; i >= 0; i--) this.guardado[i][0].quaternion.copy(this.guardado[i][1]);
     this.guardado.length = 0;
     if (this.raiz) { const [r, y, ry, x, z] = this.raiz; r.position.x -= x; r.position.z -= z; r.position.y = y; r.rotation.y = ry; this.raiz = null; }
   }
@@ -259,6 +259,8 @@ export class Coreografia {
     this.raiz = [r, r.position.y, r.rotation.y, x, z];
     r.position.x += x; r.position.z += z; r.position.y += p.dy || 0; r.rotation.y += p.yaw || 0;
     this.brazos(p, B, r);
+    // las colas se apartan también de la postura del gesto (se deshace junto con ella)
+    if (this.model.colas) this.model.colas.separar(dt, 'gesto', (b) => this.guardado.push([b, b.quaternion.clone()]));
   }
   brazos(p, B, r) {
     if (!p.brazos) return;

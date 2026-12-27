@@ -24,7 +24,7 @@ function lectorDeTextura(mapa) {
 }
 
 // mechones cortos, como los del resto de su cara (se multiplican por el color del pelaje)
-function texturaPelo() {
+function texturaPelo(pecas) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
   const g = c.getContext('2d'); g.fillStyle = 'rgb(232,232,232)'; g.fillRect(0, 0, 256, 128);
   let z = 7; const azar = () => ((z = (z * 16807) % 2147483647) / 2147483647);
@@ -32,6 +32,9 @@ function texturaPelo() {
     const x = azar() * 256, y = azar() * 128, largo = 6 + azar() * 10, v = azar() < 0.5 ? 150 + azar() * 50 : 245 + azar() * 10, caida = (x / 256 - 0.5) * 9;
     g.strokeStyle = `rgba(${v},${v * 0.97},${v * 0.94},0.75)`; g.lineWidth = 0.8 + azar() * 1.4;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + caida, y + largo); g.stroke();
+  }
+  if (pecas) for (let i = 0; i < 26; i++) { // motas como las de su frente
+    g.fillStyle = 'rgba(70,45,35,0.55)'; g.beginPath(); g.ellipse(azar() * 256, azar() * 128, 3 + azar() * 4, 4 + azar() * 6, azar() - 0.5, 0, Math.PI * 2); g.fill();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -50,13 +53,14 @@ export function parpadosNilo(hueso, D) {
     const mapa = [].concat(malla.material)[0]?.map; if (mapa) leer = lectorDeTextura(mapa);
   }
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, side: THREE.DoubleSide });
-  const matPelo = mat.clone(); matPelo.map = texturaPelo();
+  const matPelo = mat.clone(); matPelo.map = texturaPelo(D.pecas);
   const geos = [], rx = D.rx * 1.14, ry = D.ry * 1.16;
   const base = new THREE.Color(D.color), oscuro = new THREE.Color(D.lash);
 
   const ojos = D.eyes.map((e) => {
     const n = new THREE.Vector3().fromArray(e.n).normalize();
     const x = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n).normalize(), y = new THREE.Vector3().crossVectors(n, x).normalize();
+    if (e.giro) { x.applyAxisAngle(n, e.giro); y.applyAxisAngle(n, e.giro); } // ojo almendrado e inclinado (Dona)
     const c = new THREE.Vector3().fromArray(e.p);
     const local = cerca.map((q) => { const d = q.p.clone().sub(c); return { a: d.dot(x), b: d.dot(y), d: d.dot(n), u: q.u, v: q.v }; });
 
@@ -74,6 +78,8 @@ export function parpadosNilo(hueso, D) {
         rej[j * G + i] = Math.max(t / k, s[j * G + i]); // nunca por debajo del ojo: no asoma a través del párpado
       }
     }
+    // las pestañas pintadas sobresalen en la malla: sin tope, el párpado quedaría abultado
+    if (D.saliente) for (let k = 0; k < rej.length; k++) rej[k] = Math.min(rej[k], D.saliente);
     const relieve = (a, b) => {
       const fi = Math.min(G - 1.001, Math.max(0, (a / rx + 1) / 2 * (G - 1))), fj = Math.min(G - 1.001, Math.max(0, (b / ry + 1) / 2 * (G - 1)));
       const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
@@ -86,7 +92,7 @@ export function parpadosNilo(hueso, D) {
       if (leer) for (const q of local) { const h = q.b * signo; if (Math.abs(q.a - a) < 0.012 && h > ry * 1.02 && h < ry * 1.6) { const col = leer(q.u, q.v); if (col[0] > 0.3 && col[0] >= col[2]) { t[0] += col[0]; t[1] += col[1]; t[2] += col[2]; k++; } } }
       return k > 2 ? new THREE.Color().setRGB(t[0] / k, t[1] / k, t[2] / k, THREE.SRGBColorSpace) : base.clone();
     });
-    const suavizar = (l) => l.map((col, i) => { const o = new THREE.Color(0, 0, 0); let k = 0; for (let d = -3; d <= 3; d++) if (l[i + d]) { o.add(l[i + d]); k++; } return o.multiplyScalar(1 / k * 1.34).lerp(base, 0.1); });
+    const suavizar = (l) => l.map((col, i) => { const o = new THREE.Color(0, 0, 0); let k = 0; for (let d = -3; d <= 3; d++) if (l[i + d]) { o.add(l[i + d]); k++; } return o.multiplyScalar(1 / k * (D.claro || 1.34)).lerp(base, D.mezcla || 0.1); });
     const arriba = suavizar(franja(1)), abajo = suavizar(franja(-1));
 
     const g = new THREE.Group(); g.visible = false; hueso.add(g);
@@ -120,7 +126,7 @@ export function parpadosNilo(hueso, D) {
           tono.copy(abajo[i]).lerp(arriba[i], 0.45).lerp(oscuro, 0.18 * Math.pow(f, 4));
           poner(inf, j * (NU + 1) + i, a, -alto + (bordeI + alto) * f, 0.0009 + abombado * 0.7, tono);
         }
-        const grosor = D.ry * (0.05 + 0.09 * ovalo) * Math.min(1, k * 1.6); // pestaña afinada en las puntas
+        const grosor = D.ry * (0.05 + 0.09 * ovalo) * (D.pestana || 1) * Math.min(1, k * 1.6); // pestaña afinada en las puntas
         for (let j = 0; j <= 2; j++) poner(pestana, j * (NU + 1) + i, a * 0.97, bordeS + grosor * (j - 1), 0.0036 + (j === 1 ? 0.0008 : 0), oscuro);
       }
       for (const geo of [sup, inf, pestana]) { geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.computeVertexNormals(); }
