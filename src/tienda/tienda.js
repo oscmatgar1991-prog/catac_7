@@ -16,6 +16,9 @@ const nombreHeroe = (id) => HEROES.find((h) => h.id === id)?.name || id;
 const ICONO_CAT = Object.fromEntries(CATEGORIAS.map((c) => [c.id, c.icono]));
 const CLASICAS = ['arma', 'gesto']; // estas dos se quedan exactamente como estaban
 
+// giro con el que se presenta cada jefe (radianes; 0.3 = casi de frente, -PI/2 = perfil mirando a la izquierda)
+const GIRO_JEFE = { jefe_long: -Math.PI / 2, jefe_leviatan: -0.6 };
+
 export class Tienda {
   constructor({ stage, audio, onSalir }) {
     this.stage = stage; this.audio = audio; this.onSalir = onSalir;
@@ -221,8 +224,11 @@ export class Tienda {
       st.release(); this.model = null; this.vistaHeroe = null;
       this.jefeVista = pieza(a.fx.modelo, 1.95); this.jefeVista.position.y = 1.22; st.scene.add(this.jefeVista);
       st.setColor(a.fx.color);
+      // al elegirlo aparece en su posición de presentación; después se gira y se acerca libremente
+      if (this.giroDe !== a.id) { this.giroDe = a.id; st.yaw = GIRO_JEFE[a.fx.modelo] ?? 0.3; st.yawV = 0; st.zoom = 1; }
       return;
     }
+    this.giroDe = null;
     const def = HEROES.find((h) => h.id === heroId);
     const model = getHeroModel(def.id);
     if (antes !== def.id || !this.model) {
