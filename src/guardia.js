@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Orc } from './orcs.js';
+import { bloquea } from './colision_actor.js';
 import { EJERCITO, modeloEnemigo } from './enemigos.js';
 import { CFG } from './terrain.js';
 import { ui } from './ui.js';
@@ -18,6 +19,7 @@ function zonas(game, n, egg) {
     if (it.kind !== 'cone') continue;
     const y = p.floorY(it.x, it.z, it.y + 0.5);
     if (w.hasWater && y < w.waterY + 0.2) continue;
+    if (bloquea(w, it.x, it.z, 0.7, y, 1.8)) continue; // nadie nace metido en una roca, un árbol o una pared
     if ([[2, 0], [-2, 0], [0, 2], [0, -2]].some(([ox, oz]) => Math.abs(p.floorY(it.x + ox, it.z + oz, y + 1) - y) > 1.2)) continue;
     if (Math.hypot(it.x - S.x, it.z - S.z) < 20 || (egg && Math.hypot(it.x - egg.x, it.z - egg.z) < 16)) continue;
     if (victims.some((v) => v.root && Math.hypot(v.root.position.x - it.x, v.root.position.z - it.z) < 6)) continue;
@@ -114,6 +116,19 @@ export class Guardian extends Orc {
   }
 }
 
+// ¿se puede ir andando en línea recta de (x0, z0) a (x1, z1) sin chocar con nada ni saltar desniveles?
+function aPie(game, x0, z0, x1, z1, piso) {
+  const p = game.player, w = game.world, n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4);
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n, y = p.floorY(x, z, piso + 1.2);
+    if (Math.abs(y - piso) > 0.9) return false;
+    // (junto al propio huevo puede haber un pedestal: el primer metro no cuenta)
+    if (Math.hypot(x - x0, z - z0) > 1.6 && bloquea(w, x, z, 0.55, y, 1.8)) return false;
+    piso = y;
+  }
+  return true;
+}
+
 // puntos con suelo a la altura del huevo, repartidos a su alrededor
 function spots(game, egg, n, hueco = 2) {
   const p = game.player, out = [];
@@ -123,6 +138,9 @@ function spots(game, egg, n, hueco = 2) {
       const a = k * Math.PI * (7 / 12) + r, x = egg.x + Math.sin(a) * r, z = egg.z + Math.cos(a) * r;
       const y = p.floorY(x, z, fy + 1.5);
       if (Math.abs(y - fy) > tol || out.some((o) => Math.hypot(o.x - x, o.z - z) < hueco)) continue;
+      // el puesto debe estar despejado y comunicado en línea recta con el huevo: nadie nace dentro de una roca,
+      // tras un muro ni al otro lado de una reja
+      if (!aPie(game, egg.x, egg.z, x, z, fy)) continue;
       out.push(new THREE.Vector3(x, y, z));
     }
     if (out.length >= n) break;

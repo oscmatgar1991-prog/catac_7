@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
-import { empujar, bloquea, apoyo } from './colision_actor.js';
+import { empujar, bloquea, apoyo, hundido } from './colision_actor.js';
 import { guiar } from './navegacion.js';
 import { ARENA } from './arena.js';
 import { newStatus, tickStatus } from './combat.js';
@@ -245,9 +245,12 @@ export class Soldier {
     const cw = this.combat.game.world, h = terrainH(x, z);
     if (cw && cw.climbLimit && h > terrainH(x0, z0) + 0.1 + 0.9 * Math.hypot(x - x0, z - z0)) return null;
     if (cw && cw.muro && cw.muro(x, z, terrainH(x0, z0), x - x0, z - z0)) return null;
-    if (this.guard) return h;
     const r = this.radius * 0.8, y = piso ?? this.pos.y;
-    if (bloquea(cw, x, z, r, y, this.barH) && !bloquea(cw, x0, z0, r, y, this.barH)) return null;
+    // solo vale un paso que no lo meta en un obstáculo; si ya estaba dentro, uno que lo saque (nunca uno que lo hunda más:
+    // antes, con solo rozar algo, cualquier dirección valía y las rutas salían a través de barandillas y paredes)
+    const dentro = hundido(cw, x, z, r, y, this.barH);
+    if (dentro > 0.006 && dentro > hundido(cw, x0, z0, r, y, this.barH) - 0.004) return null;
+    if (this.guard) return h; // (los guardianes del huevo calculan su suelo en guardia.js, pero tampoco atraviesan nada)
     return apoyo(cw, x, z, this.radius, y, h); // suelo o escalón en el que quedaría
   }
   pisoActual() { return this.pos.y; }

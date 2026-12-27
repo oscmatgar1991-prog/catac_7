@@ -11,7 +11,7 @@ const STYLES = {
   oasis: { sign: 'REFUGIO', signBg: '#8a6a10', disc: 0xc9b48a, tents: [0xe8d8b0, 0xc0392b, 0xe8d8b0], extra: 'palms' },
   lodge: { sign: 'REFUGIO', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: 'lodge' },
   nivoria: { sign: 'REFUGIO', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: null, face: { x: 30, z: -70 } }, // sin cabaña; el portal mira a la carretera por la que se llega
-  mine: { sign: 'REFUGIO', signBg: '#4a4b55', disc: 0x8a8c94, tents: [0xe8e8e4, 0xe8853a, 0xe8e8e4], extra: 'bunker' }, // Rockslide
+  mine: { sign: 'REFUGIO', signBg: '#4a4b55', disc: 0x8a8c94, tents: [0xe8e8e4, 0xe8853a, 0xe8e8e4], extra: 'bunker', cartelIzq: true }, // Rockslide
   farm: { sign: 'REFUGIO', signBg: '#1a6a3a', disc: 0xb8aa88, tents: [0xf0f0e0, 0x2e86c1, 0xf0f0e0], extra: 'tank' },
   apocalia: { sign: 'REFUGIO', signBg: '#4a1a6a', disc: 0x4a4e58, tents: [0x8a8e98, 0xff8a2a, 0x8a8e98], extra: null }, // helipuerto de metal; pilares de energía alrededor (apocalia_fx.js)
   quake: { sign: 'REFUGIO', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
@@ -217,7 +217,9 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
   const keep = refugeKeepOut(eg);
   const free = (x, z) => Math.hypot(x, z) < 9 && !keep.some((b) => x > b[0] - 0.6 && x < b[1] + 0.6 && z > b[2] - 0.6 && z < b[3] + 0.6);
   const tries = [];
-  for (const lat of [3.9, 4.4, 5.0, 3.6]) for (const fw of [3.0, 2.2, 3.8, 1.5]) for (const sg of [1, -1]) tries.push([lat, fw, sg]);
+  // (lado preferido: con `cartelIzq` a la izquierda de la puerta según se llega, como en el mundo del agua)
+  for (const lados of st.cartelIzq ? [[-1], [1]] : [[1, -1]])
+    for (const lat of [3.9, 4.4, 5.0, 3.6]) for (const fw of [3.0, 2.2, 3.8, 1.5]) for (const sg of lados) tries.push([lat, fw, sg]);
   for (const [lat, fw, sg] of tries) {
     const sx = pf.lx + qx * lat * sg + fx * fw, sz = pf.lz + qz * lat * sg + fz * fw;
     const gx = pf.lx - qx * (lat - 0.2) * sg + fx * (fw - 0.5), gz = pf.lz - qz * (lat - 0.2) * sg + fz * (fw - 0.5);

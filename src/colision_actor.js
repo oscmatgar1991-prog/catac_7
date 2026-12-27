@@ -43,6 +43,14 @@ export function bloquea(world, x, z, r, y, h) {
   return world.solidsNear(x - r, x + r, z - r, z + r, lista).some((s) => salida(s, x, z, r, y, h));
 }
 
+// cuánto se mete el cuerpo en lo que hay ahí (0 = libre o solo rozando)
+export function hundido(world, x, z, r, y, h) {
+  if (!world || !world.solidsNear) return 0;
+  let n = 0;
+  for (const s of world.solidsNear(x - r, x + r, z - r, z + r, lista)) { const d = salida(s, x, z, r, y, h); if (d) n = Math.max(n, Math.hypot(d[0], d[1])); }
+  return n;
+}
+
 // suelo bajo los pies: el terreno o un escalón, losa o plataforma que ya tenga a su altura
 export function apoyo(world, x, z, r, y, suelo) {
   let alto = suelo;

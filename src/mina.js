@@ -83,7 +83,8 @@ export class Mina extends Interior {
   local(x, z) { const dx = x - this.ex, dz = z - this.ez; return { u: dx * this.l.x + dz * this.l.z, w: dx * this.d.x + dz * this.d.z }; }
   medalla() {
     const p = this.enMina(ALTAR[0], ALTAR[1], 1.45), q = this.puerta().pos;
-    return { x: p.x, y: p.y, z: p.z, kind: 'medal', secret: 'mina', solid: true, interior: true, guardAt: { x: q.x, y: q.y + 1.5, z: q.z } };
+    const gx = q.x - 7.7, gz = q.z; // los guardianes vigilan FUERA, al pie de los escalones: nunca tras la reja
+    return { x: p.x, y: p.y, z: p.z, kind: 'medal', secret: 'mina', solid: true, interior: true, guardAt: { x: gx, y: terrainH(gx, gz) + 1.5, z: gz } };
   }
 
   /* ------------------------------- interior ------------------------------- */
@@ -190,7 +191,12 @@ export class Mina extends Interior {
   }
 
   /* ------------------------------- bocamina (mina_entrada.js) ------------------------------- */
-  colisiones(K) { this.colReja = colisionesEntrada(K); this.rejaY = [this.colReja.y0, this.colReja.y1]; }
+  colisiones(K) {
+    this.colReja = colisionesEntrada(K); this.rejaY = [this.colReja.y0, this.colReja.y1];
+    // PASO LIBRE de la bocamina: la entrada ya tiene sus colisiones exactas. Sin esta reserva, la red automática
+    // (solidos_forma.js) convertía los escalones, la plataforma y el arco en muros atravesados en el paso
+    for (let p = -7; p <= 6.2; p += 1.2) (K.libre || (K.libre = [])).push({ x: this.ex + p, z: this.ez, r: 2.1 });
+  }
 
   /* ------------------------------- puerta de la cámara: solo la abre la luz del dron ------------------------------- */
   construirPuerta(mat) {
@@ -371,7 +377,9 @@ export class Mina extends Interior {
     }
     if (!this.cercaPuerta(P)) return false;
     if (!this.libre(game)) { game.noriaAviso('🛡️ Vence a los guardianes para que se levante la reja'); return true; }
-    return false;
+    if (!this.puede(P)) return false;
+    this.meter(game); // al pulsar el botón se entra (además de poder entrar andando por el túnel)
+    return true;
   }
   prompt(game, KEY) {
     const P = game.player;
@@ -381,6 +389,6 @@ export class Mina extends Interior {
       return null;
     }
     if (!this.cercaPuerta(P)) return null;
-    return this.libre(game) ? '⛏️ Entra en la mina' : '🔒 Reja cerrada · vence a los guardianes';
+    return this.libre(game) ? `${KEY('E', '⛏️')} Entra en la mina` : '🔒 Reja cerrada · vence a los guardianes';
   }
 }
