@@ -25,7 +25,7 @@ export const CATEGORIAS = [
 ];
 
 export const MUNDOS = [
-  ['campfire', 'Camp Fire'], ['sandstorm', 'Dust Storm'], ['quake', 'Earthquake'], ['rockslide', 'Rockslide'], ['hurricane', 'Hurricane'],
+  ['campfire', 'Camp Fire'], ['sandstorm', 'Desert Wrath'], ['quake', 'Earthquake'], ['rockslide', 'Rockslide'], ['hurricane', 'Hurricane'],
   ['flood', 'Tsunami'], ['fire', 'Volcano'], ['ice', 'Glacier'], ['extreme', 'Apocalia'],
 ];
 
@@ -113,7 +113,7 @@ for (const [id, nombre, rareza, c1, c2, desc] of [
 // jefes de zona: se compran para jugar siendo ellos (cambia lo que se ve; poderes y estadísticas, los del héroe)
 for (const [id, nombre, rareza, zona, c1, c2] of [
   ['fenix', 'Fénix Oscuro', 'legendario', 'Camp Fire', '#ff3a10', '#ffb02a'],
-  ['grifo', 'Grifo', 'legendario', 'Dust Storm', '#e0b830', '#fff0b0'],
+  ['grifo', 'Grifo', 'legendario', 'Desert Wrath', '#e0b830', '#fff0b0'],
   ['minotauro', 'Minotauro', 'legendario', 'Earthquake', '#c8944c', '#ffe0a0'],
   ['medusa', 'Medusa', 'legendario', 'Rockslide', '#3aff6a', '#d0ffd8'],
   ['long', 'Long', 'legendario', 'Hurricane', '#5ac8ff', '#e0f4ff'],

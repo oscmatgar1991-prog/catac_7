@@ -26,10 +26,10 @@ const LEVELS_BASE = [
     boss: 'fenix', bossName: 'Fénix Oscuro', bossTitle: 'Ignivar, el Fénix Oscuro',
   },
   {
-    n: 2, id: 'sandstorm', scenario: 'sandstorm', icon: '🏜️', kicker: 'MUNDO 2 · DUST STORM', name: 'Dust Storm', place: 'Haboura: desierto con dunas, pueblo de adobe y oasis', color: '#D6A84F', d: 5,
+    n: 2, id: 'sandstorm', scenario: 'sandstorm', icon: '🏜️', kicker: 'MUNDO 2 · DESERT WRATH', name: 'Desert Wrath', place: 'Haboura: desierto con dunas, pueblo de adobe y oasis', color: '#D6A84F', d: 5,
     desc: 'Una gran tormenta de arena reduce la visibilidad a casi nada. Dunas que cambian las rutas y arena por todas partes.',
     time: 600, people: 9, animals: 5, minSep: 16, minStart: 32, hz: 1.45, obstacles: 4, best: ['aire', 'tierra'],
-    gauge: 'ARENA', intro: '🏜️ ¡DUST STORM EN HABOURA!', introSub: 'Casi no se ve nada: guíate por las balizas',
+    gauge: 'ARENA', intro: '🏜️ ¡DESERT WRATH EN HABOURA!', introSub: 'Casi no se ve nada: guíate por las balizas',
     failTitle: 'La arena ha borrado los caminos de Haboura', reward: 'shield',
     mechanic: 'La visibilidad se reduce a oleadas y la arena frena tu avance.',
     boss: 'grifo', bossName: 'Grifo', bossTitle: 'Señor de la Arena',

@@ -1364,15 +1364,17 @@ html.touch .hs-hint { display: none; }
 .li-fx i { position: absolute; top: -20%; height: 140%; width: 18vw; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lc) 22%, transparent), transparent); transform: rotate(18deg); filter: blur(8px); opacity: .55; animation: liRay 9s ease-in-out infinite alternate; }
 .li-fx i:nth-child(1) { left: 52%; } .li-fx i:nth-child(2) { left: 66%; width: 8vw; animation-delay: -3s; opacity: .4; } .li-fx i:nth-child(3) { left: 80%; width: 12vw; animation-delay: -6s; opacity: .35; }
 @keyframes liRay { from { transform: rotate(18deg) translateX(-3vw); } to { transform: rotate(22deg) translateX(3vw); } }
-/* la isla del mundo, flotando a la derecha */
-.li-art { position: absolute; z-index: 3; right: 6vw; top: 50%; width: min(46vw, 78vh); max-height: 78vh; object-fit: contain; transform: translateY(-50%);
+/* REPARTO DE LA FICHA: tres zonas que nunca se cruzan (panel · isla · carga) para los nueve mundos.
+   --side margen lateral · --boxw ancho del panel · --gap calle entre panel e isla · --top / --bot franjas reservadas */
+.li2 { --side: max(4vw, 24px); --boxw: min(720px, 47vw); --gap: max(2.5vw, 20px); --top: calc(7vh + 20px); --bot: calc(7vh + 92px); }
+.li-art { position: absolute; z-index: 3; left: calc(var(--side) + var(--boxw) + var(--gap)); top: var(--top); width: calc(100% - var(--side) * 1.5 - var(--boxw) - var(--gap)); height: calc(100% - var(--top) - var(--bot)); object-fit: contain;
   filter: drop-shadow(0 30px 40px rgba(0,0,0,.7)) drop-shadow(0 0 60px color-mix(in srgb, var(--lc) 45%, transparent)); opacity: 0; }
 .li2.play .li-art { animation: liArtIn 1.2s cubic-bezier(.2,.8,.2,1) .25s forwards, liFloat 6s ease-in-out 1.45s infinite; }
-@keyframes liArtIn { from { opacity: 0; transform: translateY(-44%) scale(.92); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
-@keyframes liFloat { 0%, 100% { opacity: 1; transform: translateY(-50%); } 50% { opacity: 1; transform: translateY(-52.5%); } }
+@keyframes liArtIn { from { opacity: 0; transform: translateY(16px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes liFloat { 0%, 100% { opacity: 1; transform: none; } 50% { opacity: 1; transform: translateY(-8px); } }
 /* ficha del mundo: placa de acero con las esquinas cortadas y los filos en el color del mundo */
 .li2 { --ff: 'Saira Condensed', 'Chakra Petch', sans-serif; }
-.li2 .li-box { position: absolute; z-index: 4; left: max(4vw, 24px); top: 50%; transform: translateY(-50%); width: min(720px, 47vw); box-sizing: border-box; text-align: left; margin: 0; max-width: none; padding: 30px 36px 30px 38px; isolation: isolate; }
+.li2 .li-box { position: absolute; z-index: 4; left: var(--side); top: calc((100% + var(--top) - var(--bot)) / 2); transform: translateY(-50%) scale(var(--fit, 1)); transform-origin: left center; width: var(--boxw); box-sizing: border-box; text-align: left; margin: 0; max-width: none; padding: 28px 36px 28px 38px; isolation: isolate; }
 .li2 .li-box::before { content: ''; position: absolute; inset: 0; z-index: -1; --k: 34px;
   clip-path: polygon(var(--k) 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, 0 100%, 0 var(--k));
   background:
@@ -1382,11 +1384,13 @@ html.touch .hs-hint { display: none; }
     repeating-linear-gradient(0deg, rgba(150, 200, 255, .04) 0 1px, transparent 1px 4px),
     radial-gradient(ellipse 90% 45% at 30% 0%, color-mix(in srgb, var(--lc) 30%, transparent), transparent 70%),
     linear-gradient(180deg, rgba(15, 27, 50, .82), rgba(5, 10, 21, .86)); }
-.li-top { display: flex; align-items: center; gap: 14px; }
-.li2 .li-icon { font-size: 22px; margin: 0; animation: none; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, color-mix(in srgb, var(--lc) 80%, #fff), color-mix(in srgb, var(--lc) 60%, #000)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); filter: none; }
+.li-top { display: flex; align-items: center; gap: 16px; }
+/* el emblema entero dentro de su rombo: el rombo va detrás y no recorta el dibujo */
+.li2 .li-icon { position: relative; isolation: isolate; flex: none; width: 56px; height: 56px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; line-height: 1; animation: none; filter: none; }
+.li2 .li-icon::before { content: ''; position: absolute; inset: 8px; z-index: -1; transform: rotate(45deg); background: linear-gradient(115deg, color-mix(in srgb, var(--lc) 80%, #fff), color-mix(in srgb, var(--lc) 55%, #000)); box-shadow: 0 0 12px color-mix(in srgb, var(--lc) 60%, transparent); }
 .li2 .li-kicker { font-family: var(--ff); font-style: italic; font-weight: 800; font-size: 19px; letter-spacing: .5em; color: color-mix(in srgb, var(--lc) 40%, #fff); text-shadow: 0 0 14px var(--lc); }
 /* el relleno lateral evita que el degradado recorte la última letra inclinada */
-.li2 h1 { margin: 10px 0 0 -.1em; font-family: var(--ff); font-style: italic; font-weight: 900; font-size: clamp(46px, min(7vw, 12vh), 132px); line-height: .98; letter-spacing: .01em; text-transform: uppercase; padding: 0 .14em .06em; text-wrap: balance;
+.li2 h1 { margin: 10px 0 0 -.1em; font-family: var(--ff); font-style: italic; font-weight: 900; font-size: clamp(44px, min(7vw, 12vh), 132px); line-height: .98; letter-spacing: .01em; text-transform: uppercase; padding: 0 .14em .06em; text-wrap: balance;
   background: linear-gradient(180deg, #fff 34%, #c4d5ee 56%, color-mix(in srgb, var(--lc) 45%, #cfe0ff) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none;
   filter: drop-shadow(0 5px 0 color-mix(in srgb, var(--lc) 55%, #05080f)) drop-shadow(0 0 24px color-mix(in srgb, var(--lc) 65%, transparent)); }
 .li2 .li-place { font-family: var(--ff); font-style: italic; font-weight: 700; font-size: 20px; letter-spacing: .03em; color: #fff; margin: 14px 0 0; }
@@ -1406,54 +1410,70 @@ html.touch .hs-hint { display: none; }
 .li2.play .li-top, .li2.play h1, .li2.play .li-place, .li2.play .li-rule, .li2.play .li-desc, .li2.play .li-chips { animation: liIn .8s cubic-bezier(.2,.8,.2,1) both; }
 .li2.play h1 { animation-delay: .12s; } .li2.play .li-place { animation-delay: .24s; } .li2.play .li-rule { animation-delay: .32s; } .li2.play .li-desc { animation-delay: .4s; } .li2.play .li-chips { animation-delay: .5s; }
 @keyframes liIn { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
-/* carga: barra de energía con su porcentaje */
-.li-load { position: absolute; z-index: 7; left: max(4vw, 24px); right: max(4vw, 24px); bottom: calc(7vh + 16px); display: flex; align-items: center; gap: 18px; }
-.li2 .li-msg { font-family: var(--ff); font-style: italic; font-weight: 800; font-size: 15px; letter-spacing: .26em; text-transform: uppercase; color: #cfe0f5; margin: 0; white-space: nowrap; }
-.li2 .li-bar { position: relative; flex: 1; height: 12px; padding: 2px; border-radius: 0; overflow: visible; background: rgba(8, 14, 28, .85); box-shadow: inset 0 0 0 1.5px rgba(160, 200, 250, .5); transform: skewX(-24deg); }
+/* carga: el mensaje en su línea (entero, aunque sea largo) y la barra debajo */
+.li-load { position: absolute; z-index: 7; left: var(--side); right: var(--side); bottom: calc(7vh + 22px); display: flex; flex-direction: column; align-items: stretch; gap: 9px; }
+.li2 .li-msg { font-family: var(--ff); font-style: italic; font-weight: 800; font-size: 15px; line-height: 1.25; letter-spacing: .2em; text-transform: uppercase; color: #cfe0f5; margin: 0; padding-right: 76px; }
+.li2 .li-bar { position: relative; flex: none; height: 12px; padding: 2px; border-radius: 0; overflow: visible; background: rgba(8, 14, 28, .85); box-shadow: inset 0 0 0 1.5px rgba(160, 200, 250, .5); transform: skewX(-24deg); }
 .li2 .li-bar i { display: block; height: 100%; position: relative; background: repeating-linear-gradient(90deg, transparent 0 14px, rgba(3, 8, 18, .75) 14px 17px), linear-gradient(90deg, #2f8cff, color-mix(in srgb, var(--lc) 70%, #fff)); box-shadow: 0 0 14px var(--lc); }
-.li2 .li-bar i::after { content: ''; position: absolute; right: -2px; top: -5px; bottom: -5px; width: 4px; background: #fff; box-shadow: 0 0 12px #fff, 0 0 20px var(--lc); }
-.li2 .li-bar::after { content: attr(data-p); position: absolute; right: 0; bottom: 18px; transform: skewX(24deg); font-family: var(--ff); font-style: italic; font-weight: 900; font-size: 22px; color: #fff; text-shadow: 0 0 10px var(--lc); }
-/* esquinas de visor */
-.li-fx::before { content: ''; position: absolute; inset: calc(7vh + 12px) 14px; z-index: 1; --l: linear-gradient(rgba(190, 220, 255, .5), rgba(190, 220, 255, .5));
-  background: var(--l) 0 0 / 34px 2px, var(--l) 0 0 / 2px 34px, var(--l) 100% 0 / 34px 2px, var(--l) 100% 0 / 2px 34px, var(--l) 0 100% / 34px 2px, var(--l) 0 100% / 2px 34px, var(--l) 100% 100% / 34px 2px, var(--l) 100% 100% / 2px 34px; background-repeat: no-repeat; }
-@media (orientation: portrait) and (max-width: 720px) {
-  .li2::before, .li2::after { height: 4vh; }
-  .li-art { right: 50%; top: 6vh; width: 74vw; max-height: 30vh; transform: translateX(50%); }
-  @keyframes liArtIn { from { opacity: 0; transform: translateX(50%) translateY(14px) scale(.92); } to { opacity: 1; transform: translateX(50%); } }
-  @keyframes liFloat { 0%, 100% { opacity: 1; transform: translateX(50%); } 50% { opacity: 1; transform: translateX(50%) translateY(-8px); } }
-  .li2 .li-bg::after { background: linear-gradient(180deg, rgba(2,3,8,.3) 0%, rgba(2,3,8,.55) 40%, rgba(2,3,8,.95) 62%), radial-gradient(ellipse 80% 40% at 50% 25%, color-mix(in srgb, var(--lc) 30%, transparent), transparent 70%); }
-  .li2 .li-box { left: 12px; right: 12px; width: auto; top: auto; bottom: calc(4vh + 50px); transform: none; padding: 16px 18px; }
-  .li2 .li-box::before { --k: 20px; }
-  .li2 .li-icon { width: 34px; height: 34px; font-size: 17px; }
-  .li2 .li-kicker { font-size: 15px; }
-  .li2 h1 { font-size: 52px; margin-top: 4px; }
-  .li2 .li-place { font-size: 16px; margin-top: 6px; }
-  .li2 .li-desc { font-size: 13px; line-height: 1.45; margin-bottom: 10px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .li-rule { margin: 8px 0; }
-  .li2 .li-mech, .li2 .li-diff { font-size: 14px; padding: 8px 12px; }
-  .li-premio { margin-left: 0; }
-  .li-load { left: 16px; right: 16px; bottom: calc(4vh + 12px); gap: 12px; }
-  .li2 .li-msg { font-size: 11px; letter-spacing: .14em; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
-  .li-fx { display: none; }
+.li2 .li-bar i::after { content: ''; position: absolute; right: -2px; top: -4px; bottom: -4px; width: 4px; background: #fff; box-shadow: 0 0 12px #fff, 0 0 20px var(--lc); }
+.li2 .li-bar::after { content: attr(data-p); position: absolute; right: 8px; bottom: 19px; transform: skewX(24deg); font-family: var(--ff); font-style: italic; font-weight: 900; font-size: 22px; line-height: 1; color: #fff; text-shadow: 0 0 10px var(--lc); }
+/* esquinas de visor, por fuera de las tres zonas */
+.li-fx::before { content: ''; position: absolute; inset: calc(7vh + 8px) 10px; z-index: 1; --l: linear-gradient(rgba(190, 220, 255, .5), rgba(190, 220, 255, .5));
+  background: var(--l) 0 0 / 26px 2px, var(--l) 0 0 / 2px 26px, var(--l) 100% 0 / 26px 2px, var(--l) 100% 0 / 2px 26px, var(--l) 0 100% / 26px 2px, var(--l) 0 100% / 2px 26px, var(--l) 100% 100% / 26px 2px, var(--l) 100% 100% / 2px 26px; background-repeat: no-repeat; }
+/* ventanas bajas de PC */
+@media (max-height: 760px) and (min-height: 521px) and (orientation: landscape) {
+  .li2 .li-box { padding: 18px 26px; }
+  .li2 h1 { margin-top: 4px; font-size: clamp(40px, min(6vw, 10vh), 96px); }
+  .li2 .li-place { margin-top: 8px; font-size: 17px; }
+  .li-rule { margin: 9px 0; }
+  .li2 .li-desc { font-size: 14px; line-height: 1.45; margin-bottom: 10px; }
+  .li2 .li-mech, .li2 .li-diff { font-size: 15px; padding: 7px 14px; }
+  .li-chips { gap: 7px; }
 }
+/* móvil en horizontal */
 @media (max-height: 520px) and (orientation: landscape) {
+  .li2 { --side: max(2.5vw, 16px, env(safe-area-inset-left)); --boxw: 56vw; --gap: 14px; --top: calc(3vh + 6px); --bot: calc(3vh + 58px); }
   .li2::before, .li2::after { height: 3vh; }
-  .li2 .li-box { top: calc(50% - 16px); width: 52vw; padding: 10px 18px; }
+  .li2 .li-box { padding: 8px 18px; }
   .li2 .li-box::before { --k: 16px; }
-  .li2 .li-icon { width: 28px; height: 28px; font-size: 14px; } .li2 .li-kicker { font-size: 12px; }
-  .li2 h1 { font-size: clamp(30px, 10.5vh, 44px); margin-top: 2px; }
-  .li2 .li-place { margin-top: 2px; font-size: 13px; }
-  .li-rule { margin: 6px 0; }
-  .li2 .li-desc { font-size: 11.5px; line-height: 1.35; margin-bottom: 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .li-chips { gap: 5px; }
-  .li2 .li-mech, .li2 .li-diff { font-size: 12px; padding: 5px 10px; line-height: 1.2; }
-  .li2 .li-mech b, .li2 .li-diff b { font-size: 10px; }
-  .li-premio { margin-left: 0; }
-  .li-load { bottom: calc(3vh + 8px); }
-  .li2 .li-msg { font-size: 11px; }
-  .li2 .li-bar { height: 9px; } .li2 .li-bar::after { font-size: 15px; bottom: 12px; }
-  .li-art { width: min(40vw, 74vh); right: 3vw; }
+  .li-top { gap: 10px; }
+  .li2 .li-icon { width: 34px; height: 34px; font-size: 12px; } .li2 .li-icon::before { inset: 5px; }
+  .li2 .li-kicker { font-size: 12px; }
+  .li2 h1 { font-size: clamp(28px, 10vh, 42px); margin-top: 0; }
+  .li2 .li-place { margin-top: 2px; font-size: 12.5px; line-height: 1.2; }
+  .li-rule { margin: 5px 0; }
+  .li2 .li-desc { font-size: 11px; line-height: 1.35; margin-bottom: 5px; }
+  .li-chips { gap: 4px; }
+  .li2 .li-mech, .li2 .li-diff { font-size: 11.5px; padding: 4px 10px; line-height: 1.2; gap: 4px 8px; --c: 7px; }
+  .li2 .li-mech b, .li2 .li-diff b { font-size: 9.5px; padding: 2px 8px 1px; }
+  .li-pips i { width: 15px; height: 7px; }
+  .li-load { bottom: calc(3vh + 6px); gap: 5px; }
+  .li2 .li-msg { font-size: 11px; letter-spacing: .12em; padding-right: 56px; }
+  .li2 .li-bar { height: 8px; } .li2 .li-bar::after { font-size: 15px; bottom: 12px; }
   .li-fx::before { display: none; }
+}
+/* pantalla vertical: isla arriba, panel debajo y carga al pie, en columna (no pueden cruzarse) */
+@media (orientation: portrait) {
+  .li2 { --lado: 12px; }
+  #levelintro.li2.show { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; box-sizing: border-box; padding: calc(4vh + 8px) var(--lado) calc(4vh + 10px); }
+  .li2::before, .li2::after { height: 4vh; }
+  .li2 .li-bg::after { background: linear-gradient(180deg, rgba(2,3,8,.3) 0%, rgba(2,3,8,.55) 40%, rgba(2,3,8,.95) 62%), radial-gradient(ellipse 80% 40% at 50% 25%, color-mix(in srgb, var(--lc) 30%, transparent), transparent 70%); }
+  .li-art { position: relative; left: auto; top: auto; flex: 1 1 0; min-height: 0; width: 100%; height: auto; }
+  .li2 .li-box { position: relative; flex: none; left: auto; top: auto; transform: none; width: min(100%, 680px); padding: 1.6vh 18px; }
+  .li2 .li-box::before { --k: 20px; }
+  .li-top { gap: 10px; }
+  .li2 .li-icon { width: 40px; height: 40px; font-size: 14px; } .li2 .li-icon::before { inset: 6px; }
+  .li2 .li-kicker { font-size: 14px; }
+  .li2 h1 { font-size: clamp(34px, min(12.5vw, 6.4vh), 100px); margin-top: .4vh; }
+  .li2 .li-place { margin-top: .6vh; font-size: clamp(12.5px, 1.9vh, 20px); line-height: 1.25; }
+  .li-rule { margin: .9vh 0; }
+  .li2 .li-desc { font-size: clamp(11.5px, 1.65vh, 17px); line-height: 1.4; margin-bottom: 1vh; }
+  .li-chips { gap: .8vh; }
+  .li2 .li-mech, .li2 .li-diff { font-size: clamp(12px, 1.75vh, 18px); padding: .8vh 12px; line-height: 1.22; gap: 5px 10px; }
+  .li-premio { margin-left: 0; }
+  .li-load { position: relative; flex: none; left: auto; right: auto; bottom: auto; align-self: stretch; padding-top: 6px; gap: 7px; }
+  .li2 .li-msg { font-size: 11px; letter-spacing: .12em; padding-right: 64px; }
+  .li-fx { display: none; }
 }
 @media (orientation: portrait) and (max-width: 720px) { .ws-title { font-size: 40px; letter-spacing: 2px; white-space: nowrap; } .ws-kicker::before, .ws-kicker::after { width: 24px; } }
 @media (orientation: portrait) and (max-width: 720px) { .hs-head { display: none; } }

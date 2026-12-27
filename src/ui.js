@@ -1103,6 +1103,7 @@ export const ui = {
     art.src = `/img/islands/${level.id}.webp`;
     scr.classList.remove('play'); void scr.offsetWidth; scr.classList.add('play');
     this.showScreen('levelintro');
+    ajustarFicha();
   },
   levelIntroProgress(p, msg) {
     $('li-progress').style.width = `${Math.round(p * 100)}%`;
@@ -1110,6 +1111,18 @@ export const ui = {
     if (msg) $('li-msg').textContent = msg;
   },
 };
+
+/* Ficha de entrada a un mundo: si el panel es más alto que su zona (ventanas muy bajas), se reduce entero,
+   nunca invade la barra de carga. En vertical la columna ya se reparte sola. */
+function ajustarFicha() {
+  const scr = document.getElementById('levelintro'), box = scr && scr.querySelector('.li-box'), art = document.getElementById('li-art');
+  if (!box || !art || !scr.classList.contains('show')) return;
+  box.style.removeProperty('--fit');
+  if (window.innerWidth < window.innerHeight) return;
+  const k = Math.min(1, art.offsetHeight / box.offsetHeight);
+  if (k < 1) box.style.setProperty('--fit', k.toFixed(3));
+}
+if (typeof window !== 'undefined') { window.addEventListener('resize', ajustarFicha); document.fonts?.ready.then(ajustarFicha); }
 
 /* Ajuste proporcional de la columna superior central: si entre el panel del héroe y el minimapa no cabe, se reduce el
    bloque entero (nunca se solapa). Se recalcula al cambiar el tamaño de la ventana o el contenido de los paneles. */
