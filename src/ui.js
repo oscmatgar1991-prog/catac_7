@@ -23,6 +23,8 @@ export const HERO_ART = (id) => `/img/select/${id}.webp?v=s4`;
 export const SELECT_ORDER = ['jago', 'kairo', 'ambar', 'halley', 'kyra', 'lira', 'nilo', 'voya'];
 export const selectOrder = () => [...SELECT_ORDER.map((id) => HEROES.findIndex((h) => h.id === id)).filter((i) => i >= 0), ...HEROES.map((h, i) => i).filter((i) => !SELECT_ORDER.includes(HEROES[i].id))]; // ilustración de cuerpo entero para la galería de selección
 export const HERO_FACE = (id) => `/img/heroes/${id}.jpg?v=h30`; // ?v: los retratos nuevos sustituyen a los guardados en caché
+// retratos circulares solo para la partida (HUD, equipo y victoria); los menús siguen con HERO_FACE
+export const HUD_FACE = (id) => `/img/avatar/${id}.jpg?v=a1`;
 
 const SCREENS = ['loading', 'title', 'missions', 'select', 'team', 'pause', 'how', 'end', 'reveal', 'inventory', 'levelintro', 'nexus'];
 
@@ -424,7 +426,7 @@ export const ui = {
         const c = document.createElement('div');
         c.className = 'tcard';
         c.style.setProperty('--cel', el.css);
-        c.innerHTML = `<div class="face"><img src="${HERO_FACE(m.id)}" alt="" /></div><div><div class="row1"><span class="nm">${h.name}</span><span class="key">${i === 0 && !IS_TOUCH ? '<kbd>Z</kbd> ◂ ▸ <kbd>X</kbd>' : ''}</span></div><div class="hpbar"><div class="hpfill"></div><div class="hptxt"></div></div></div><span class="ko-tag"></span>`;
+        c.innerHTML = `<div class="face"><img src="${HUD_FACE(m.id)}" alt="" /></div><div><div class="row1"><span class="nm">${h.name}</span><span class="key">${i === 0 && !IS_TOUCH ? '<kbd>Z</kbd> ◂ ▸ <kbd>X</kbd>' : ''}</span></div><div class="hpbar"><div class="hpfill"></div><div class="hptxt"></div></div></div><span class="ko-tag"></span>`;
         c.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPick(i); });
         box.appendChild(c);
       });
@@ -643,7 +645,7 @@ export const ui = {
     if (!el) { el = document.createElement('div'); el.id = 'bossvictory'; document.getElementById('app')?.appendChild(el) || document.body.appendChild(el); }
     const team = d.team.map((m) => {
       const h = HEROES.find((x) => x.id === m.id), pct = Math.max(0, Math.round((m.hp / (m.max || 100)) * 100)), el2 = ELEMENTS[h.element];
-      return `<div class="bv-hero${m.ko ? ' ko' : ''}" style="--ec:${el2.css}"><div class="bv-retrato"><img src="${HERO_FACE(m.id)}" alt="${h.name}"/></div><b>${h.name}</b><em>${el2.icon} ${el2.name}</em><span class="bv-hp"><i style="width:${pct}%"></i></span><small>${m.ko ? 'K.O.' : `${Math.round(m.hp)} / ${m.max || 100}`}</small></div>`;
+      return `<div class="bv-hero${m.ko ? ' ko' : ''}" style="--ec:${el2.css}"><div class="bv-retrato"><img src="${HUD_FACE(m.id)}" alt="${h.name}"/></div><b>${h.name}</b><em>${el2.icon} ${el2.name}</em><span class="bv-hp"><i style="width:${pct}%"></i></span><small>${m.ko ? 'K.O.' : `${Math.round(m.hp)} / ${m.max || 100}`}</small></div>`;
     }).join('');
     const rw = d.rewards.map((r, i) => `<li class="${i === 0 ? 'legend' : ''}" style="animation-delay:${0.7 + i * 0.22}s"><span class="ic">${iconoDe(r.icon)}</span><span class="tx">${r.text}</span><b>${r.value || ''}</b></li>`).join('');
     el.innerHTML = `<div class="res-fx">${particulas(26)}</div><div class="bv-card">
@@ -725,7 +727,7 @@ export const ui = {
   setHero(h) {
     const el = ELEMENTS[h.element];
     this.setElementColor(el.css);
-    $('hud-icon').innerHTML = `<img src="${HERO_FACE(h.id)}" alt="${h.name}" />`;
+    $('hud-icon').innerHTML = `<img src="${HUD_FACE(h.id)}" alt="${h.name}" />`;
     $('hud-name').textContent = h.name;
     $('hud-el').textContent = `${el.icon} ${el.name}`;
     $('hud-power-name').textContent = `Q · ${h.power.name}`;
