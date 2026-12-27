@@ -44,7 +44,7 @@ export const BOSS_SCALE = {
   // Mismo esqueleto de 51 huesos (alas, cuello, cabeza, patas y 5 plumas de cola: tools/rigspecs/fenix_h35.json) y las
   // mismas 10 animaciones de vuelo y combate (tools/rig_geo.mjs + tools/make_fenix_anims.mjs).
   // metricDy: las subidas y bajadas de sus ataques (anim.dy) están en metros, como en su modelo procedural de reserva.
-  fenix:     { nombre: 'Fénix Oscuro', tipo: 'Jefe · ave de fuego voladora', height: 3.6, radius: 1.5, glb: 'fenix_v2.glb', yaw: 0, fly: 2.4, metricDy: true, notas: 'Alas abiertas: envergadura ≈ 4,4 m (cuerpo ≈ 1,5 m: presencia de jefe sin doblar a los héroes).' },
+  fenix:     { nombre: 'Fénix Oscuro', tipo: 'Jefe · ave de fuego voladora', height: 3.6, radius: 1.5, glb: 'fenix.glb', yaw: 0, fly: 2.4, metricDy: true, notas: 'Alas abiertas: envergadura ≈ 4,4 m (cuerpo ≈ 1,5 m: presencia de jefe sin doblar a los héroes).' },
   // LEVIATÁN (Apocalia): dragón alado de cuatro patas (modelo LEBIATAN, jefes H3.5). Jefe de zona del último nivel.
   leviatan:  { nombre: 'Leviatán', tipo: 'Jefe final · dragón alado', height: 4.4, radius: 2.2, glb: 'leviatan.glb', yaw: 0, notas: 'Cuadrúpedo con alas; cabeza a unos 4 m.' },
   // Jefe final de Apocalia: sin modelo GLB (procedural). PROPUESTA NUEVA — no está en la tabla del prompt.
