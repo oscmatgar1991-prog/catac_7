@@ -1,3 +1,4 @@
+import { verIndicadores } from './indicadores.js';
 import { pasoEspejismo, actualizaEspejismo } from './mirage.js';
 import { abrirManual } from './guia_manual.js';
 import { dialogo } from './voces/director.js';
@@ -84,6 +85,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 });
 let scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 1600);
+verIndicadores(camera, true);
 camera.position.set(0, 40, 100);
 
 let composer, bloomPass, gradePass, renderPass, miragePass;

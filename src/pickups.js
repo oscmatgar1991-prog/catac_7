@@ -1,3 +1,4 @@
+import { esIndicador } from './indicadores.js';
 import * as THREE from 'three';
 import { terrainH, CFG } from './terrain.js';
 import { makeRng } from './utils.js';
@@ -116,7 +117,7 @@ function makeMesh(type) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false }));
       sp.scale.set(0.8, 0.4, 1);
       sp.position.y = 0.72;
-      sp.userData.hud = true; // es un indicador: en la presentación se aparta del héroe
+      esIndicador(sp); // no se ve durante la presentación del héroe
       root.add(sp);
     }
   }

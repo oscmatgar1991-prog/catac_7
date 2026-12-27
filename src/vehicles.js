@@ -1,3 +1,4 @@
+import { esIndicador } from './indicadores.js';
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { propModel } from './props.js';
@@ -219,6 +220,7 @@ export class Vehicle {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     this.beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }));
     this.beacon.renderOrder = 999; this.beacon.scale.set(1.6, 1.6, 1);
+    esIndicador(this.beacon);
     this.sys.scene.add(this.beacon);
   }
   updateBeacon(driving, t, cam) {
