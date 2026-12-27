@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parpadosNilo } from './parpados_nilo.js';
 
 /* ======================================================================
-   PARPADEO DEL MENÚ (Jaglion, Voya, Nilo y Dona; el resto de héroes aún no)
+   PARPADEO DEL MENÚ (todos menos Kyra y Ámbar)
    Los modelos no tienen huesos de párpados ni formas morfológicas, así que el parpadeo se crea EN EJECUCIÓN:
    dos párpados (elipsoides finos del color del pelaje) cuelgan del hueso de la cabeza, sobre cada ojo, y bajan desde
    arriba con una línea oscura de pestaña en el borde. No se toca ningún .glb ni ningún material del héroe, y los
@@ -11,6 +11,24 @@ import { parpadosNilo } from './parpados_nilo.js';
    hueso 'head'; rx/ry = media anchura/altura de la zona a tapar; color = promedio del pelaje alrededor del ojo.
    ====================================================================== */
 const EYES = {
+  // Bada (ojos rasgados e inclinados): pelaje color arena
+  halley: {
+    color: 0xb9783c, lash: 0x1a0c06, rx: 0.025, ry: 0.0145, abre: 0.16, pestana: 1.1,
+    claro: 1.36, mezcla: 0.55, saliente: 0.0065,
+    eyes: [
+      { p: [-0.0353, 0.0546, 0.072], n: [-0.12, 0.05, 0.99], rx: 0.025, ry: 0.0148, giro: -0.28 },
+      { p: [0.0628, 0.0702, 0.0715], n: [0.32, 0.05, 0.95], rx: 0.028, ry: 0.0178, saliente: 0.0115, giro: 0.7 },
+    ],
+  },
+  // Kairo (reptil: ojos ovalados muy inclinados y mirando a los lados): párpados de escamas oscuras
+  kairo: {
+    color: 0x55392f, lash: 0x000000, rx: 0.03, ry: 0.02, abre: 0.18, pestana: 1.6, escamas: true,
+    claro: 1.0, mezcla: 1, saliente: 0.008,
+    eyes: [
+      { p: [-0.0631, 0.0431, 0.067], n: [-0.55, 0.03, 0.83], rx: 0.0305, ry: 0.0205, giro: -0.82, liso: 0.006 },
+      { p: [0.0589, 0.0392, 0.06], n: [0.6, 0.03, 0.8], rx: 0.0305, ry: 0.0205, giro: 0.86, liso: 0.006 },
+    ],
+  },
   // Jaglion (ojos grandes; cada uno con su propia medida): pelaje naranja con motas, como Dona
   jago: {
     color: 0xe4761f, lash: 0x1c0e06, rx: 0.022, ry: 0.0165, abre: 0.16, pestana: 0.85,

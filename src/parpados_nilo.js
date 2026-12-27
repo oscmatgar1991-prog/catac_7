@@ -39,6 +39,19 @@ function texturaPelo(pecas) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// escamas pequeñas (Kairo): filas de placas redondeadas con su borde en sombra
+function texturaEscamas() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d'); g.fillStyle = 'rgb(120,120,120)'; g.fillRect(0, 0, 256, 128);
+  let z = 11; const azar = () => ((z = (z * 16807) % 2147483647) / 2147483647);
+  for (let f = 0, y = 0; y < 144; y += 17, f++) for (let x = (f % 2) * 11; x < 280; x += 22) {
+    const v = 190 + azar() * 60, d = g.createRadialGradient(x - 3, y - 3, 1, x, y, 13);
+    d.addColorStop(0, `rgb(${v},${v},${v})`); d.addColorStop(1, `rgb(${v * 0.6},${v * 0.6},${v * 0.6})`);
+    g.fillStyle = d; g.beginPath(); g.ellipse(x, y, 11.5, 9.2, 0, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 export function parpadosNilo(hueso, D) {
   const malla = mallaDeCabeza(hueso);
   let cerca = [], leer = null;
@@ -50,10 +63,10 @@ export function parpadosNilo(hueso, D) {
       v.fromBufferAttribute(P, i).applyMatrix4(M);
       if (centros.some((c) => c.distanceTo(v) < 0.1)) cerca.push({ p: v.clone(), u: UVs ? UVs.getX(i) : 0, v: UVs ? UVs.getY(i) : 0 });
     }
-    const mapa = [].concat(malla.material)[0]?.map; if (mapa) leer = lectorDeTextura(mapa);
+    const mapa = [].concat(malla.material)[0]?.map; if (mapa && !D.escamas) leer = lectorDeTextura(mapa);
   }
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, side: THREE.DoubleSide });
-  const matPelo = mat.clone(); matPelo.map = texturaPelo(D.pecas);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: D.escamas ? 0.42 : 0.93, metalness: 0, side: THREE.DoubleSide });
+  const matPelo = mat.clone(); matPelo.map = D.escamas ? texturaEscamas() : texturaPelo(D.pecas);
   const geos = [];
   const base = new THREE.Color(D.color), oscuro = new THREE.Color(D.lash);
 
@@ -80,7 +93,8 @@ export function parpadosNilo(hueso, D) {
       }
     }
     // las pestañas pintadas sobresalen en la malla: sin tope, el párpado quedaría abultado
-    if (D.saliente) for (let k = 0; k < rej.length; k++) rej[k] = Math.min(rej[k], D.saliente);
+    const tope = e.saliente || D.saliente; // (cada ojo puede tener su tope)
+    if (tope) for (let k = 0; k < rej.length; k++) rej[k] = Math.min(rej[k], tope);
     // ojo muy de lado y con poca malla (Voya, el derecho): curvatura lisa en vez de copiar sus picos
     if (e.liso) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) rej[j * G + i] = e.liso * Math.max(0, 1 - 0.6 * (i / (G - 1) * 2 - 1) ** 2 - 0.6 * (j / (G - 1) * 2 - 1) ** 2);
     const relieve = (a, b) => {
