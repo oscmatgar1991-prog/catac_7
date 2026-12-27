@@ -59,9 +59,9 @@ export class Tienda {
       $('nx-modal').classList.remove('on');
       const a = this.pendiente; this.pendiente = null;
       if (!a) return;
-      const r = comprar(a.id);
+      const r = comprar(a.id, this.pendienteHeroe);
       if (!r.ok) this.aviso(r.motivo);
-      else { this.audio.click(); this.aviso(`¡${a.nombre} es tuyo!`); this.el.classList.remove('nx-compra'); void this.el.offsetWidth; this.el.classList.add('nx-compra'); }
+      else { this.audio.click(); this.aviso(a.cat === 'gesto' ? `¡${a.nombre} ya es de ${nombreHeroe(this.pendienteHeroe)}!` : `¡${a.nombre} es tuyo!`); this.el.classList.remove('nx-compra'); void this.el.offsetWidth; this.el.classList.add('nx-compra'); }
       this.render();
     };
     // girar y acercar
@@ -133,7 +133,7 @@ export class Tienda {
   articulos() {
     return ARTICULOS.filter((a) => {
       if (a.oculto) return false;
-      if (this.mios && (a.incluido || !tiene(a.id))) return false;
+      if (this.mios && (a.incluido || !tiene(a.id, this.hero))) return false;
       if (this.cat === 'mundos') return COLECCIONES.find((c) => c.id === this.coleccion).piezas.includes(a.id);
       if (a.cat !== this.cat) return false;
       return !a.hero || a.hero === this.hero;
@@ -143,7 +143,7 @@ export class Tienda {
     $('nx-saldo').textContent = fmt(creditos());
     $('nx-inv').classList.toggle('on', this.mios);
     this.el.querySelectorAll('.nx-cats button').forEach((b) => b.classList.toggle('on', b.dataset.cat === this.cat));
-    const porHeroe = ['aspecto', 'arma', 'pose', 'identidad'].includes(this.cat), premium = !CLASICAS.includes(this.cat);
+    const porHeroe = ['aspecto', 'arma', 'pose', 'identidad', 'gesto'].includes(this.cat), premium = !CLASICAS.includes(this.cat);
     this.el.classList.toggle('premium', premium);
     if (this.lujo) this.lujo.visible = premium;
     const chips = porHeroe ? HEROES.map((h) => [h.id, h.name, this.hero]) : this.cat === 'mundos' ? COLECCIONES.map((c) => [c.id, c.nombre, this.coleccion]) : [];
@@ -156,7 +156,7 @@ export class Tienda {
     if (!this.sel || !l.some((a) => a.id === this.sel)) this.sel = l[0]?.id || null;
     $('nx-lista').innerHTML = l.length ? l.map((a, i) => {
       const r = RAREZAS[a.rareza];
-      const estado = a.incluido ? 'Incluido' : estaEquipado(a) ? '✔ Equipado' : tiene(a.id) ? 'En inventario' : `◈ ${fmt(a.precio)}`;
+      const estado = a.incluido ? 'Incluido' : estaEquipado(a, this.hero) ? '✔ Equipado' : tiene(a.id, this.hero) ? 'En inventario' : `◈ ${fmt(a.precio)}`;
       return `<button type="button" data-id="${a.id}" class="nx-item r-${a.rareza}${a.id === this.sel ? ' on' : ''}" style="--r:${r.color};--i:${i}">
         ${premium && a.img ? `<span class="nx-foto"><img src="${a.img}" alt="" loading="lazy" decoding="async"></span>` : `<span class="nx-ico">${a.emblema || ICONO_CAT[a.cat]}</span>`}<b>${a.nombre}</b><small>${r.nombre}</small><em>${estado}</em></button>`;
     }).join('') : '<p class="nx-vacio">Aún no tienes artículos en esta sección.</p>';
@@ -168,21 +168,21 @@ export class Tienda {
     const a = porId(this.sel), f = $('nx-ficha');
     f.classList.toggle('vacia', !a);
     if (!a) { f.innerHTML = ''; return; }
-    const r = RAREZAS[a.rareza], mio = tiene(a.id), puesto = estaEquipado(a), falta = a.precio - creditos();
+    const r = RAREZAS[a.rareza], mio = tiene(a.id, this.hero), puesto = estaEquipado(a, this.hero), falta = a.precio - creditos();
     const anim = a.clip || a.cat === 'estela';
     f.style.setProperty('--r', r.color);
     f.className = `nx-ficha r-${a.rareza}`;
     f.innerHTML = `<small class="nx-rareza">${r.nombre}</small><h2>${a.nombre}</h2>
-      ${a.hero ? `<p class="nx-para">Para ${nombreHeroe(a.hero)}</p>` : CLASICAS.includes(a.cat) ? '' : '<p class="nx-para">Compatible con los 8 héroes</p>'}<p>${a.desc}</p>
+      ${a.hero || a.cat === 'gesto' ? `<p class="nx-para">Para ${nombreHeroe(a.hero || this.hero)}</p>` : CLASICAS.includes(a.cat) ? '' : '<p class="nx-para">Compatible con los 8 héroes</p>'}<p>${a.desc}</p>
       <p class="nx-nota">Solo estético: no cambia vida, daño, velocidad, energía ni enfriamientos.</p>
       <div class="nx-precio">${a.incluido ? 'Incluido' : mio ? 'Adquirido' : `◈ ${fmt(a.precio)}`}</div>
       <div class="nx-acciones">${a.clip ? '<button type="button" class="nx-btn" id="nx-anim">▶ Reproducir animación</button>' : ''}
       ${a.incluido ? '' : !mio ? `<button type="button" class="nx-btn main" id="nx-comprar" ${falta > 0 ? 'disabled' : ''}>${falta > 0 ? `Te faltan ${fmt(falta)}` : 'Comprar'}</button>`
         : puesto ? '<button type="button" class="nx-btn" id="nx-retirar">Retirar</button>' : '<button type="button" class="nx-btn main" id="nx-equipar">Equipar</button>'}</div>`;
     const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => { this.audio.click(); fn(); }; };
-    on('nx-comprar', () => { this.pendiente = a; $('nx-modal-texto').innerHTML = `¿Comprar <b>${a.nombre}</b> por <b>◈ ${fmt(a.precio)}</b>?<br>Te quedarán ◈ ${fmt(creditos() - a.precio)}.`; $('nx-modal').classList.add('on'); });
-    on('nx-equipar', () => { equipar(a.id); this.render(); });
-    on('nx-retirar', () => { retirar(a.id); this.render(); });
+    on('nx-comprar', () => { this.pendiente = a; this.pendienteHeroe = this.hero; $('nx-modal-texto').innerHTML = `¿Comprar <b>${a.nombre}</b>${a.cat === 'gesto' ? ` para <b>${nombreHeroe(this.hero)}</b>` : ''} por <b>◈ ${fmt(a.precio)}</b>?<br>Te quedarán ◈ ${fmt(creditos() - a.precio)}.`; $('nx-modal').classList.add('on'); });
+    on('nx-equipar', () => { equipar(a.id, this.hero); this.render(); });
+    on('nx-retirar', () => { retirar(a.id, this.hero); this.render(); });
     on('nx-anim', () => { if (this.model) this.coreo.iniciar(this.model, a.clip); });
     void anim;
   }

@@ -46,7 +46,7 @@ export class CosmeticosPartida {
     this.jefe?.update(dt, game, m.root.visible && m.root.parent);
 
     // presentación al empezar, pose de victoria y gestos
-    const gesto = equipado('gesto'), pose = equipado(`pose:${id}`);
+    const gesto = equipado(`gesto:${id}`), pose = equipado(`pose:${id}`);
     this.boton.classList.toggle('on', !!gesto && game.state === 'playing');
     const gana = game.state === 'ending' && game.success;
     const estado = game.state === 'playing' ? 'playing' : gana ? 'victoria' : game.state;

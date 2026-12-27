@@ -1129,6 +1129,12 @@ html.touch .bag.show { animation: none; }
 .hs-combat span { grid-row: span 2; font-family: var(--f-label); font-size: 9.5px; font-weight: 700; letter-spacing: 2.5px; color: #7f93ab; width: 70px; line-height: 1.25; }
 .hs-combat b { font-family: var(--f-display); font-weight: 500; font-size: 24px; line-height: .9; letter-spacing: 1px; text-transform: uppercase; color: #fff; }
 .hs-combat em { font-style: normal; font-family: var(--f-label); font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--el) 60%, #fff); }
+/* gesto equipado del héroe (se compra en la Estación Nexus): toca para verlo */
+.hs-gesto { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin-top: 10px; padding: 7px 12px; cursor: pointer; text-align: left; background: color-mix(in srgb, var(--el) 14%, transparent); border: 0; border-left: 3px solid var(--el); color: #fff; }
+.hs-gesto[hidden] { display: none; }
+.hs-gesto span { font-family: var(--f-label); font-size: 9.5px; font-weight: 700; letter-spacing: 2.5px; color: #7f93ab; }
+.hs-gesto b { flex: 1; min-width: 0; font-family: var(--f-label); font-size: 13px; font-weight: 700; }
+.hs-gesto i { font-style: normal; font-size: 10px; color: color-mix(in srgb, var(--el) 60%, #fff); }
 .hs-sec { margin: 16px 0 9px; font-family: var(--f-label); font-size: 11px; font-weight: 700; letter-spacing: 4px; color: #e6eef8; display: flex; align-items: center; gap: 10px; }
 .hs-sec::before { content: ''; width: 7px; height: 7px; background: var(--el); transform: rotate(45deg); box-shadow: 0 0 8px var(--el); }
 .hs-sec::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(255,255,255,.22), transparent); }
@@ -1240,6 +1246,7 @@ html.touch .hs-hint { display: none; }
   .hs-name { font-size: 50px; margin-top: 0; padding-top: 3px; }
   .hs-species { font-size: 10px; letter-spacing: 3px; margin-top: 4px; }
   .hs-combat { margin-top: 6px; } .hs-combat span { display: none; } .hs-combat b { font-size: 16px; } .hs-combat em { font-size: 10px; }
+  .hs-gesto { margin-top: 5px; padding: 4px 8px; gap: 6px; } .hs-gesto span { display: none; } .hs-gesto b { font-size: 11px; } .hs-gesto b::before { content: "👋 "; }
   .hs-sec { display: none; }
   .hs-stats { margin-top: 8px; gap: 3px; } .hs-stats .stat { grid-template-columns: 64px 1fr 30px; font-size: 9px; letter-spacing: 1px; } .hs-stats .stat b { font-size: 15px; }
   .hs-stats .stat:nth-child(n+4) { display: none; }
@@ -1269,6 +1276,7 @@ html.touch .hs-hint { display: none; }
   .hs-name { font-size: 52px; margin-top: 8px; }
   .hs-species { font-size: 10.5px; letter-spacing: 4px; margin-top: 4px; }
   .hs-combat { margin-top: 6px; display: flex; gap: 8px; align-items: baseline; } .hs-combat span { display: none; } .hs-combat b { font-size: 17px; } .hs-combat em { font-size: 10.5px; }
+  .hs-gesto { margin-top: 5px; padding: 4px 8px; gap: 6px; } .hs-gesto span { display: none; } .hs-gesto b { font-size: 11px; } .hs-gesto b::before { content: "👋 "; }
   .hs-sec { display: none; }
   .hs-skills { margin-top: 8px; gap: 5px; } .hs-skill .ic { flex-basis: 24px; height: 24px; font-size: 13px; } .hs-skill b { font-size: 11.5px; } .hs-skill em { font-size: 9.5px; }
   .hs-stats { margin-top: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; }

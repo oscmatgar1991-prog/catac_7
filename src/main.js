@@ -7,6 +7,7 @@ import { Tienda } from './tienda/tienda.js';
 import { CosmeticosPartida, identidadHUD } from './tienda/partida.js';
 import * as aventura from './aventura/panel.js';
 import { equipado } from './tienda/inventario.js';
+import { Coreografia, avanzarReloj } from './tienda/efectos.js';
 import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -165,18 +166,31 @@ let showcase = null;
 const SHOW = { x: 0, z: 56.5 }; // punto de referencia de la pantalla de equipo (formación) dentro del mundo
 let heroStage = null;
 function stage3D() { if (!heroStage) heroStage = new HeroStage(renderer); return heroStage; }
-function leaveStage() { if (heroStage) heroStage.release(); showcase = null; resetAllHeroes(); } // al salir del escenario cada héroe vuelve a su estado original
+function leaveStage() { gestoMenu.parar(); if (heroStage) heroStage.release(); showcase = null; resetAllHeroes(); } // al salir del escenario cada héroe vuelve a su estado original
 
 // escala de presentación en el selector: Nilo, por su cabeza y proporciones, se veía más grande que el resto
 const ESCALA_MENU = { nilo: 0.89 };
 
+// gesto equipado de cada héroe en el selector: se enseña en su ficha y el héroe lo hace al elegirlo
+const gestoMenu = new Coreografia();
+let gestoEspera = 0, gestoClip = null;
+function gestoDelSelector(model, id) {
+  const g = equipado(`gesto:${id}`), b = document.getElementById('hs-gesto');
+  gestoClip = g ? g.clip : null; gestoEspera = g ? 0.9 : 0;
+  if (!b) return;
+  b.hidden = !g;
+  if (g) b.querySelector('b').textContent = g.nombre;
+  b.onclick = () => { audio.click(); gestoEspera = 0; gestoMenu.iniciar(model, gestoClip); };
+}
 function showHero(i, burst = true) {
+  gestoMenu.parar();
   selected = (i + HEROES.length) % HEROES.length;
   const def = HEROES[selected];
   showcase = getHeroModel(def.id);
   showcase.resetToRest(); // la partida pudo dejarlo aplastado, agrandado o con huesos movidos: el menú siempre lo muestra intacto
   stage3D().setHero(showcase, ELEMENTS[def.element].color, { entrance: burst, theme: heroTheme(def.id), escala: ESCALA_MENU[def.id] || 1 });
   ui.fillSelect(selected);
+  gestoDelSelector(showcase, def.id);
   if (burst) {
     const fl = document.getElementById('hs-flash');
     if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
@@ -465,8 +479,13 @@ function frame(now) {
     try {
       heroStage.setSize(curW, curH);
       heroStage.setView(mode === 'tienda' ? tienda.hueco() : selectView());
+      gestoMenu.restaurar();
       if (mode === 'tienda') tienda.antes();
       heroStage.update(dt);
+      if (mode === 'select') {
+        if (gestoEspera > 0 && (gestoEspera -= dt) <= 0 && showcase) gestoMenu.iniciar(showcase, gestoClip);
+        avanzarReloj(dt); gestoMenu.aplicar(dt);
+      }
       if (mode === 'tienda') { tienda.despues(dt); heroStage.contener(); }
       renderer.toneMappingExposure = 1.0;
       const sc0 = renderPass.scene, cam0 = renderPass.camera;
