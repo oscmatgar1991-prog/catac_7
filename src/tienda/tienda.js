@@ -245,7 +245,7 @@ export class Tienda {
     if (aura) { this.aura = crearAura(aura.fx); st.scene.add(this.aura.g); }
     if (efecto) { this.efecto = crearAura(efecto.fx); st.scene.add(this.efecto.g); }
     if (estela) { this.estela = new Estela(estela.fx); st.scene.add(this.estela.g); }
-    if (a?.clip) this.coreo.iniciar(model, a.clip);
+    if (a?.clip && a.cat !== 'pose') this.coreo.iniciar(model, a.clip);
   }
   tarjeta(a, heroId) {
     const de = (tipo) => (a.tipo === tipo ? a : equipado(`${tipo}:${heroId}`) || equipado(tipo));
@@ -279,7 +279,7 @@ export class Tienda {
     const brilla = art?.cat === 'pose' && this.coreo.activa && this.coreo.clip === CLIPS[art.clip];
     if (brilla && !this.destello) { this.destello = new Vfx({ tipo: 'explosion', color: art.destello, color2: '#ffffff' }); st.scene.add(this.destello.g); }
     if (this.destello) { this.destello.g.visible = brilla; this.destello.update(dt, m.root.position, alto); }
-    if (art?.clip && !this.coreo.activa) { this.espera = (this.espera || 0) + dt; if (this.espera > 1.4) { this.espera = 0; this.coreo.iniciar(m, art.clip); } }
+    if (art?.clip && art.cat !== 'pose' && !this.coreo.activa) { this.espera = (this.espera || 0) + dt; if (this.espera > 1.4) { this.espera = 0; this.coreo.iniciar(m, art.clip); } }
   }
   // hueco libre de la pantalla donde encuadrar al héroe
   hueco() {

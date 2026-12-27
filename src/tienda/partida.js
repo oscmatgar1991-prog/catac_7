@@ -48,21 +48,31 @@ export class CosmeticosPartida {
     // presentación al empezar, pose de victoria y gestos
     const gesto = equipado(`gesto:${id}`), pose = equipado(`pose:${id}`);
     this.boton.classList.toggle('on', !!gesto && game.state === 'playing');
-    const gana = game.state === 'ending' && game.success;
-    const estado = game.state === 'playing' ? 'playing' : gana ? 'victoria' : game.state;
+    // POSE DE VICTORIA: en la celebración del jefe de zona (antes de las recompensas) y al cerrar la misión ganada
+    const estado = game.bossPhase === 'VICTORIA' && !game.bossDone ? 'jefe' : game.state === 'ending' && game.success ? 'victoria' : game.state;
+    const celebra = estado === 'jefe' || estado === 'victoria';
     if (estado !== this.estado) {
-      if (estado === 'victoria' && pose) this.coreo.iniciar(m, pose.clip);
+      if (celebra && pose) this.celebrar(game, m, pose, estado);
       else if (estado === 'playing' && this.estado === 'intro' && pose) this.coreo.iniciar(m, pose.clip);
       else if (estado !== 'playing') this.coreo.parar();
       this.estado = estado;
     }
-    if (this.quiereGesto) { this.quiereGesto = false; if (gesto && game.state === 'playing' && vel < 1.5 && !p.driving) this.coreo.iniciar(m, gesto.clip); }
-    if (this.coreo.activa && game.state === 'playing' && vel > 2.2) this.coreo.parar(); // moverse siempre manda
+    // con pose equipada, esta sustituye a la celebración normal (que gira sobre sí misma) y el héroe mira a la cámara
+    if (celebra && pose) { p.celebrate = false; const c = game.camera.position; m.root.rotation.y = Math.atan2(c.x - m.root.position.x, c.z - m.root.position.z); }
+    if (this.quiereGesto) { this.quiereGesto = false; if (gesto && estado === 'playing' && vel < 1.5 && !p.driving) this.coreo.iniciar(m, gesto.clip); }
+    if (this.coreo.activa && estado === 'playing' && vel > 2.2) this.coreo.parar(); // moverse siempre manda
     this.coreo.aplicar(dt);
     // destello del color del héroe mientras dura su pose
     const brilla = pose && this.coreo.activa && this.coreo.clip === CLIPS[pose.clip];
     this.destello = this.cambiar(this.destello, brilla && visible ? { id: pose.id, fx: { tipo: 'explosion', color: pose.destello, color2: '#ffffff' } } : null, (fx) => new Vfx(fx), escena);
     this.destello?.update(dt, m.root.position, m.height || 1.8);
+  }
+  // inicia la pose del héroe y alarga la celebración solo lo justo para verla entera
+  celebrar(game, m, pose, estado) {
+    this.coreo.iniciar(m, pose.clip);
+    const dur = (CLIPS[pose.clip]?.dur || 0) + 0.3;
+    if (estado === 'jefe') game.victoryT = Math.max(game.victoryT, dur);
+    else game.endT = Math.min(game.endT, 3.4 - dur);
   }
   cambiar(actual, art, crear, escena) {
     if (actual && (!art || actual.id !== art.id || actual.g.parent !== escena)) { actual.dispose(); actual = null; }
