@@ -174,9 +174,9 @@ export class Dron {
     if (!this.halo) { this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff0c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.55 })); this.halo.scale.setScalar(0.2); this.halo.position.set(0, -0.04, 0.12); this.obj.add(this.halo); }
     this.halo.visible = true;
   }
-  seguir(pos, yaw, t) {
+  seguir(pos, yaw, t, pitch = 0.12, roll = 0) {
     if (!this.compa) return;
-    this.obj.position.copy(pos); this.obj.rotation.set(0.12, yaw, 0, 'YXZ');
+    this.obj.position.copy(pos); this.obj.rotation.set(pitch, yaw, roll, 'YXZ');
     const O = this.obj.userData;
     O.spin(t, 1); O.cone.visible = true; O.led.material.emissiveIntensity = 3.2; O.gim.rotation.x = 0.3; this.deco.animar(t);
     O.cone.material.opacity = 0.06;
