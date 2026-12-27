@@ -467,7 +467,7 @@ function frame(now) {
       heroStage.setView(mode === 'tienda' ? tienda.hueco() : selectView());
       if (mode === 'tienda') tienda.antes();
       heroStage.update(dt);
-      if (mode === 'tienda') { tienda.despues(dt); heroStage.seguir(); }
+      if (mode === 'tienda') { tienda.despues(dt); heroStage.contener(); }
       renderer.toneMappingExposure = 1.0;
       const sc0 = renderPass.scene, cam0 = renderPass.camera;
       renderPass.scene = heroStage.scene; renderPass.camera = heroStage.camera;

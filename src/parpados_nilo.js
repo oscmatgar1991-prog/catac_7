@@ -54,10 +54,11 @@ export function parpadosNilo(hueso, D) {
   }
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, side: THREE.DoubleSide });
   const matPelo = mat.clone(); matPelo.map = texturaPelo(D.pecas);
-  const geos = [], rx = D.rx * 1.14, ry = D.ry * 1.16;
+  const geos = [];
   const base = new THREE.Color(D.color), oscuro = new THREE.Color(D.lash);
 
   const ojos = D.eyes.map((e) => {
+    const rx = (e.rx || D.rx) * 1.14, ry = (e.ry || D.ry) * 1.16; // cada ojo puede tener su propia medida
     const n = new THREE.Vector3().fromArray(e.n).normalize();
     const x = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n).normalize(), y = new THREE.Vector3().crossVectors(n, x).normalize();
     if (e.giro) { x.applyAxisAngle(n, e.giro); y.applyAxisAngle(n, e.giro); } // ojo almendrado e inclinado (Dona)
@@ -80,6 +81,8 @@ export function parpadosNilo(hueso, D) {
     }
     // las pestañas pintadas sobresalen en la malla: sin tope, el párpado quedaría abultado
     if (D.saliente) for (let k = 0; k < rej.length; k++) rej[k] = Math.min(rej[k], D.saliente);
+    // ojo muy de lado y con poca malla (Voya, el derecho): curvatura lisa en vez de copiar sus picos
+    if (e.liso) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) rej[j * G + i] = e.liso * Math.max(0, 1 - 0.6 * (i / (G - 1) * 2 - 1) ** 2 - 0.6 * (j / (G - 1) * 2 - 1) ** 2);
     const relieve = (a, b) => {
       const fi = Math.min(G - 1.001, Math.max(0, (a / rx + 1) / 2 * (G - 1))), fj = Math.min(G - 1.001, Math.max(0, (b / ry + 1) / 2 * (G - 1)));
       const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
@@ -126,7 +129,7 @@ export function parpadosNilo(hueso, D) {
           tono.copy(abajo[i]).lerp(arriba[i], 0.45).lerp(oscuro, 0.18 * Math.pow(f, 4));
           poner(inf, j * (NU + 1) + i, a, -alto + (bordeI + alto) * f, 0.0009 + abombado * 0.7, tono);
         }
-        const grosor = D.ry * (0.05 + 0.09 * ovalo) * (D.pestana || 1) * Math.min(1, k * 1.6); // pestaña afinada en las puntas
+        const grosor = (e.ry || D.ry) * (0.05 + 0.09 * ovalo) * (D.pestana || 1) * Math.min(1, k * 1.6); // pestaña afinada en las puntas
         for (let j = 0; j <= 2; j++) poner(pestana, j * (NU + 1) + i, a * 0.97, bordeS + grosor * (j - 1), 0.0036 + (j === 1 ? 0.0008 : 0), oscuro);
       }
       for (const geo of [sup, inf, pestana]) { geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.computeVertexNormals(); }

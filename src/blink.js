@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parpadosNilo } from './parpados_nilo.js';
 
 /* ======================================================================
-   PARPADEO DEL MENÚ (Nilo y Dona; el resto de héroes aún no)
+   PARPADEO DEL MENÚ (Jaglion, Voya, Nilo y Dona; el resto de héroes aún no)
    Los modelos no tienen huesos de párpados ni formas morfológicas, así que el parpadeo se crea EN EJECUCIÓN:
    dos párpados (elipsoides finos del color del pelaje) cuelgan del hueso de la cabeza, sobre cada ojo, y bajan desde
    arriba con una línea oscura de pestaña en el borde. No se toca ningún .glb ni ningún material del héroe, y los
@@ -11,6 +11,24 @@ import { parpadosNilo } from './parpados_nilo.js';
    hueso 'head'; rx/ry = media anchura/altura de la zona a tapar; color = promedio del pelaje alrededor del ojo.
    ====================================================================== */
 const EYES = {
+  // Jaglion (ojos grandes; cada uno con su propia medida): pelaje naranja con motas, como Dona
+  jago: {
+    color: 0xe4761f, lash: 0x1c0e06, rx: 0.022, ry: 0.0165, abre: 0.16, pestana: 0.85,
+    claro: 1.3, mezcla: 0.78, saliente: 0.006, pecas: true,
+    eyes: [
+      { p: [-0.0474, 0.0455, 0.086], n: [-0.2, 0.05, 0.98], rx: 0.0238, ry: 0.0172, giro: -0.16 },
+      { p: [0.037, 0.047, 0.085], n: [0.2, 0.05, 0.98], rx: 0.019, ry: 0.0158, giro: 0.16 },
+    ],
+  },
+  // Voya (ojos rasgados e inclinados): pelaje blanco azulado
+  voya: {
+    color: 0xdfd6ff, lash: 0x141033, rx: 0.019, ry: 0.011, abre: 0.17, pestana: 1.15,
+    claro: 1.18, mezcla: 1, saliente: 0.007,
+    eyes: [
+      { p: [0.0352, 0.0778, 0.065], n: [0.1, 0.02, 0.99], rx: 0.0205, ry: 0.0112, giro: -0.46 },
+      { p: [0.11, 0.0778, 0.048], n: [0.74, 0.02, 0.67], rx: 0.0205, liso: 0.0048, ry: 0.0108, giro: 0.55 },
+    ],
+  },
   nilo: {
     color: 0x9a7566, lash: 0x2e1c14, rx: 0.037, ry: 0.035, wink: false, // guiño desactivado de momento (poner true para recuperarlo)
     eyes: [

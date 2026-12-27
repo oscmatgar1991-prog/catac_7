@@ -506,8 +506,8 @@ export class HeroStage {
     if (!theme) this.setColor(colorHex);
     this.restPose(model);
     model.root.updateMatrixWorld(true);
-    this.alto0 = this.alto(model); // altura en reposo (la referencia para seguir los gestos)
-    this.sube = 0;
+    // cuánto sobresale la coronilla (orejas, melena) por encima del hueso de la cabeza, en reposo
+    this.coronilla = model.bones?.head ? Math.max(0, PLAT_H + (model.height || 1.8) * escala - model.bones.head.getWorldPosition(new THREE.Vector3()).y) : null;
     this.handsFree(model); // en el menú los héroes tienen las manos libres (el arma sigue siendo suya, guardada, y vuelve a salir en la partida)
     if (entrance) {
       this.enterK = 0; // entrada: sube de la plataforma (sin animar el cuerpo)
@@ -631,20 +631,25 @@ export class HeroStage {
   endDrag() { this.dragging = false; }
 
   setSize(w, h) { this.w = w; this.h = h; }
-  // punto más alto del héroe que hay que seguir: la cabeza, o una mano levantada por encima de ella
-  alto(m) {
-    const B = m.bones || {}, v = this._v || (this._v = new THREE.Vector3());
-    let y = -Infinity;
-    m.root.updateWorldMatrix(true, true);
-    for (const [n, extra] of [['head', 0], ['hand_L', 0.1], ['hand_R', 0.1]]) if (B[n]) y = Math.max(y, B[n].getWorldPosition(v).y + extra * (m.height || 1.8));
-    return y === -Infinity ? m.root.position.y : y;
-  }
-  // se llama con el gesto ya aplicado (update() encuadra con el héroe en reposo): la cámara sube con él
-  seguir() {
+  // La cámara, la tarima y el suelo no se mueven nunca. Si el salto de un gesto fuera a sacar la cabeza o las manos
+  // de la pantalla, solo se recorta la altura de ese salto (nunca por debajo de la tarima).
+  contener() {
     const m = this.hero;
-    const salto = m && this.alto0 != null ? Math.max(0, this.alto(m) - this.alto0) : 0;
-    this.sube = (this.sube || 0) + (salto - (this.sube || 0)) * 0.3;
-    this.frame();
+    if (!m || this.coronilla == null) return;
+    const B = m.bones || {}, v = this._v || (this._v = new THREE.Vector3()), h = (m.height || 1.8) * (this.escala || 1);
+    m.root.updateWorldMatrix(true, true);
+    this.camera.updateMatrixWorld();
+    let sobra = 0;
+    for (const [n, extra] of [['head', this.coronilla], ['hand_L', h * 0.08], ['hand_R', h * 0.08]]) {
+      if (!B[n]) continue;
+      B[n].getWorldPosition(v); v.y += extra;
+      const y = v.y, alta = v.project(this.camera).y; // 1 = borde superior de la pantalla
+      if (alta <= 0.97) continue;
+      B[n].getWorldPosition(v); v.y = y - 0.1;
+      const porMetro = (alta - v.project(this.camera).y) / 0.1;
+      sobra = Math.max(sobra, (alta - 0.97) / Math.max(porMetro, 0.05));
+    }
+    if (sobra > 0) m.root.position.y = Math.max(Math.min(PLAT_H, m.root.position.y), m.root.position.y - sobra);
   }
   // hueco libre (fracciones de la pantalla) donde debe quedar el héroe entero
   setView(v) { Object.assign(this.view, v); }
@@ -662,8 +667,7 @@ export class HeroStage {
     const dH = needH / (2 * tH * bh);
     const dW = needW / (2 * tH * cam.aspect * bw);
     const d = Math.max(dH, dW, 2.0) * (this.zoom || 1); // zoom: inspección en la Estación Nexus
-    // mismo zoom en todas las secciones: en los saltos de gestos la cámara solo sube con el héroe (no se aleja)
-    const cy = (PLAT_H * 0.4 + hh * 1.08) * 0.5 + 0.02 + (this.sube || 0) - hh * (1 - (this.escala || 1)) * 0.5; // centrado si el héroe se presenta más pequeño
+    const cy = (PLAT_H * 0.4 + hh * 1.08) * 0.5 + 0.02 - hh * (1 - (this.escala || 1)) * 0.5; // centrado si el héroe se presenta más pequeño
     const sway = Math.sin(this.t * 0.25) * 0.06;
     cam.position.set(Math.sin(sway) * d, cy + d * 0.07, Math.cos(sway) * d);
     cam.lookAt(0, cy, 0);
