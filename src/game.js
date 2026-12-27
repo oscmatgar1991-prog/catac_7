@@ -56,6 +56,7 @@ import { HeroReveal, hasReveal } from './intro/reveal.js';
 const INTRO = { pan: 7, blend: 2.6, hold: 0.6, turn: 1.2, front: 1.4, back: 0.8 };
 // Voya posa en reposo de medio lado: en el plano frontal se compensa (solo en la presentación; el modelo no se toca)
 const INTRO_POSE_YAW = { voya: -0.6 };
+import { ZonasIntro } from './zonas_intro.js';
 import { starsFor, missionState, need85, PASS_STARS } from './mission_rules.js';
 import { Vehicles } from './vehicles.js';
 const HERO_SKILLS_CD = (id) => (HERO_SKILLS[id] && HERO_SKILLS[id].flight ? HERO_SKILLS[id].flight.cd : 4);
@@ -266,6 +267,7 @@ export class Game {
     for (const inst of this.weapons.inst.values()) this.weapons.stow(inst); // el arma, guardada (no en la mano ni transformada)
     // salir a mitad de la presentación: sin esto quedaban las bandas de cine y el rótulo encima de la selección, tapando los botones
     if (this.presenta) { try { this.presenta.finish(); } catch (e) { console.error(e); } this.presenta = null; }
+    if (this.zonas) this.zonas.off();
     this.cineBars(false);
   }
 
@@ -2314,6 +2316,8 @@ export class Game {
       chase.update(real, p, introLocked ? null : look);
     }
     if (introLocked) this.introCamera();
+    // presentación del héroe: los iconos del mapa se apartan de su silueta (zonas_intro.js)
+    (this.zonas || (this.zonas = new ZonasIntro(this))).update(this.state === 'intro' && !!this.presenta && this.introT >= (this.introPanT ?? INTRO.pan));
     if (this.world.sc.interior) this.world.sc.interior.camara(this, real);
     if (this.dron.controlling) this.dron.camera(this.camera); else this.dron.restoreCamera(this.camera, chase.fovBase);
     if (input.wheel) input.wheel = 0;
