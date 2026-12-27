@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parpadosNilo } from './parpados_nilo.js';
 
 /* ======================================================================
-   PARPADEO DEL MENÚ (todos menos Kyra y Ámbar)
+   PARPADEO DEL MENÚ (los ocho héroes)
    Los modelos no tienen huesos de párpados ni formas morfológicas, así que el parpadeo se crea EN EJECUCIÓN:
    dos párpados (elipsoides finos del color del pelaje) cuelgan del hueso de la cabeza, sobre cada ojo, y bajan desde
    arriba con una línea oscura de pestaña en el borde. No se toca ningún .glb ni ningún material del héroe, y los
@@ -11,6 +11,24 @@ import { parpadosNilo } from './parpados_nilo.js';
    hueso 'head'; rx/ry = media anchura/altura de la zona a tapar; color = promedio del pelaje alrededor del ojo.
    ====================================================================== */
 const EYES = {
+  // Kyra (ojos almendrados e inclinados): antifaz de pelaje violeta grisáceo
+  kyra: {
+    color: 0x7d719c, lash: 0x0b0614, rx: 0.018, ry: 0.0105, abre: 0.17, pestana: 1.25,
+    claro: 1.0, mezcla: 1, saliente: 0.006,
+    eyes: [
+      { p: [-0.0347, 0.0073, 0.057], n: [-0.2, 0.05, 0.98], giro: -0.55 },
+      { p: [0.037, 0.0072, 0.057], n: [0.2, 0.05, 0.98], giro: 0.55 },
+    ],
+  },
+  // Ámbar (ave: ojos rasgados bajo la ceja): plumón color miel
+  ambar: {
+    color: 0xb98556, lash: 0x1c0d05, rx: 0.018, ry: 0.0105, abre: 0.18, pestana: 0.9,
+    claro: 1.2, mezcla: 0.7, saliente: 0.006,
+    eyes: [
+      { p: [-0.0388, 0.0378, 0.032], n: [-0.3, 0.02, 0.95], rx: 0.0202, ry: 0.0118, giro: -0.65, liso: 0.0065, saliente: 0.009 },
+      { p: [0.034, 0.0376, 0.028], n: [0.3, 0.02, 0.95], giro: 0.65 },
+    ],
+  },
   // Bada (ojos rasgados e inclinados): pelaje color arena
   halley: {
     color: 0xb9783c, lash: 0x1a0c06, rx: 0.025, ry: 0.0145, abre: 0.16, pestana: 1.1,
