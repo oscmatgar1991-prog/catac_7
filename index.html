@@ -316,30 +316,37 @@
 
     <!-- Resultados de la misión (con scroll) -->
     <section id="end" class="screen scroll">
+      <div class="res-fx" aria-hidden="true"></div>
       <div class="modal panel wide end">
+        <header class="end-head">
         <div id="end-mission" class="end-mission"></div>
         <div id="end-kicker" class="end-kicker">MISIÓN COMPLETADA</div>
         <h2 id="end-title">¡Buen trabajo, héroe!</h2>
         <div id="end-stars" class="end-stars"></div>
         <div id="end-goal" class="end-goal"></div>
+        </header>
+        <div class="end-col end-main">
         <div class="end-stats">
-          <div><span>❤️ Personas</span><b id="end-people">0</b></div>
-          <div><span>🐾 Animales</span><b id="end-animals">0</b></div>
-          <div><span>⭐ Puntuación</span><b id="end-score">0</b></div>
-          <div><span>🌱 Eco</span><b id="end-eco">0</b></div>
+          <div class="st-per"><i></i><span>Personas</span><b id="end-people">0</b></div>
+          <div class="st-ani"><i></i><span>Animales</span><b id="end-animals">0</b></div>
+          <div class="st-pun"><i></i><span>Puntuación</span><b id="end-score">0</b></div>
+          <div class="st-eco"><i></i><span>Eco</span><b id="end-eco">0</b></div>
         </div>
         <div class="end-sub"><span id="end-rescued">0/0</span> rescatados · <span id="end-time">0:00</span> · <span id="end-tips">0</span> consejos</div>
+        </div>
+        <div class="end-col end-side">
         <div id="end-reward" class="end-reward"></div>
         <div id="end-unlock" class="end-unlock"></div>
         <div id="end-badges" class="end-badges"></div>
         <div class="end-learn">
-          <div class="learn-title">💡 LO QUE HAS APRENDIDO</div>
+          <div class="learn-title">LO QUE HAS APRENDIDO</div>
           <ul id="end-learn"></ul>
+        </div>
         </div>
         <div class="end-actions">
           <button id="btn-next" class="btn primary">SIGUIENTE NIVEL ▶</button>
-          <button id="btn-again" class="btn">↻ REPETIR MISIÓN</button>
-          <button id="btn-inv-end" class="btn">🎒 INVENTARIO DE AVENTURA</button>
+          <button id="btn-again" class="btn">REPETIR MISIÓN</button>
+          <button id="btn-inv-end" class="btn">INVENTARIO DE AVENTURA</button>
           <button id="btn-missions2" class="btn">Niveles</button>
           <button id="btn-change2" class="btn">Cambiar de héroe</button>
           <button id="btn-menu2" class="btn">Menú</button>

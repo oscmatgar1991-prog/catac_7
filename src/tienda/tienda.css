@@ -160,3 +160,23 @@
 
 .nx-acciones { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 @media (max-width: 860px) and (orientation: portrait) { .nx-acciones { flex-direction: row; } .nx-acciones .nx-btn { flex: 1 1 0; min-width: 0; min-height: 34px; } }
+
+/* ---------- PANELES SÓLIDOS: el escenario ya no se filtra por detrás de botones, fichas y tarjetas ---------- */
+.nx-escaneo, .nx.premium .nx-escaneo { background: radial-gradient(ellipse at 50% 42%, transparent 62%, rgba(10, 18, 48, .42)); } /* sin líneas de barrido sobre el héroe */
+.nx-btn { background: linear-gradient(180deg, #2e3e64, #0e1426); }
+.nx-btn.main { background: linear-gradient(90deg, #1877c9, #7a3fd6); }
+.nx-cats button { background: #0d1529; border-color: #2b466c; }
+.nx-cats button.on { background: linear-gradient(90deg, #17567a, #0d1529); }
+.nx-filtros button { background: #0d1529; border-color: #2f4a72; }
+.nx-filtros button.on { background: var(--c); }
+.nx-ficha { background: linear-gradient(160deg, #141e3a, #090d1b); }
+.nx.premium .nx-ficha { background: linear-gradient(160deg, #253562, #101834); }
+.nx-item { background: linear-gradient(180deg, color-mix(in srgb, var(--r) 22%, #0c1224), #080c1a); }
+.nx.premium .nx-item { background: linear-gradient(180deg, #223058, #101830); }
+.nx-id { background: #0b1122; }
+.nx-progreso { background: linear-gradient(90deg, color-mix(in srgb, var(--col) 26%, #0e162e), #0e162e); }
+.nx-creditos { padding: 4px 14px; background: #0b1224; border: 1px solid #2f4a72; border-radius: 10px; }
+.nx-nota, .nx.premium .nx-nota { opacity: 1; color: #aebfdc; }
+.nx-colores { opacity: 1; }
+.nx-pista { opacity: .85; text-shadow: 0 1px 4px #000, 0 0 8px #000; }
+@media (max-aspect-ratio: 1/1) { .nx-creditos { padding: 2px 8px; } .nx-creditos b { font-size: 18px; } .nx-btn { padding-inline: 11px; } }

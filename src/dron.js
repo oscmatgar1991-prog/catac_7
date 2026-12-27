@@ -90,6 +90,33 @@ function glowTexture() {
   return t;
 }
 
+/* acabados del dron cuando acompaña en la mina: carenado con filos de luz, balizas en los motores y propulsión */
+function decoCompa(rotors) {
+  const g = new THREE.Group(), tex = glowTexture(), brillos = [], balizas = [];
+  const luz = (c) => new THREE.MeshBasicMaterial({ color: c, fog: false });
+  const casco = mat(0x3a414c, { metal: 0.95, rough: 0.22 });
+  add(new THREE.SphereGeometry(0.085, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), casco, g, { y: 0.045, sx: 1.05, sy: 0.6, sz: 1.55 });
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.008, 0.012, 0.25), luz(0x45e6ff), g, { x: s * 0.103, y: 0.012 });
+    add(new THREE.BoxGeometry(0.03, 0.016, 0.11), casco, g, { x: s * 0.116, y: -0.006, z: -0.02, rz: s * -0.3 });
+  }
+  add(new THREE.BoxGeometry(0.12, 0.014, 0.008), luz(0xff9a2a), g, { y: 0.02, z: -0.155 });
+  add(new THREE.CylinderGeometry(0.003, 0.003, 0.075, 6), casco, g, { y: 0.13, z: -0.08 });
+  balizas.push(add(new THREE.SphereGeometry(0.009, 10, 8), luz(0x45e6ff), g, { y: 0.17, z: -0.08 }));
+  const sprite = (color, size, op, parent, y) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: op })); s.scale.setScalar(size); s.position.y = y; parent.add(s); return s; };
+  for (const r of rotors) {
+    add(new THREE.TorusGeometry(0.094, 0.0022, 6, 36), luz(0x45e6ff), r.parent, { x: r.position.x, y: r.position.y - 0.012, z: r.position.z, rx: Math.PI / 2 }).userData.deco = true;
+    add(new THREE.SphereGeometry(0.012, 8, 6), casco, r, { y: 0.006 }).userData.deco = true;
+    const b = sprite(0x6fd8ff, 0.13, 0.55, r.parent, r.position.y - 0.075); b.position.x = r.position.x; b.position.z = r.position.z; b.userData.deco = true; brillos.push(b);
+  }
+  const extras = []; for (const r of rotors) for (const o of [...r.parent.children, ...r.children]) if (o.userData.deco) extras.push(o);
+  return {
+    g,
+    set(on) { g.visible = on; for (const o of extras) o.visible = on; },
+    animar(t) { brillos.forEach((b, i) => { b.material.opacity = 0.38 + 0.18 * Math.sin(t * 19 + i * 1.7); }); balizas[0].visible = (t % 1.1) < 0.75; },
+  };
+}
+
 const CSS = `
 .dron-ov { position: fixed; inset: 0; z-index: 8; pointer-events: none; display: none; }
 .dron-ov.show { display: block; }
@@ -141,19 +168,22 @@ export class Dron {
 
   /* ---------- acompañante (mina de Rockslide): el mismo dron sigue al héroe e ilumina; no gasta tiempo ni se pilota ---------- */
   acompanar(pos) {
-    this.compa = pos; this.obj.visible = true; this.obj.userData.setFold(0); this.obj.position.copy(pos); this.obj.scale.setScalar(1.7);
-    if (!this.halo) { this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff0c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.55 })); this.halo.scale.setScalar(0.45); this.halo.position.set(0, -0.04, 0.12); this.obj.add(this.halo); }
+    this.compa = pos; this.obj.visible = true; this.obj.userData.setFold(0); this.obj.position.copy(pos); this.obj.scale.setScalar(1.25);
+    if (!this.deco) { this.deco = decoCompa(this.obj.userData.rotors); this.obj.add(this.deco.g); }
+    this.deco.set(true);
+    if (!this.halo) { this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff0c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.55 })); this.halo.scale.setScalar(0.2); this.halo.position.set(0, -0.04, 0.12); this.obj.add(this.halo); }
     this.halo.visible = true;
   }
   seguir(pos, yaw, t) {
     if (!this.compa) return;
     this.obj.position.copy(pos); this.obj.rotation.set(0.12, yaw, 0, 'YXZ');
     const O = this.obj.userData;
-    O.spin(t, 1); O.cone.visible = true; O.led.material.emissiveIntensity = 3.2; O.gim.rotation.x = 0.3;
+    O.spin(t, 1); O.cone.visible = true; O.led.material.emissiveIntensity = 3.2; O.gim.rotation.x = 0.3; this.deco.animar(t);
+    O.cone.material.opacity = 0.06;
   }
   guardar() {
     if (!this.compa) return;
-    this.compa = null; this.obj.visible = false; this.obj.scale.setScalar(1); if (this.halo) this.halo.visible = false; this.obj.userData.cone.visible = false; this.obj.userData.setFold(1);
+    this.compa = null; this.obj.visible = false; this.obj.scale.setScalar(1); if (this.halo) this.halo.visible = false; if (this.deco) this.deco.set(false); this.obj.userData.cone.visible = false; this.obj.userData.cone.material.opacity = 0.1; this.obj.userData.setFold(1);
     if (this.g.torch) this.g.torch.intensity = 0;
   }
 

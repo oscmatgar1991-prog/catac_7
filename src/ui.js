@@ -1,3 +1,4 @@
+import { iconoDe, estrellaGrande, particulas, contar } from './res_iconos.js';
 import { abilityIcon, miniIcon, itemIcon } from './icons.js';
 import * as THREE from 'three';
 import { HEROES, ELEMENTS } from './heroes.js';
@@ -641,20 +642,27 @@ export const ui = {
     let el = document.getElementById('bossvictory');
     if (!el) { el = document.createElement('div'); el.id = 'bossvictory'; document.getElementById('app')?.appendChild(el) || document.body.appendChild(el); }
     const team = d.team.map((m) => {
-      const h = HEROES.find((x) => x.id === m.id), pct = Math.max(0, Math.round((m.hp / (m.max || 100)) * 100));
-      return `<div class="bv-hero${m.ko ? ' ko' : ''}"><img src="${HERO_FACE(m.id)}" alt="${h.name}"/><b>${h.name}</b><span class="bv-hp"><i style="width:${pct}%"></i></span><small>${m.ko ? 'K.O.' : `${Math.round(m.hp)} / ${m.max || 100}`}</small></div>`;
+      const h = HEROES.find((x) => x.id === m.id), pct = Math.max(0, Math.round((m.hp / (m.max || 100)) * 100)), el2 = ELEMENTS[h.element];
+      return `<div class="bv-hero${m.ko ? ' ko' : ''}" style="--ec:${el2.css}"><div class="bv-retrato"><img src="${HERO_FACE(m.id)}" alt="${h.name}"/></div><b>${h.name}</b><em>${el2.icon} ${el2.name}</em><span class="bv-hp"><i style="width:${pct}%"></i></span><small>${m.ko ? 'K.O.' : `${Math.round(m.hp)} / ${m.max || 100}`}</small></div>`;
     }).join('');
-    const rw = d.rewards.map((r, i) => `<li style="animation-delay:${0.9 + i * 0.35}s"><span class="ic">${r.icon}</span><span class="tx">${r.text}</span><b>${r.value || ''}</b></li>`).join('');
-    el.innerHTML = `<div class="bv-card">
+    const rw = d.rewards.map((r, i) => `<li class="${i === 0 ? 'legend' : ''}" style="animation-delay:${0.7 + i * 0.22}s"><span class="ic">${iconoDe(r.icon)}</span><span class="tx">${r.text}</span><b>${r.value || ''}</b></li>`).join('');
+    el.innerHTML = `<div class="res-fx">${particulas(26)}</div><div class="bv-card">
       <div class="bv-rays"></div>
-      <div class="bv-kicker">🏆 ¡VICTORIA! 🏆</div>
+      <div class="bv-kicker"><span>¡VICTORIA!</span></div>
       <h2>JEFE DE ZONA DERROTADO</h2>
-      <div class="bv-boss"><span class="bv-bicon">${d.icon}</span><div><b>${d.name}</b><small>${d.title || ''}</small></div></div>
-      <div class="bv-team">${team}</div>
-      <div class="bv-rtitle">RECOMPENSAS</div>
-      <ul class="bv-rewards">${rw}</ul>
-      <button class="btn primary bv-go" style="animation-delay:${1.2 + d.rewards.length * 0.35}s">CONTINUAR ▶</button>
+      <div class="bv-cuerpo">
+        <div class="bv-quien">
+          <div class="bv-boss"><span class="bv-bicon">${d.icon}</span><div><b>${d.name}</b><small>${d.title || ''}</small></div></div>
+          <div class="bv-team">${team}</div>
+        </div>
+        <div class="bv-botin">
+          <div class="bv-rtitle">RECOMPENSAS</div>
+          <ul class="bv-rewards">${rw}</ul>
+        </div>
+      </div>
+      <button class="btn primary bv-go" style="animation-delay:${0.9 + d.rewards.length * 0.22}s">CONTINUAR ▶</button>
     </div>`;
+    el.querySelectorAll('.bv-rewards b').forEach((n, i) => { const m = /^\+(\d+)$/.exec(n.textContent); if (m) contar(n, +m[1], (v) => '+' + v, 900 + i * 220, 700); });
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     const go = el.querySelector('.bv-go');
     let done = false;
@@ -1016,9 +1024,13 @@ export const ui = {
     $('end-title').textContent = d.success
       ? (d.rescued >= d.total ? `¡Increíble, ${d.heroName}! Has salvado a todos.` : `¡Bien hecho, ${d.heroName}! Misión superada.`)
       : d.teamLost ? 'Los tres héroes han caído ante el Jefe de Zona. ¡Inténtalo de nuevo!' : d.failReason || `${d.level ? d.level.failTitle : 'El tiempo se agotó'}. Necesitas 2 estrellas para superar el mundo.`;
-    $('end-stars').innerHTML = [0, 1, 2].map((i) => `<span class="${i < d.stars ? 'on' : 'off'}" style="animation-delay:${0.35 + i * 0.45}s">⭐</span>`).join('');
+    $('end-stars').innerHTML = [0, 1, 2].map((i) => estrellaGrande(i < d.stars, i)).join('');
+    const fin = $('end');
+    fin.dataset.estrellas = String(d.stars);
+    fin.classList.toggle('derrota', !d.success);
+    fin.querySelector('.res-fx').innerHTML = d.success ? particulas(d.stars >= 3 ? 34 : 18) : '';
     const pct = d.total ? Math.floor((d.rescued * 100) / d.total) : 0;
-    $('end-goal').innerHTML = `<b>${pct} %</b> de personas rescatadas (${d.rescued}/${d.total}) · Huevo: <b>${d.egg ? '🥚 conseguido' : 'no conseguido'}</b>${d.success ? '' : ' · hacen falta 2 estrellas'}`;
+    $('end-goal').innerHTML = `<span class="g ${pct >= 100 ? 'ok' : ''}"><b>${pct} %</b> de personas rescatadas (${d.rescued}/${d.total})</span> <span class="g ${d.egg ? 'oro' : ''}">Huevo: <b>${d.egg ? '🥚 conseguido' : 'no conseguido'}</b></span>${d.success ? '' : ' <span class="g">Hacen falta 2 estrellas</span>'}`;
     $('end-people').textContent = String(d.people);
     $('end-animals').textContent = String(d.animals);
     $('end-score').textContent = d.score.toLocaleString('es-ES');
@@ -1040,8 +1052,12 @@ export const ui = {
     nb.style.display = d.hasNext ? '' : 'none';
     nb.textContent = 'CONTINUAR AL SIGUIENTE NIVEL ▶';
     $('end').scrollTop = 0;
-    if (d.reward) this.showReveal(d.reward, d.nextLevel && d.unlockedNext ? d.nextLevel : null, () => this.showScreen('end'));
-    else this.showScreen('end');
+    const celebrar = () => {
+      this.showScreen('end');
+      [['end-people', d.people], ['end-animals', d.animals], ['end-score', d.score], ['end-eco', d.eco]].forEach(([id, v], i) => contar($(id), v, (x) => (id === 'end-score' ? x.toLocaleString('es-ES') : String(x)), 900 + i * 180));
+    };
+    if (d.reward) this.showReveal(d.reward, d.nextLevel && d.unlockedNext ? d.nextLevel : null, celebrar);
+    else celebrar();
   },
   showReveal(item, nextLevel, done) {
     $('reveal-icon').textContent = item.icon;

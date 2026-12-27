@@ -252,7 +252,7 @@ export class Mina extends Interior {
     this.luces = { hemi: game.world.hemi.intensity, sun: game.world.sun.intensity };
     super.entrar(game);
     this.dronPos.copy(game.player.pos); this.dronPos.y += 2.2;
-    this.camPos = null;
+    this.camPos = null; this.altoHeroe = 0; this.dronRel = null; this.dronYaw = null;
     game.dron.acompanar(this.dronPos);
     audio.cueva(true); audio.duck(true);
     this.gotaT = 1;
@@ -288,19 +288,35 @@ export class Mina extends Interior {
     else this.camPos.set(damp(this.camPos.x, libre.x, 12, paso), damp(this.camPos.y, libre.y, 12, paso), damp(this.camPos.z, libre.z, 12, paso));
     game.camera.position.copy(this.camPos);
     game.camera.lookAt(ojo.x, ojo.y - 0.1, ojo.z);
-    // DRON: por delante y por encima del hombro; nunca atraviesa la roca
+    // DRON: siempre en la vertical del héroe, por encima de las orejas y de lo que lleve a la espalda (así nunca le tapa la
+    // cara ni el cuerpo desde ningún lado). La altura se guarda respecto al héroe: al saltar sube con él sin quedarse atrás.
     const fx = Math.sin(P.facing), fz = Math.cos(P.facing);
-    const cab = new THREE.Vector3(P.pos.x, P.pos.y + P.H * 0.9, P.pos.z);
-    const meta = new THREE.Vector3(P.pos.x + fx * 1.1 + fz * 0.7, P.pos.y + P.H + 0.55 + Math.sin(this.t * 2.4) * 0.07, P.pos.z + fz * 1.1 - fx * 0.7);
-    this.hasta(cab, meta, 0.3, meta);
-    if (this.enfoque > 0 && this.enfoque < 2.4) meta.copy(this.enMina(8, PUERTA_W - 1.7, 2.6)); // vuela hacia el cristal
-    this.dronPos.set(damp(this.dronPos.x, meta.x, 7, paso), damp(this.dronPos.y, meta.y, 7, paso), damp(this.dronPos.z, meta.z, 7, paso));
-    if (!(this.enfoque > 0 && this.enfoque < 2.4)) { this.hasta(cab, this.dronPos, 0.3, meta); this.dronPos.copy(meta); } // si al girar una esquina queda detrás de la roca, vuelve al héroe
-    game.dron.seguir(this.dronPos, P.facing, this.t);
+    if (!this.altoHeroe) { // se mide una vez: punto más alto del modelo tal como va equipado
+      P.model.root.updateWorldMatrix(true, true);
+      const top = new THREE.Box3().setFromObject(P.model.root).max.y - P.pos.y;
+      this.altoHeroe = clamp(Number.isFinite(top) ? top : P.H, P.H, P.H * 1.55);
+    }
+    const enfocaYa = this.enfoque > 0 && this.enfoque < 2.4;
+    if (enfocaYa) { // vuela hacia el cristal
+      const m = this.enMina(8, PUERTA_W - 1.7, 2.6);
+      this.dronPos.set(damp(this.dronPos.x, m.x, 7, paso), damp(this.dronPos.y, m.y, 7, paso), damp(this.dronPos.z, m.z, 7, paso));
+      this.dronRel = this.dronPos.clone().sub(P.pos);
+    } else {
+      const alto = this.altoHeroe + 0.42 + Math.sin(this.t * 2.4) * 0.035;
+      const r = this.dronRel || (this.dronRel = new THREE.Vector3(0, alto, 0));
+      r.set(damp(r.x, 0, 8, paso), damp(r.y, alto, 8, paso), damp(r.z, 0, 8, paso));
+      this.dronPos.copy(P.pos).add(r);
+      const l = this.local(this.dronPos.x, this.dronPos.z), h = altoEn(l.u, l.w); // nunca se mete en el techo
+      if (h) this.dronPos.y = Math.min(this.dronPos.y, this.base + suelo(l.w) + h - 0.22);
+    }
+    if (this.dronYaw == null) this.dronYaw = P.facing;
+    this.dronYaw += Math.atan2(Math.sin(P.facing - this.dronYaw), Math.cos(P.facing - this.dronYaw)) * Math.min(1, paso * 7); // gira sin tirones
+    game.dron.seguir(this.dronPos, this.dronYaw, this.t);
+    game.dron.obj.scale.setScalar(1.15 * clamp((this.camPos.distanceTo(this.dronPos) - 0.6) / 3.8, 0.55, 1)); // si la cámara queda cerca, no le tapa la vista
     if (game.guia && game.guia.x) game.guia.x.root.visible = false; // la guía no atraviesa la roca: aquí guía el dron
     this.uni.uDron.value.copy(this.dronPos);
     this.uni.uDir.value.set(fx, -0.35, fz).normalize();
-    const enfocando = this.enfoque > 0 && this.enfoque < 2.4 && this.dronPos.distanceTo(meta.copy(this.enMina(8, PUERTA_W - 1.7, 2.6))) < 0.8;
+    const enfocando = this.enfoque > 0 && this.enfoque < 2.4 && this.dronPos.distanceTo(this.enMina(8, PUERTA_W - 1.7, 2.6)) < 0.8;
     this.haz.visible = enfocando;
     if (enfocando) {
       const v = this.cristalPos.clone().sub(this.dronPos), l = v.length();

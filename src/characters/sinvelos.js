@@ -18,11 +18,15 @@ export function sinVelos(model, id, { hombro = 0.11, isla = 120 } = {}) {
   const total = { cortes: 0 };
   model.traverse((o) => {
     if (!o.isSkinnedMesh || !o.geometry.index) return;
+    // MACIZO: donde el corte (o la propia malla) deja un resquicio, se ve la cara de dentro de la tela y no el escenario.
+    // Solo en estos materiales; siguen opacos y la sombra se calcula como antes.
+    for (const m of [].concat(o.material)) { m.side = THREE.DoubleSide; m.shadowSide = THREE.FrontSide; m.needsUpdate = true; }
     if (o.geometry.userData.sinVelos) { o.userData.sinVelos = o.geometry.userData.sinVelos; return; } // geometría compartida ya corregida
     const n = o.geometry.attributes.position.count;
     // la malla del cuerpo: la que tiene esos vértices (Kyra trae además las tapas del hueco de la cadera, al final)
     const d = datos.find((x) => n === x.verts) || (/^meshes0$/.test(o.name) && datos.find((x) => n > x.verts && n - x.verts < 3000));
-    if (d) procesar(o, leer(d), hombro, id === 'jago' ? 0 : isla, total);
+    if (!d) return;
+    procesar(o, leer(d), hombro, id === 'jago' ? 0 : isla, total);
   });
   return total;
 }
