@@ -1077,8 +1077,9 @@ export const ui = {
     $('li-desc').textContent = level.desc;
     $('li-mech').innerHTML = `<b>PELIGRO</b>${level.mechanic}`;
     const rw = prizeShow(level), lvl = Math.ceil((level.d ?? level.n) / 2);
-    $('li-diff').innerHTML = `<b>DIFICULTAD</b><span class="li-pips">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= lvl ? 'on' : ''}"></i>`).join('')}</span>${rw ? `<b>PREMIO</b>${rw.icon} ${rw.name}` : ''}`;
+    $('li-diff').innerHTML = `<b>DIFICULTAD</b><span class="li-pips">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= lvl ? 'on' : ''}"></i>`).join('')}</span>${rw ? `<span class="li-premio"><b>PREMIO</b>${rw.icon} ${rw.name}</span>` : ''}`;
     $('li-progress').style.width = '4%';
+    $('li-progress').parentNode.dataset.p = '4%';
     $('li-msg').textContent = 'Cargando el escenario 3D…';
     const scr = $('levelintro');
     // color oficial del mundo; si es casi negro (Apocalia), el acento se aclara mezclándolo con blanco para que se lea
@@ -1105,6 +1106,7 @@ export const ui = {
   },
   levelIntroProgress(p, msg) {
     $('li-progress').style.width = `${Math.round(p * 100)}%`;
+    $('li-progress').parentNode.dataset.p = `${Math.round(p * 100)}%`;
     if (msg) $('li-msg').textContent = msg;
   },
 };
