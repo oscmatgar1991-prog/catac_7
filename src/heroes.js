@@ -8,6 +8,7 @@ import { augmentSkeleton, poseAnatomy } from './anatomy.js';
 import { upgradeLira } from './characters/lira.js';
 import { separadorDeColas } from './characters/colas.js';
 import { mejorarOjos } from './characters/ojos.js';
+import { mejorarAros } from './characters/aros.js';
 import { upgradeKyraTails, snowFur } from './characters/kyratails.js';
 import { closeBodyHoles } from './characters/cierrahuecos.js';
 import { sinVelos } from './characters/sinvelos.js';
@@ -1507,7 +1508,8 @@ class GLBHero {
     // láminas entre brazo y cuerpo al levantar los brazos (characters/sinvelos.js): solo jago, kyra, lira y nilo
     try { sinVelos(model, def.id); } catch (e) { console.warn(def.id, 'velos', e); }
     this.colas = separadorDeColas(this, def.id); // colas que no atraviesan brazos, manos ni piernas (Kyra, Dona, Voya)
-    try { mejorarOjos(model, def.id); } catch (e) { console.warn(def.id, 'ojos', e); } // córnea e iris de Dona y Nilo (solo sombreado)
+    try { mejorarOjos(model, def.id); } catch (e) { console.warn(def.id, 'ojos', e); } // córnea e iris de todos los héroes (solo sombreado)
+    try { mejorarAros(model, def.id); } catch (e) { console.warn(def.id, 'aros', e); } // piercings de Dona (solo sombreado)
     this.landT = 0; this.airT = 0;
     this._touched = new Set();
     const qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();

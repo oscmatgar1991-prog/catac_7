@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 /* ======================================================================
-   OJOS DE DONA Y NILO: acabado de córnea e iris
-   Solo sombreado. La textura, los colores, la forma y el tamaño de sus ojos son los de siempre:
+   OJOS DE LOS HÉROES: acabado de córnea e iris
+   Solo sombreado. La textura, los colores, la forma y el tamaño de los ojos de cada uno son los de siempre:
    · profundidad: el iris se hunde ligeramente al mirarlo de lado (paralaje bajo la córnea)
    · más definición de sus propias fibras (enfoque de la textura, sin cambiar el color medio)
    · anillo exterior algo más oscuro y luz refractada en la parte baja del iris
@@ -12,6 +12,12 @@ import * as THREE from 'three';
 const IRIS = {
   lira: [{ x: -0.0434, y: 0.041, r: 0.0195, n: [-0.3, 0.02, 0.95] }, { x: 0.059, y: 0.041, r: 0.021, n: [0.1, -0.1, 0.99] }],
   nilo: [{ x: -0.0722, y: 0.0405, r: 0.0238, n: [-0.133, 0.145, 0.981] }, { x: 0.072, y: 0.039, r: 0.0255, n: [0.35, 0.2, 0.91] }],
+  jago: [{ x: -0.0432, y: 0.0463, r: 0.0143, n: [-0.2, 0.05, 0.98] }, { x: 0.0314, y: 0.0454, r: 0.0134, n: [0.2, 0.05, 0.98] }],
+  kairo: [{ x: -0.0606, y: 0.0396, r: 0.0184, n: [-0.2, 0.05, 0.98] }, { x: 0.0571, y: 0.036, r: 0.0178, n: [0.2, 0.05, 0.98] }],
+  halley: [{ x: -0.0342, y: 0.0552, r: 0.0143, n: [-0.2, 0.05, 0.98] }, { x: 0.0644, y: 0.0686, r: 0.0143, n: [0.3, 0.05, 0.95] }],
+  ambar: [{ x: -0.0352, y: 0.0374, r: 0.0107, n: [-0.1, 0.08, 0.99] }, { x: 0.0321, y: 0.0366, r: 0.0107, n: [0.1, 0.08, 0.99] }],
+  kyra: [{ x: -0.0345, y: 0.0072, r: 0.0111, n: [-0.2, 0.05, 0.98] }, { x: 0.0355, y: 0.0075, r: 0.0111, n: [0.2, 0.05, 0.98] }],
+  voya: [{ x: 0.036, y: 0.0752, r: 0.011, n: [0.1, 0.02, 0.99] }, { x: 0.1086, y: 0.0743, r: 0.0095, n: [0.55, 0.02, 0.83] }],
 };
 
 export function mejorarOjos(model, id) {

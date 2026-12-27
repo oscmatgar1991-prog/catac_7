@@ -167,12 +167,15 @@ let heroStage = null;
 function stage3D() { if (!heroStage) heroStage = new HeroStage(renderer); return heroStage; }
 function leaveStage() { if (heroStage) heroStage.release(); showcase = null; resetAllHeroes(); } // al salir del escenario cada héroe vuelve a su estado original
 
+// escala de presentación en el selector: Nilo, por su cabeza y proporciones, se veía más grande que el resto
+const ESCALA_MENU = { nilo: 0.89 };
+
 function showHero(i, burst = true) {
   selected = (i + HEROES.length) % HEROES.length;
   const def = HEROES[selected];
   showcase = getHeroModel(def.id);
   showcase.resetToRest(); // la partida pudo dejarlo aplastado, agrandado o con huesos movidos: el menú siempre lo muestra intacto
-  stage3D().setHero(showcase, ELEMENTS[def.element].color, { entrance: burst, theme: heroTheme(def.id) });
+  stage3D().setHero(showcase, ELEMENTS[def.element].color, { entrance: burst, theme: heroTheme(def.id), escala: ESCALA_MENU[def.id] || 1 });
   ui.fillSelect(selected);
   if (burst) {
     const fl = document.getElementById('hs-flash');
@@ -464,7 +467,7 @@ function frame(now) {
       heroStage.setView(mode === 'tienda' ? tienda.hueco() : selectView());
       if (mode === 'tienda') tienda.antes();
       heroStage.update(dt);
-      if (mode === 'tienda') tienda.despues(dt);
+      if (mode === 'tienda') { tienda.despues(dt); heroStage.seguir(); }
       renderer.toneMappingExposure = 1.0;
       const sc0 = renderPass.scene, cam0 = renderPass.camera;
       renderPass.scene = heroStage.scene; renderPass.camera = heroStage.camera;

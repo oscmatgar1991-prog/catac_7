@@ -490,7 +490,8 @@ export class HeroStage {
   // color de identidad del héroe (las luces y la plataforma se funden hacia él)
   setColor(hex) { this.colT.set(hex); }
 
-  setHero(model, colorHex, { entrance = true, theme = null } = {}) {
+  setHero(model, colorHex, { entrance = true, theme = null, escala = 1 } = {}) {
+    this.escala = escala; // escala solo de presentación en el menú (el modelo y la partida no cambian)
     if (theme) this.setTheme(theme);
     if (this.hero && this.hero !== model && this.hero.root.parent === this.scene) this.scene.remove(this.hero.root);
     this.dropWeapon();
@@ -501,10 +502,12 @@ export class HeroStage {
     model.setVisible(true);
     model.root.position.set(0, PLAT_H, 0);
     model.root.rotation.set(0, this.yaw, 0);
-    model.root.scale.setScalar(1);
+    model.root.scale.setScalar(escala);
     if (!theme) this.setColor(colorHex);
     this.restPose(model);
     model.root.updateMatrixWorld(true);
+    this.alto0 = this.alto(model); // altura en reposo (la referencia para seguir los gestos)
+    this.sube = 0;
     this.handsFree(model); // en el menú los héroes tienen las manos libres (el arma sigue siendo suya, guardada, y vuelve a salir en la partida)
     if (entrance) {
       this.enterK = 0; // entrada: sube de la plataforma (sin animar el cuerpo)
@@ -628,6 +631,21 @@ export class HeroStage {
   endDrag() { this.dragging = false; }
 
   setSize(w, h) { this.w = w; this.h = h; }
+  // punto más alto del héroe que hay que seguir: la cabeza, o una mano levantada por encima de ella
+  alto(m) {
+    const B = m.bones || {}, v = this._v || (this._v = new THREE.Vector3());
+    let y = -Infinity;
+    m.root.updateWorldMatrix(true, true);
+    for (const [n, extra] of [['head', 0], ['hand_L', 0.1], ['hand_R', 0.1]]) if (B[n]) y = Math.max(y, B[n].getWorldPosition(v).y + extra * (m.height || 1.8));
+    return y === -Infinity ? m.root.position.y : y;
+  }
+  // se llama con el gesto ya aplicado (update() encuadra con el héroe en reposo): la cámara sube con él
+  seguir() {
+    const m = this.hero;
+    const salto = m && this.alto0 != null ? Math.max(0, this.alto(m) - this.alto0) : 0;
+    this.sube = (this.sube || 0) + (salto - (this.sube || 0)) * 0.3;
+    this.frame();
+  }
   // hueco libre (fracciones de la pantalla) donde debe quedar el héroe entero
   setView(v) { Object.assign(this.view, v); }
 
@@ -639,14 +657,13 @@ export class HeroStage {
     cam.aspect = W / H;
     // el héroe entero (con la plataforma) ocupa el 78 % del alto libre, sin cortar cabeza ni pies
     const tH = Math.tan((cam.fov * Math.PI) / 360);
-    // aire: sitio por arriba para saltos y brazos en alto de los gestos (lo pide la Estación Nexus)
-    this.aireK = (this.aireK || 0) + ((this.aire || 0) - (this.aireK || 0)) * 0.1;
-    const needH = hh * 1.06 * (1 + 0.42 * this.aireK) + PLAT_H * 0.6;
+    const needH = hh * 1.06 + PLAT_H * 0.6;
     const needW = Math.max(1.0, hh * 0.8);
     const dH = needH / (2 * tH * bh);
     const dW = needW / (2 * tH * cam.aspect * bw);
     const d = Math.max(dH, dW, 2.0) * (this.zoom || 1); // zoom: inspección en la Estación Nexus
-    const cy = (PLAT_H * 0.4 + hh * 1.08) * 0.5 + 0.02 + hh * 0.21 * this.aireK;
+    // mismo zoom en todas las secciones: en los saltos de gestos la cámara solo sube con el héroe (no se aleja)
+    const cy = (PLAT_H * 0.4 + hh * 1.08) * 0.5 + 0.02 + (this.sube || 0) - hh * (1 - (this.escala || 1)) * 0.5; // centrado si el héroe se presenta más pequeño
     const sway = Math.sin(this.t * 0.25) * 0.06;
     cam.position.set(Math.sin(sway) * d, cy + d * 0.07, Math.cos(sway) * d);
     cam.lookAt(0, cy, 0);
@@ -726,8 +743,8 @@ export class HeroStage {
         const k = this.enterK, e = 1 - Math.pow(1 - k, 3);
         m.root.position.y = PLAT_H - 0.35 * (1 - e);
         const s = 0.9 + 0.1 * e + 0.03 * Math.sin(k * Math.PI);
-        m.root.scale.set(s, s, s);
-      } else { m.root.position.y = PLAT_H; m.root.scale.setScalar(1); }
+        m.root.scale.setScalar(s * (this.escala || 1));
+      } else { m.root.position.y = PLAT_H; m.root.scale.setScalar(this.escala || 1); }
       // giro: arrastre con inercia y, tras unos segundos sin tocar, vuelve despacio a mirar a cámara
       if (!this.dragging) {
         this.yaw += this.yawV * dt;
