@@ -81,9 +81,9 @@ const CFG = {
     ],
   },
   nilo: {
-    // aparece de pie entre gotas pequeñas; sin giro de cuerpo ni órbita (los ángulos de tres cuartos deformaban su cara): plano entero de frente con grúa
+    // está en el refugio desde el primer momento y las gotas acompañan su revelado; sin giro de cuerpo ni órbita (los ángulos de tres cuartos deformaban su cara): plano entero de frente con grúa
     // que baja y se acerca, Nilo mira de lado y vuelve la mirada a cámara; primer plano de la cara (pica UN ojo) → retrato de póster
-    hideFirst: true, look: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
+    look: true, wink: 3.6, drops: [0.05, 3.0], face: [[0, 0]], title: 3.2,
     shots: [
       { d: 3.0, from: [0.3, 3.0, 0.9, 0.5], to: [0, 2.1, 0.32, 0.5] },
       { d: 1.6, from: [0, 1.7, 0.75, 0.8], to: [0, 0.95, 0.85, 0.85] },
